@@ -5,8 +5,16 @@ Updated at the end of every round, so that a new session can pick up the work.
 ## Now
 
 - Working on Part 1 of the tech rebuild (`docs/plan/tech-rebuild.md`).
-- Done: F1, the plan and rules in the repository.
-- Next: F2, the characterization harness.
+- Done:
+  - F1, the plan and rules in the repository.
+  - F2, the characterization harness (`npm run test:browser`, `npm run golden`) and the
+    benchmarks (`bench/`, starting figures in `bench/baseline-large.json`).
+- Next: F3, automatic publishing. Needs Rob to switch the Pages source to "GitHub Actions".
+
+## Known behavior the harness records (to be fixed by plan, not by accident)
+
+- Reopening a save runs one simulation tick: in the budget town the tick goes from 479 to 480, the
+  month closes and the funds change with no time played (fix in F8).
 
 ## Decisions
 

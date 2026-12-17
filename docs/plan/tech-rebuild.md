@@ -154,8 +154,9 @@ continues with 3.8 bridges, 3.7 variety and feature art, as in the plan's order.
 ## Appendix: measurements behind the renderer choice
 
 Headless Edge 159 on Rob's laptop (Snapdragon X Elite, Adreno X1-85 via Direct3D 11), viewport
-1664×1000 at 150% scaling. Developed cities at top speed. Scripts: `bench/` (`profile`,
-`sprites`, `memory` and `zoom-hitch`).
+1664×1000 at 150% scaling. Developed cities at top speed. Scripts: `bench/profile.ts` (frame
+rates, hitches, memory and costs; the starting figures are in `bench/baseline-large.json`) and
+`bench/sprites.ts` (ways of drawing).
 
 **Frame rate at the default zoom (day / dusk / night):**
 

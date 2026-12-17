@@ -1,0 +1,402 @@
+{
+  "label": "baseline",
+  "date": "2026-12-17T22:30:26.158Z",
+  "commit": "8cf1dd7",
+  "size": "large",
+  "city": {
+    "n": 96,
+    "buildings": 2890,
+    "roads": 2403,
+    "trees": 650
+  },
+  "machine": {
+    "cpu": "Snapdragon(R) X 12-core X1E80100 @ 3.40 GHz",
+    "gpu": "ANGLE (Qualcomm, Qualcomm(R) Adreno(TM) X1-85 GPU (0x36334330) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+    "browser": "159.0.4402.55",
+    "viewport": {
+      "width": 1664,
+      "height": 1000,
+      "dpr": 1.5
+    }
+  },
+  "views": {
+    "default-day": {
+      "fps": 24.9,
+      "meanMs": 40.1,
+      "p95": 50.2,
+      "worst": 50.2,
+      "over33": 99,
+      "jsMean": 12.7,
+      "jsP95": 14.6,
+      "parts": {
+        "cars.update": 0.28,
+        "particles.update": 0.02,
+        "drawSky": 0.04,
+        "drawGround": 0.53,
+        "drawOverlay": 0,
+        "drawObjects": 11.48,
+        "drawStatusIcons": 0.03,
+        "sim.step": 0.22,
+        "ui.update": 0.02
+      },
+      "cars": 243,
+      "particles": 450,
+      "zoom": 27.1,
+      "pop": 24992,
+      "memory": {
+        "groundMiB": 70,
+        "spriteMiB": 2.9,
+        "sprites": 107
+      },
+      "calls": {
+        "fillRect": 1,
+        "drawImage": 4031,
+        "stroke": 2,
+        "fill": 351
+      }
+    },
+    "default-dusk": {
+      "fps": 13.8,
+      "meanMs": 72.28,
+      "p95": 83.5,
+      "worst": 83.5,
+      "over33": 54,
+      "jsMean": 24.96,
+      "jsP95": 27.1,
+      "parts": {
+        "sim.step": 0.34,
+        "cars.update": 0.31,
+        "particles.update": 0.02,
+        "drawSky": 0.05,
+        "drawGround": 0.73,
+        "drawOverlay": 0,
+        "drawStreetLights": 0.49,
+        "drawObjects": 22.87,
+        "drawStatusIcons": 0.02,
+        "ui.update": 0.04
+      },
+      "cars": 243,
+      "particles": 450,
+      "zoom": 27.1,
+      "pop": 24989,
+      "memory": {
+        "groundMiB": 118,
+        "spriteMiB": 5.8,
+        "sprites": 214
+      },
+      "calls": {
+        "fillRect": 152,
+        "drawImage": 8790,
+        "stroke": 2,
+        "fill": 352
+      }
+    },
+    "default-night": {
+      "fps": 25.6,
+      "meanMs": 39.08,
+      "p95": 50.1,
+      "worst": 50.3,
+      "over33": 101,
+      "jsMean": 13.45,
+      "jsP95": 14.7,
+      "parts": {
+        "sim.step": 0.19,
+        "cars.update": 0.28,
+        "particles.update": 0.02,
+        "ui.update": 0.02,
+        "drawSky": 0.06,
+        "drawGround": 0.67,
+        "drawOverlay": 0,
+        "drawStreetLights": 0.51,
+        "drawObjects": 11.6,
+        "drawStatusIcons": 0.01
+      },
+      "cars": 243,
+      "particles": 450,
+      "zoom": 27.1,
+      "pop": 24989,
+      "memory": {
+        "groundMiB": 70,
+        "spriteMiB": 5.8,
+        "sprites": 215
+      },
+      "calls": {
+        "fillRect": 151,
+        "drawImage": 4751,
+        "stroke": 2,
+        "fill": 338
+      }
+    },
+    "default-traffic": {
+      "fps": 23.3,
+      "meanMs": 42.97,
+      "p95": 50.2,
+      "worst": 50.2,
+      "over33": 92,
+      "jsMean": 16.71,
+      "jsP95": 21.5,
+      "parts": {
+        "cars.update": 0.28,
+        "particles.update": 0.03,
+        "drawSky": 0.03,
+        "drawGround": 0.68,
+        "drawOverlay": 3.23,
+        "drawObjects": 12.12,
+        "drawStatusIcons": 0.02,
+        "sim.step": 0.2,
+        "ui.update": 0.02
+      },
+      "cars": 243,
+      "particles": 450,
+      "zoom": 27.1,
+      "pop": 24978,
+      "memory": {
+        "groundMiB": 92,
+        "spriteMiB": 5.8,
+        "sprites": 215
+      },
+      "calls": {
+        "fillRect": 1,
+        "drawImage": 4064,
+        "stroke": 2,
+        "fill": 319
+      }
+    },
+    "close-day": {
+      "fps": 59.9,
+      "meanMs": 16.68,
+      "p95": 16.8,
+      "worst": 16.9,
+      "over33": 0,
+      "jsMean": 2.48,
+      "jsP95": 3.3,
+      "parts": {
+        "cars.update": 0.28,
+        "particles.update": 0.02,
+        "drawSky": 0.03,
+        "drawGround": 0.6,
+        "drawOverlay": 0,
+        "drawObjects": 1.38,
+        "drawStatusIcons": 0.02,
+        "sim.step": 0.08,
+        "ui.update": 0.01
+      },
+      "cars": 243,
+      "particles": 450,
+      "zoom": 100,
+      "pop": 24983,
+      "memory": {
+        "groundMiB": 96,
+        "spriteMiB": 33.3,
+        "sprites": 88
+      },
+      "calls": {
+        "fillRect": 1,
+        "drawImage": 429,
+        "stroke": 2,
+        "fill": 18
+      }
+    },
+    "whole-day": {
+      "fps": 27.2,
+      "meanMs": 36.76,
+      "p95": 50.1,
+      "worst": 50.2,
+      "over33": 105,
+      "jsMean": 14.09,
+      "jsP95": 15.6,
+      "parts": {
+        "cars.update": 0.27,
+        "particles.update": 0.02,
+        "drawSky": 0.04,
+        "drawGround": 0.22,
+        "drawOverlay": 0,
+        "drawObjects": 13.23,
+        "drawStatusIcons": 0.02,
+        "sim.step": 0.19,
+        "ui.update": 0.03
+      },
+      "cars": 243,
+      "particles": 450,
+      "zoom": 15.9,
+      "pop": 24980,
+      "memory": {
+        "groundMiB": 32,
+        "spriteMiB": 0.8,
+        "sprites": 107
+      },
+      "calls": {
+        "fillRect": 1,
+        "drawImage": 4902,
+        "stroke": 1,
+        "fill": 450
+      }
+    },
+    "whole-dusk": {
+      "fps": 13.2,
+      "meanMs": 75.53,
+      "p95": 83.5,
+      "worst": 83.6,
+      "over33": 53,
+      "jsMean": 28.1,
+      "jsP95": 29.7,
+      "parts": {
+        "sim.step": 0.36,
+        "cars.update": 0.3,
+        "particles.update": 0.03,
+        "drawSky": 0.05,
+        "drawGround": 0.52,
+        "drawOverlay": 0,
+        "drawStreetLights": 0.5,
+        "drawObjects": 26.19,
+        "drawStatusIcons": 0.01,
+        "ui.update": 0.05
+      },
+      "cars": 243,
+      "particles": 450,
+      "zoom": 15.9,
+      "pop": 24987,
+      "memory": {
+        "groundMiB": 64,
+        "spriteMiB": 1.7,
+        "sprites": 215
+      },
+      "calls": {
+        "fillRect": 152,
+        "drawImage": 10610,
+        "stroke": 1,
+        "fill": 450
+      }
+    },
+    "whole-night": {
+      "fps": 27,
+      "meanMs": 37.1,
+      "p95": 50.1,
+      "worst": 50.2,
+      "over33": 107,
+      "jsMean": 14.03,
+      "jsP95": 15.1,
+      "parts": {
+        "cars.update": 0.28,
+        "particles.update": 0.02,
+        "drawSky": 0.07,
+        "drawGround": 0.2,
+        "drawOverlay": 0,
+        "drawStreetLights": 0.76,
+        "drawObjects": 12.42,
+        "drawStatusIcons": 0.01,
+        "sim.step": 0.18,
+        "ui.update": 0.03
+      },
+      "cars": 243,
+      "particles": 450,
+      "zoom": 15.9,
+      "pop": 24989,
+      "memory": {
+        "groundMiB": 32,
+        "spriteMiB": 1.7,
+        "sprites": 215
+      },
+      "calls": {
+        "fillRect": 151,
+        "drawImage": 5708,
+        "stroke": 1,
+        "fill": 450
+      }
+    }
+  },
+  "hitches": {
+    "rotate-default": {
+      "worstInterval": 167.2,
+      "over33": 30,
+      "frames": 32,
+      "maxJs": 105.7,
+      "slowestParts": {
+        "cars.update": 0.4,
+        "particles.update": 0,
+        "ui.update": 0.2,
+        "drawSky": 0.1,
+        "renderTile": 60.4,
+        "drawGround": 83.6,
+        "drawOverlay": 0,
+        "drawObjects": 21.3,
+        "drawStatusIcons": 0.1
+      }
+    },
+    "rotate-whole": {
+      "worstInterval": 150.1,
+      "over33": 35,
+      "frames": 39,
+      "maxJs": 78.8,
+      "slowestParts": {
+        "sim.step": 1.4,
+        "cars.update": 0.3,
+        "particles.update": 0.1,
+        "ui.update": 0.2,
+        "drawSky": 0.1,
+        "renderTile": 51.3,
+        "drawGround": 53.7,
+        "drawOverlay": 0,
+        "drawObjects": 22.9,
+        "drawStatusIcons": 0.1
+      }
+    },
+    "place-house": {
+      "worstInterval": 50,
+      "over33": 15,
+      "frames": 74,
+      "maxJs": 38.8,
+      "slowestParts": {
+        "cars.update": 0.8,
+        "particles.update": 0,
+        "drawSky": 0,
+        "renderTile": 31.3,
+        "drawGround": 33.7,
+        "drawOverlay": 0,
+        "drawObjects": 4.2,
+        "drawStatusIcons": 0
+      }
+    },
+    "zoom-in": {
+      "worstInterval": 183.5,
+      "over33": 30,
+      "frames": 38,
+      "maxJs": 137.5,
+      "slowestParts": {
+        "cars.update": 0.3,
+        "particles.update": 0,
+        "drawSky": 0,
+        "renderTile": 17.6,
+        "drawGround": 133.4,
+        "drawOverlay": 0,
+        "drawObjects": 3.6,
+        "drawStatusIcons": 0
+      }
+    },
+    "pan": {
+      "worstInterval": 50.2,
+      "over33": 36,
+      "frames": 38,
+      "maxJs": 15.2,
+      "slowestParts": {
+        "sim.step": 0.7,
+        "cars.update": 0.2,
+        "particles.update": 0.1,
+        "drawSky": 0,
+        "drawGround": 1,
+        "drawOverlay": 0,
+        "drawObjects": 13.1,
+        "drawStatusIcons": 0
+      }
+    }
+  },
+  "costs": {
+    "simStepMs": 0.494,
+    "recomputeMs": 1.865,
+    "saveMs": 0.7,
+    "saveKB": 89,
+    "snapshotMs": 0.2,
+    "heapMB": 22
+  },
+  "errors": []
+}

@@ -15,6 +15,25 @@ at https://rpbremner.github.io/tilebury/, so a push to `main` changes the live g
 ## Commands
 
 - Play locally: open `index.html` in a browser.
+- `npm install` once. The browser tests and benchmarks use the installed Microsoft Edge; set
+  `TILEBURY_BROWSER=` (empty) to use Playwright's Chromium instead (`npx playwright install
+  chromium` first). CI uses Chromium.
+- `npm run test:browser` (about 2 minutes): the characterization tests. Two scripted towns run in
+  the real game with a paused clock driven in exact 16 ms frames and seeded random numbers. The
+  game's state at each checkpoint must match `tests/browser/golden/digests.json`, the rules below
+  must hold, the page must log no errors or warnings, and the pictures (day, dusk and night in four
+  rotations, and a data view) must match the local baseline in `.golden/screens`.
+- `npm run golden`: records a new baseline from the current code: the digests (committed) and the
+  pictures (local only). For a change that shouldn't alter play, run it on the commit you start
+  from, make the change, then run `npm run test:browser`. After a change that should alter play,
+  run it again and give the reason in the commit.
+- `node bench/profile.ts --size large --label <name>` (about 4 minutes, real GPU): frame rates,
+  hitches, memory and simulation costs in a developed city; writes `bench/results/`.
+  `node bench/compare.ts <before.json> <after.json>` flags anything more than 10% worse.
+  `bench/baseline-large.json` is the starting point of the rebuild on Rob's laptop.
+- `node bench/sprites.ts`: how many sprites each way of drawing manages per frame.
+- The tests and benchmarks reach the game only through `window.tilebury`. If its structure
+  changes, update `state()` in `tests/browser/lib/page-lib.ts`, not the golden files.
 
 ## Rules that must always hold
 
@@ -30,7 +49,8 @@ at https://rpbremner.github.io/tilebury/, so a push to `main` changes the live g
 - Until F4: the scripts share one global scope, so top-level names must be unique across files, and
   none may be called `top`, `location`, `window` or `document`.
 - Behavior changes are deliberate. A change that shouldn't alter play leaves the characterization
-  results identical; a change that should alters them in the same commit, which says why.
+  results identical (`npm run test:browser`); a change that should alters them in the same commit,
+  which says why.
 - Old saves don't need to keep loading (Rob, December 17, 2026), but a damaged or newer save is never
   overwritten.
 
