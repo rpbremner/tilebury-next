@@ -20,6 +20,8 @@ jobs:
         with:
           node-version: 26
           cache: npm
+      # The repository is public: no local paths in it.
+      - run: node scripts/check-local-paths.ts
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       # Pictures are compared locally on a real GPU; here the run checks the game's state, the

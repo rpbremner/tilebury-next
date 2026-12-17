@@ -37,6 +37,12 @@ at https://rpbremner.github.io/tilebury/, so a push to `main` changes the live g
 
 ## Rules that must always hold
 
+- The repository is public, so no file or commit may contain a local path: no drive-letter paths,
+  home or user-profile folders, synced-cloud or app-data folders, or folders of local tools. Name
+  things plainly instead ("Rob's build rules, kept outside this repository"). `npm run
+  check:paths` checks the files and runs in CI; before every push, also run `npm run check:paths
+  -- <remote>/main..HEAD`, which checks every commit being pushed. A path in an unpushed commit
+  is removed by rewriting that commit, not by a later one.
 - Every change to the map bumps `world.version`. The ground image cache (`Renderer.diffGround`), the
   data-view tiles and traffic validation rely on it.
 - Building records and the `bld` tile grid agree: each footprint tile holds its building's ID, and

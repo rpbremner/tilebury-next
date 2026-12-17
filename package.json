@@ -8,6 +8,7 @@
     "node": ">=24"
   },
   "scripts": {
+    "check:paths": "node scripts/check-local-paths.ts",
     "test:browser": "node --test --test-concurrency=1 \"tests/browser/**/*.test.ts\"",
     "golden": "node tests/browser/update-golden.ts",
     "bench": "node bench/profile.ts"
