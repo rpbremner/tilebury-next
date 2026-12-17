@@ -11,16 +11,18 @@ Updated at the end of every round, so that a new session can pick up the work.
     benchmarks (`bench/`, starting figures in `bench/baseline-large.json`).
   - A check that no local paths are committed (`npm run check:paths`; with a range before a push).
   - Storage keys of this version's own, so that it never touches the original game's city.
-- Next: F3, automatic publishing (`.github/workflows/publish.yml`, written). Waiting for Rob to
-  create `rpbremner/tilebury-next` and set its Pages source to "GitHub Actions"; then this
-  branch is pushed there as `main`.
-- In progress: the characterization runs aren't fully repeatable yet. Two runs of the same code
-  once ended the sandbox town at 885 and 943 residents. Being traced frame by frame.
+- Next: F3, automatic publishing (`.github/workflows/publish.yml`, written). `rpbremner/tilebury-next`
+  exists with its Pages source set to "GitHub Actions"; this branch is pushed there as `main`.
+- Fixed: the characterization runs weren't fully repeatable. The game times its first frame from
+  when it started, and loading took a few milliseconds of fake time, more or less from run to run,
+  which shifted simulation ticks by a frame; the harness now makes the first frame 16 ms like the
+  rest. `node tests/browser/repeat.ts` checks this frame by frame.
 
 ## Known behavior the harness records (to be fixed by plan, not by accident)
 
-- Reopening a save runs one simulation tick: in the budget town the tick goes from 479 to 480, the
-  month closes and the funds change with no time played (fix in F8).
+- Reopening a save runs one simulation tick with no time played: in the budget town the tick goes
+  from 480 to 481. A save made on the last tick of a month would close the month, and charge it in
+  Budget mode, on loading (fix in F8).
 
 ## Decisions
 

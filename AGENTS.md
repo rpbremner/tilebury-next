@@ -37,6 +37,9 @@ read or write the original's `tilebury.` keys.
   `node bench/compare.ts <before.json> <after.json>` flags anything more than 10% worse.
   `bench/baseline-large.json` is the starting point of the rebuild on Rob's laptop.
 - `node bench/sprites.ts`: how many sprites each way of drawing manages per frame.
+- `node tests/browser/repeat.ts [runs] [seconds]`: checks that the harness repeats exactly, frame
+  by frame, and shows the first frame where runs part if they don't. Run it after changing the
+  harness, or when a digest differs for no visible reason.
 - The tests and benchmarks reach the game only through `window.tilebury`. If its structure
   changes, update `state()` in `tests/browser/lib/page-lib.ts`, not the golden files.
 

@@ -64,23 +64,25 @@ export async function characterize(url: string, opts: { screens: boolean }): Pro
     await page.clock.runFor(90_000);
     await checkpoint(page, 'sandbox', 'ran');
 
-    if (opts.screens) {
-      const [sx, sy] = sandbox.site as [number, number];
-      const shot = async (name: string, timeOfDay: number, overlay: string) => {
-        await page.evaluate(([cx, cy, t, o]) => (window as any).__harness.frameView(cx, cy, t, o), [sx + 17, sy + 13, timeOfDay, overlay] as const);
-        await page.clock.runFor(500);
-        const data = await page.evaluate(() => (window as any).__harness.capture());
-        run.screens.set(name, Buffer.from(String(data).split(',')[1], 'base64'));
-      };
-      for (const [light, t] of LIGHTS) {
-        for (let rot = 0; rot < 4; rot++) {
-          await shot(`${light}-r${rot}`, t, 'none');
-          await page.evaluate(() => (window as any).tilebury.rotate(1));
-        }
+    // The views for the pictures: day, dusk and night in four rotations, and a data view. They run
+    // in every mode, so the last checkpoint is the same whether or not pictures are captured (CI
+    // doesn't capture them: they are compared locally, on a real GPU).
+    const [sx, sy] = sandbox.site as [number, number];
+    const view = async (name: string, timeOfDay: number, overlay: string) => {
+      await page.evaluate(([cx, cy, t, o]) => (window as any).__harness.frameView(cx, cy, t, o), [sx + 17, sy + 13, timeOfDay, overlay] as const);
+      await page.clock.runFor(500);
+      if (!opts.screens) return;
+      const data = await page.evaluate(() => (window as any).__harness.capture());
+      run.screens.set(name, Buffer.from(String(data).split(',')[1], 'base64'));
+    };
+    for (const [light, t] of LIGHTS) {
+      for (let rot = 0; rot < 4; rot++) {
+        await view(`${light}-r${rot}`, t, 'none');
+        await page.evaluate(() => (window as any).tilebury.rotate(1));
       }
-      await shot('traffic-view', 0.5, 'traffic');
-      await checkpoint(page, 'sandbox', 'after-pictures');
     }
+    await view('traffic-view', 0.5, 'traffic');
+    await checkpoint(page, 'sandbox', 'after-views');
     run.errors.push(...errors.map((e) => `sandbox: ${e}`));
     await context.close();
   } finally {

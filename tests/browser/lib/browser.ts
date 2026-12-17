@@ -71,5 +71,17 @@ export async function openGame(context: BrowserContext, url: string, seed: numbe
   const clock = await page.evaluate(() => (window as any).tilebury ? (window as any).tilebury.clock : null);
   if (clock === null) throw new Error(`The game did not start at ${url}: ${errors.join('; ')}`);
   if (clock !== 0) throw new Error(`Frames ran before the test drove the clock (game clock ${clock})`);
+  // The game times its first frame from when it started, and loading takes a few milliseconds of
+  // fake time, more or less from run to run. That shifted every simulation tick by a frame now and
+  // then, and runs of the same code ended with different towns. So the first frame, like every
+  // other, lasts exactly 16 ms.
+  await page.evaluate(() => {
+    const g = (window as any).tilebury, frame = g.frame;
+    let first = true;
+    g.frame = function (now: number) {
+      if (first) { first = false; this.last = now - 16; }
+      return frame.call(this, now);
+    };
+  });
   return { page, errors };
 }
