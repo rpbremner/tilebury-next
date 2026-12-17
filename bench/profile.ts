@@ -6,7 +6,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
 import { serve } from '../tests/browser/lib/server.ts';
-import { siteRoot, REPO } from '../tests/browser/lib/browser.ts';
+import { siteRoot, REPO, SAVE_KEY } from '../tests/browser/lib/browser.ts';
 import { openBench, setView, VIEW } from './lib.ts';
 
 const arg = (name: string, def: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
@@ -149,7 +149,7 @@ await hitch('zoom-in', 'zoom in 1.6x (animated)', { zoom: 'default', night: 0 },
 await hitch('pan', 'pan 8 px a frame', { zoom: 'default', night: 0 }, () => { (window as any).__p.pan = 8; });
 
 // Simulation and save costs, timed directly.
-const costs = await page.evaluate(() => {
+const costs = await page.evaluate((saveKey) => {
   const g = (window as any).tilebury, w = g.world;
   let t0 = performance.now();
   for (let i = 0; i < 100; i++) g.sim.step();
@@ -160,7 +160,7 @@ const costs = await page.evaluate(() => {
   t0 = performance.now();
   g.saveGame();
   const save = performance.now() - t0;
-  const saveChars = (localStorage.getItem('tilebury.save.v1') || '').length;
+  const saveChars = (localStorage.getItem(saveKey) || '').length;
   t0 = performance.now();
   w.snapshot();
   const snap = performance.now() - t0;
@@ -168,7 +168,7 @@ const costs = await page.evaluate(() => {
     simStepMs: +step.toFixed(3), recomputeMs: +recompute.toFixed(3), saveMs: +save.toFixed(2), saveKB: +(saveChars / 1024).toFixed(0),
     snapshotMs: +snap.toFixed(2), heapMB: (performance as any).memory ? +((performance as any).memory.usedJSHeapSize / 1e6).toFixed(0) : -1,
   };
-});
+}, SAVE_KEY);
 console.log('costs', JSON.stringify(costs));
 
 const gpu = await page.evaluate(() => {

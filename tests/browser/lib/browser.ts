@@ -32,11 +32,15 @@ export function watch(page: Page): string[] {
   return errors;
 }
 
+// The game's storage keys (js/config.js).
+export const SAVE_KEY = 'tilebury-next.save.v1';
+export const SETTINGS_KEY = 'tilebury-next.settings.v1';
+
 // Runs in the page before the game: a seeded Math.random, and no sound or music. Until round F6
 // the sound effects draw their noise from Math.random, the stream the simulation uses, so playing
 // a sound would change the simulation.
-function prepare(seed: number): void {
-  let a = seed >>> 0;
+function prepare(args: { seed: number; key: string }): void {
+  let a = args.seed >>> 0;
   Math.random = function () {
     a = (a + 0x6D2B79F5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a);
@@ -44,9 +48,8 @@ function prepare(seed: number): void {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   try {
-    const key = 'tilebury.settings.v1';
-    const settings = JSON.parse(localStorage.getItem(key) || '{}');
-    localStorage.setItem(key, JSON.stringify({ ...settings, sound: false, music: false }));
+    const settings = JSON.parse(localStorage.getItem(args.key) || '{}');
+    localStorage.setItem(args.key, JSON.stringify({ ...settings, sound: false, music: false }));
   } catch {
     // storage unavailable
   }
@@ -62,7 +65,7 @@ export async function openGame(context: BrowserContext, url: string, seed: numbe
   const errors = watch(page);
   await page.clock.install({ time: CLOCK_START });
   await page.clock.pauseAt(CLOCK_START);
-  await page.addInitScript(prepare, seed);
+  await page.addInitScript(prepare, { seed, key: SETTINGS_KEY });
   for (const s of scripts) await page.addInitScript(s);
   await page.goto(url);
   const clock = await page.evaluate(() => (window as any).tilebury ? (window as any).tilebury.clock : null);

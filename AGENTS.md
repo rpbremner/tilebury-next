@@ -1,7 +1,12 @@
 # Tilebury: notes for coding agents
 
-Tilebury is an isometric city-building sandbox for the browser. `main` is published to GitHub Pages
-at https://rpbremner.github.io/tilebury/, so a push to `main` changes the live game.
+Tilebury is an isometric city-building sandbox for the browser. This repository,
+`rpbremner/tilebury-next`, is its rebuild: `main` is published to GitHub Pages at
+https://rpbremner.github.io/tilebury-next/, so a push to `main` changes that live game once the
+tests pass. The original version stays as it is in `rpbremner/tilebury`
+(https://rpbremner.github.io/tilebury/); never push to it. Both are on the same site, so they
+share browser storage: this version's storage keys start with `tilebury-next.`, and it must never
+read or write the original's `tilebury.` keys.
 
 ## Where things are
 

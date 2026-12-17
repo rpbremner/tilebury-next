@@ -2,8 +2,10 @@
 /* Game constants, the building catalogue and the tool list. */
 
 const GAME_TITLE = 'Tilebury';
-const SAVE_KEY = 'tilebury.save.v1';
-const SETTINGS_KEY = 'tilebury.settings.v1';
+// Storage keys of this version. The original Tilebury, published at rpbremner.github.io/tilebury,
+// shares the site's storage and keeps its city under 'tilebury.save.v1'; these keys never touch it.
+const SAVE_KEY = 'tilebury-next.save.v1';
+const SETTINGS_KEY = 'tilebury-next.settings.v1';
 
 // 2:1 dimetric projection (camera 30 degrees above the ground): one world unit of
 // height is ZK x the tile width on screen.

@@ -1,7 +1,7 @@
 // Shared by the benchmarks: a developed city, built straight into the map, in the real game with
 // real time and the real GPU. Uses only window.tilebury, so it keeps working as the code changes.
 import { type Browser, type Page } from 'playwright';
-import { launch, watch } from '../tests/browser/lib/browser.ts';
+import { launch, watch, SETTINGS_KEY } from '../tests/browser/lib/browser.ts';
 
 export const VIEW = { width: 1664, height: 1000, dpr: 1.5 };
 
@@ -65,9 +65,9 @@ export async function openBench(url: string, size: string): Promise<Bench> {
   const context = await browser.newContext({ viewport: { width: VIEW.width, height: VIEW.height }, deviceScaleFactor: VIEW.dpr });
   const page = await context.newPage();
   const errors = watch(page);
-  await page.addInitScript(() => {
-    try { localStorage.setItem('tilebury.settings.v1', JSON.stringify({ sound: false, music: false })); } catch { /* none */ }
-  });
+  await page.addInitScript((key) => {
+    try { localStorage.setItem(key, JSON.stringify({ sound: false, music: false })); } catch { /* none */ }
+  }, SETTINGS_KEY);
   await page.goto(url);
   await page.waitForTimeout(500);
   await page.evaluate(() => { const g = (window as any).tilebury; if (g.modalOpen) g.ui.closeModal(); });

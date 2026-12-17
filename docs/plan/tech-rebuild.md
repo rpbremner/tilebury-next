@@ -10,6 +10,9 @@ behind the renderer choice.
 - The ground rule "nothing breaks for current players" no longer applies. Read here as: existing
   saves need not load, and the game need not open from disk (a local server is fine). Touch on
   phones stays a requirement, because 3.2 and the phone layout depend on it.
+- The rebuild lives in a new repository, `rpbremner/tilebury-next` (published at
+  https://rpbremner.github.io/tilebury-next/), so that the original stays as it is. Both are on
+  the same site and share browser storage, so the rebuild uses storage keys of its own.
 - Everything else in `development-plan.md` stands: goals, ground rules, the Part 1 pieces and their
   done criteria, Part 2, the two lanes and the checkpoints.
 
@@ -38,8 +41,10 @@ behind the renderer choice.
 - The bundle can be a native ES module, and workers can load from their own files (sprite painting
   in a worker now, a simulation worker later if needed).
 - Saves restart at version 2 with no version 1 loader. The flat-terrain path for pre-hills saves and
-  the "never bump the version" rule go. An existing version 1 save is moved to a backup key once and
-  never loaded or overwritten.
+  the "never bump the version" rule go. An existing version 1 save of this version
+  (`tilebury-next.save.v1`) is moved to a backup key once and never loaded or overwritten. The
+  original game's keys (`tilebury.save.v1`, `tilebury.settings.v1`), which share the site's
+  storage, are never read, moved or written.
 - Building type IDs can be reorganized once in the catalog; from version 2 on they are permanent.
 - Local play uses `npm run dev`; the published site works as before.
 
@@ -92,7 +97,7 @@ identical except where a round says otherwise.
 | S | Shared interfaces, then the lane split | The coordinator commits the look interface (type, variant, size, level, stage, facing, with the numeric sprite-key scheme) and the frame-list interface, each with one sample and a test. Rob agrees to the split |
 | F6 | Seeded randomness | Named streams for occupancy, traffic, fire, events and farm results (seeded by tile and trade number); cosmetic particles may stay unseeded. The same seed and inputs give the same digests in Node, and a determinism test compares short seeded runs |
 | F7 | Buildings as data | One catalog holds size, levels, unlock rule, purpose text, effects and art model. Menus, tooltips, the inspector and the simulation read from it; looks follow the interface from S |
-| F8 | Versioned saves | Version 2 format: per-building state, active fires and the news log are saved; loading doesn't advance time; damaged or newer saves are never overwritten |
+| F8 | Versioned saves | Version 2 format: per-building state, active fires and the news log are saved; loading doesn't advance time; damaged or newer saves are never overwritten; `tilebury-next.save.v1` moves to a backup key, and the original game's `tilebury.` keys are never touched |
 | F9 | Undo of one action | Undo reverses only the action's changes and refunds its price, following report 09 section 4.5 (patches, preflight, seals at simulation events) |
 | F10 | Shared hooks | One scheduler with one month-close order (report 09 section 4.6), a saved news log with a jump to the place, and one helper that shows a lock and how to unlock it |
 
