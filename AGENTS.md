@@ -1,0 +1,52 @@
+# Tilebury: notes for coding agents
+
+Tilebury is an isometric city-building sandbox for the browser. `main` is published to GitHub Pages
+at https://rpbremner.github.io/tilebury/, so a push to `main` changes the live game.
+
+## Where things are
+
+- **Plan:** `docs/plan/` (see its README). `development-plan.md` says what to build and in what
+  order; `tech-rebuild.md` says how the foundation and renderer are being rebuilt, round by round,
+  with each round's done criteria.
+- **Status and handover:** `docs/status.md`. Update it at the end of every round.
+- **Code:** the files are listed under "Project layout" in `README.md`. Round F4 moves the classic
+  scripts in `js/` to ES modules in `src/`.
+
+## Commands
+
+- Play locally: open `index.html` in a browser.
+
+## Rules that must always hold
+
+- Every change to the map bumps `world.version`. The ground image cache (`Renderer.diffGround`), the
+  data-view tiles and traffic validation rely on it.
+- Building records and the `bld` tile grid agree: each footprint tile holds its building's ID, and
+  no other tile does.
+- Corner heights are whole steps from 0 to `MAX_HEIGHT`; a tile's four corners differ by at most one
+  step; water corners are 0. `HEIGHT_STEP` stays below 1 / (4 × `ZK`) so that slopes never hide
+  objects, which lets the renderer draw all the ground first.
+- No allocations in per-frame loops (drawing, traffic, particles): reuse arrays, and look sprites up
+  by number, not by text key.
+- Until F4: the scripts share one global scope, so top-level names must be unique across files, and
+  none may be called `top`, `location`, `window` or `document`.
+- Behavior changes are deliberate. A change that shouldn't alter play leaves the characterization
+  results identical; a change that should alters them in the same commit, which says why.
+- Old saves don't need to keep loading (Rob, December 17, 2026), but a damaged or newer save is never
+  overwritten.
+
+## Design rules (from the development plan)
+
+- Silly and visual beats complicated. No chores: nothing needs a click to resolve.
+- Hidden odds: never show probabilities or chance meters.
+- Locked things stay visible, with a lock and a plain instruction for unlocking them.
+- Every building says what it does and when to build it before it's placed, on touch screens too.
+- New effects need a working building (a road and staff).
+- New text is in American English. Fictional names only.
+
+## How work is done
+
+- One purpose per round, merged into `main` when its done criteria pass. Branches live hours, not
+  days, and only the coordinating session writes `main`.
+- Test at the smallest scope that proves a change; run the full suite after every merge.
+- Rob's checkpoints are listed in `docs/plan/tech-rebuild.md`. Anything newly playable goes to Rob.
+- Commits carry the trailer `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`.
