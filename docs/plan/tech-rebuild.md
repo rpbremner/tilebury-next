@@ -10,9 +10,11 @@ behind the renderer choice.
 - The ground rule "nothing breaks for current players" no longer applies. Read here as: existing
   saves need not load, and the game need not open from disk (a local server is fine). Touch on
   phones stays a requirement, because 3.2 and the phone layout depend on it.
-- The rebuild lives in a new repository, `rpbremner/tilebury-next` (published at
-  https://rpbremner.github.io/tilebury-next/), so that the original stays as it is. Both are on
-  the same site and share browser storage, so the rebuild uses storage keys of its own.
+- The rebuild lives in a new repository, `rpbremner/tilebury-next`, published at
+  https://tilebury.robbremner.com/ (its custom domain; https://rpbremner.github.io/tilebury-next/
+  redirects there), so that the original stays as it is. The two don't share browser storage on
+  these addresses, but the rebuild uses storage keys of its own anyway, so that no change of
+  address can touch the original's city.
 - Everything else in `development-plan.md` stands: goals, ground rules, the Part 1 pieces and their
   done criteria, Part 2, the two lanes and the checkpoints.
 

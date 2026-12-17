@@ -29,10 +29,12 @@ Updated at the end of every round, so that a new session can pick up the work.
 - December 17, 2026: Rob approved the tech rebuild approach in `docs/plan/tech-rebuild.md`. Old
   saves don't need to keep loading and the game doesn't need to open from disk; touch on phones
   stays.
-- December 17, 2026: the rebuild lives in a new repository, `rpbremner/tilebury-next`, published at
-  https://rpbremner.github.io/tilebury-next/, so that the original (`rpbremner/tilebury`) is
-  preserved. The two share the site's browser storage, so this version uses storage keys of its
-  own (`tilebury-next.save.v1`, `tilebury-next.settings.v1`) and starts with a fresh city.
+- December 17, 2026: the rebuild lives in a new repository, `rpbremner/tilebury-next`, so that the
+  original (`rpbremner/tilebury`) is preserved. It is published at https://tilebury.robbremner.com/,
+  the custom domain set on the repository; https://rpbremner.github.io/tilebury-next/ redirects
+  there. On these addresses the two versions don't share browser storage, but this version uses
+  storage keys of its own anyway (`tilebury-next.save.v1`, `tilebury-next.settings.v1`), so that
+  no change of address can touch the original's city. It starts with a fresh city.
 
 ## Open questions for Rob
 

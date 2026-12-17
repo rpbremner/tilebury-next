@@ -2,7 +2,7 @@
 
 A small isometric city-building sandbox that runs in the browser. Shape a procedurally generated landscape of hills, rivers and coastline, lay roads, and build homes, workplaces and public services, then watch the town fill up with residents, traffic, crime and the occasional fire.
 
-**[Play Tilebury in your browser](https://rpbremner.github.io/tilebury-next/)**
+**[Play Tilebury in your browser](https://tilebury.robbremner.com/)**
 
 This repository is Tilebury's rebuild. The original version stays playable at https://rpbremner.github.io/tilebury/ (repository [rpbremner/tilebury](https://github.com/rpbremner/tilebury)).
 
@@ -59,7 +59,7 @@ To publish your own copy:
 
 Open `index.html` in a browser; the scripts are plain (non-module) scripts, so this works straight from the file system. Alternatively, serve the folder with any static server, for example `python -m http.server`, and visit `http://localhost:8000`.
 
-Saves are kept in the browser's `localStorage`, separately for each site (so the GitHub Pages copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it never reads or overwrites a city saved by the original Tilebury, which is on the same site.
+Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
 
 ## Project layout
 

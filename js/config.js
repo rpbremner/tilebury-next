@@ -2,8 +2,9 @@
 /* Game constants, the building catalogue and the tool list. */
 
 const GAME_TITLE = 'Tilebury';
-// Storage keys of this version. The original Tilebury, published at rpbremner.github.io/tilebury,
-// shares the site's storage and keeps its city under 'tilebury.save.v1'; these keys never touch it.
+// Storage keys of this version. The original Tilebury keeps its city under 'tilebury.save.v1'.
+// The two are published on different sites, but these keys never touch the original's, so that
+// no change of address can read or overwrite its city.
 const SAVE_KEY = 'tilebury-next.save.v1';
 const SETTINGS_KEY = 'tilebury-next.settings.v1';
 
