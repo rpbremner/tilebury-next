@@ -45,20 +45,13 @@ No build step and no dependencies: plain HTML, CSS and JavaScript drawn on a `<c
 
 ## Publish on GitHub Pages
 
-1. Create a new repository on GitHub (for example `tilebury`) and push the contents of this folder to it, keeping `index.html` at the repository root:
-   ```sh
-   git init
-   git add .
-   git commit -m "Tilebury city sandbox"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/tilebury.git
-   git push -u origin main
-   ```
-2. On GitHub, open the repository's **Settings → Pages**.
-3. Under **Build and deployment**, set **Source** to **Deploy from a branch**, choose `main` and `/ (root)`, then **Save**.
-4. After a minute or so the game is live at `https://<your-username>.github.io/tilebury/`.
+Pushing to `main` runs `.github/workflows/publish.yml`, which tests the game and, when the tests pass, publishes it to GitHub Pages. Pull requests get the tests without publishing.
 
-The empty `.nojekyll` file tells GitHub Pages to serve the files as they are, without Jekyll processing.
+To publish your own copy:
+
+1. Push the repository to GitHub, keeping `index.html` at the root.
+2. On GitHub, open the repository's **Settings → Pages**, and under **Build and deployment** set **Source** to **GitHub Actions**.
+3. Push to `main`, or run the workflow from the **Actions** tab. When it finishes, the game is live at `https://<your-username>.github.io/<repository>/`.
 
 ## Run locally
 

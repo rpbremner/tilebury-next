@@ -9,7 +9,8 @@ Updated at the end of every round, so that a new session can pick up the work.
   - F1, the plan and rules in the repository.
   - F2, the characterization harness (`npm run test:browser`, `npm run golden`) and the
     benchmarks (`bench/`, starting figures in `bench/baseline-large.json`).
-- Next: F3, automatic publishing. Needs Rob to switch the Pages source to "GitHub Actions".
+- Next: F3, automatic publishing (`.github/workflows/publish.yml`, written). Needs the Pages
+  source switched to "GitHub Actions" before it is pushed.
 
 ## Known behavior the harness records (to be fixed by plan, not by accident)
 
