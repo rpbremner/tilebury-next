@@ -15,7 +15,7 @@ import { Sim } from './sim.js';
 import { Cars } from './traffic.js';
 import { Fires } from './fire.js';
 
-// A building record, as world.js keeps it. The simulation adds its road access.
+// A building record, as world.js keeps it. The simulation adds its road access and road network.
 export interface Building {
   id: number;
   type: number;
@@ -26,6 +26,7 @@ export interface Building {
   occ: number;      // residents or workers
   happy: number;
   road: boolean;
+  comp: number;     // its road network (the largest beside it), or -1 without a road: an index into Sim.figures.networks
   born: number;     // town clock when it was placed, for the grow-in animation
   base: number;
   fire: number;     // 0 or how fiercely it burns, up to 1
