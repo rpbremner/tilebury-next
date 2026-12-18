@@ -12,10 +12,11 @@ import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgb
 import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from '../core/config.js';
 import { DIRS } from '../core/world.js';
 import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
-import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket } from './sprites.js';
+import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, buildingShadowShapes, buildingTop, buildingViewBoxes, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
+import { SpriteCache, pickBucket } from './sprite-cache.ts';
 import { CanvasBackend, FrameList, GLOW } from './frame.ts';
 import { Scene } from './scene.ts';
-import { buildingLook } from '../core/look.ts';
+import { LIGHT_DAY, buildingLook, spriteKey } from '../core/look.ts';
 
 const K2 = 2 * ZK;
 export const GRASS_COLORS = ['#9dd068', '#95cb62', '#8dc55d', '#86bf58', '#7eb853', '#77b14f'];
@@ -1405,9 +1406,9 @@ export class Renderer {
     const world = this.game.world, def = BUILDINGS[type];
     const base = footprintRange(world, x, y, def.size)[1];
     this.setScreen();
-    const ghost = { type, variant, occ: 0, size: def.size };
+    const key = spriteKey(buildingLook({ type, variant, size: def.size }), this.rot, LIGHT_DAY);
     const a = rotRectX(this.rot, this.N, x, y, def.size), b = rotRectY(this.rot, this.N, x, y, def.size);
-    this.backend.blit(buildingSprite(this.sprites, ghost, this.backend.bucket, false, this.rot), a, b, LAND_Z + base * HEIGHT_STEP, alpha);
+    this.backend.blit(this.sprites.get(key, this.backend.bucket), a, b, LAND_Z + base * HEIGHT_STEP, alpha);
   }
 
   drawPreview() {

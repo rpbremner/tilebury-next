@@ -1,21 +1,16 @@
 /* Procedural isometric art. A building is a model: parts (boxes, roofs, cylinders and so on) in
    the building's own world-aligned coordinates, each with a bounding box. For each of the four
    view rotations the parts are sorted back to front and painted with canvas paths into an
-   offscreen sprite, cached per zoom "bucket". Night variants are painted separately so lit
-   windows glow. */
+   offscreen sprite. Night variants are painted separately so lit windows glow. Sprite keys
+   and zoom buckets are handled in sprite-cache.ts. */
 import { convexHull, hash01, hashInt, hexRgb, lerp, mixRgb, mulberry32, rgbCss, rotX, rotY, scaleRgb } from '../core/util.js';
-import { BT, BUILDINGS, DECO_ROCK_MIN, ZK, isTreeDeco } from '../core/config.js';
+import { BT, BUILDINGS, DECO_ROCK_MIN, ZK } from '../core/config.js';
 import { decodeTreeDeco } from '../core/world.js';
-import {
-  LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, LOOK_DECO, LOOK_VEHICLE, VEHICLE_KINDS, buildingLook, lookFacing,
-  lookFamily, lookShape, lookSize, lookStage, lookType, lookVariant, spriteKey, spriteLight, spriteLook, vehicleLook,
-  viewKey,
-} from '../core/look.ts';
+import { lookFacing, lookShape, lookSize, lookType, lookVariant, viewKey } from '../core/look.ts';
 
 export const NIGHT_RGB = [12, 20, 48];
 export const NIGHT_MIX = 0.62;
 export const FACE_TOP = 1.04, FACE_LEFT = 0.9, FACE_RIGHT = 0.7;   // sun from the left of the screen
-const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
 const SHADOW_DX = 0.3, SHADOW_DY = -0.45;                   // view-space shadow offset per unit of height
 const WINDOW_LIGHTS = ['#ffd77a', '#ffe7a3', '#ffc65c', '#fff0c2'];
 // As many as CAR_COLOR_COUNT (src/core/config.js).
@@ -24,11 +19,6 @@ export const CAR_COLORS = ['#d64545', '#3f7fd6', '#f0f0ec', '#2e3238', '#e8b23a'
 const VIEW_LEFT_SIDE = ['s', 'e', 'n', 'w'];
 const VIEW_RIGHT_SIDE = ['e', 'n', 'w', 's'];
 const SIDE_SALT = { n: 5, e: 23, s: 11, w: 17 };
-
-export function pickBucket(devicePx) {
-  for (const b of SPRITE_BUCKETS) if (b >= devicePx) return b;
-  return SPRITE_BUCKETS[SPRITE_BUCKETS.length - 1];
-}
 
 export function makeCanvas(w, h) {
   const c = document.createElement('canvas');
@@ -1032,7 +1022,7 @@ const BUILDING_MODELS = {
   [BT.RUINS]: modelRuins,
 };
 
-function paintModel(p, type, vc, size) {
+export function paintModel(p, type, vc, size) {
   const m = new SpriteModel();
   BUILDING_MODELS[type](m, vc, size);
   for (const part of orderParts(m.parts, p.rot, size)) part.draw(p);
@@ -1124,7 +1114,7 @@ const TREE_LAYOUTS = {
   4: [[[0.27, 0.27], [0.73, 0.3], [0.3, 0.72], [0.72, 0.72]], [[0.5, 0.22], [0.22, 0.5], [0.78, 0.52], [0.5, 0.8]]],
 };
 
-function drawTreeCluster(p, deco) {
+export function drawTreeCluster(p, deco) {
   const { count, species, layout } = decodeTreeDeco(deco);
   const pts = TREE_LAYOUTS[count][layout].map(([x, y], i) => {
     const jx = (hash01(deco, i, 101) - 0.5) * 0.1, jy = (hash01(deco, i, 202) - 0.5) * 0.1;
@@ -1138,7 +1128,7 @@ function drawTreeCluster(p, deco) {
   for (const t of pts) p.tree(t[0], t[1], t[2], t[3], t[4]);
 }
 
-function drawRocks(p, deco) {
+export function drawRocks(p, deco) {
   const k = deco - DECO_ROCK_MIN;
   const sets = [
     [[0.35, 0.4, 1.1], [0.66, 0.6, 0.8]],
@@ -1152,7 +1142,7 @@ function drawRocks(p, deco) {
 
 // A moving vehicle centred at (0.5, 0.5), drawn for a view direction (0 up-right, 1 down-right,
 // 2 down-left, 3 up-left on screen). kind: car, police or fire. flash: emergency lights on.
-function drawVehicle(p, kind, colorIdx, dir, flash) {
+export function drawVehicle(p, kind, colorIdx, dir, flash) {
   const fire = kind === 'fire', police = kind === 'police';
   const alongX = dir === 1 || dir === 3, fwd = dir === 1 || dir === 2 ? 1 : -1;
   const L = fire ? 0.46 : 0.34, W = fire ? 0.19 : 0.17;
@@ -1201,33 +1191,10 @@ function drawVehicle(p, kind, colorIdx, dir, flash) {
   }
 }
 
-// ---- Cache -----------------------------------------------------------------
+// ---- Offscreen images -------------------------------------------------------
 
-// Sprites by key (see src/core/look.ts) and size, painted when first asked for. Sprites are
-// looked up by number, so that drawing a frame makes no strings or objects.
-export class SpriteCache {
-  constructor() { this.byBucket = new Map(); }
-
-  get(key, bucket) {
-    let entry = this.byBucket.get(bucket);
-    if (!entry) { entry = { used: 0, map: new Map() }; this.byBucket.set(bucket, entry); }
-    entry.used = performance.now();
-    let s = entry.map.get(key);
-    if (!s) {
-      s = paintSprite(key, bucket);
-      entry.map.set(key, s);
-    }
-    return s;
-  }
-
-  evict(now) {
-    for (const [b, e] of this.byBucket) if (now - e.used > 5000) this.byBucket.delete(b);
-  }
-
-  clear() { this.byBucket.clear(); }
-}
-
-function renderSprite(B, size, height, paint, night, lights, seed, rot) {
+/** @param {(p: SpritePainter) => void} paint */
+export function renderSprite(B, size, height, paint, night, lights, seed, rot) {
   const padPx = Math.ceil(B * 0.14) + 2;
   const w = size * B + padPx * 2;
   const h = size * B / 2 + height * ZK * B + padPx * 2;
@@ -1237,33 +1204,6 @@ function renderSprite(B, size, height, paint, night, lights, seed, rot) {
   g.lineJoin = 'round';
   paint(new SpritePainter(g, B, ax, ay, night, lights, seed, rot, size));
   return { canvas, ax, ay, B };
-}
-
-// Paints the sprite of a key at bucket size B: its look, turned to face the camera, in its light.
-function paintSprite(key, B) {
-  const look = spriteLook(key), light = spriteLight(key), night = light !== LIGHT_DAY;
-  const type = lookType(look), vc = lookVariant(look), size = lookSize(look), view = lookFacing(look);
-  switch (lookFamily(look)) {
-    case LOOK_BUILDING:
-      return renderSprite(B, size, BUILDINGS[type].height, (p) => paintModel(p, type, vc, size), night, light === LIGHT_LIT, type * 97 + vc, view);
-    case LOOK_DECO:
-      return renderSprite(B, 1, 1.05, isTreeDeco(type) ? (p) => drawTreeCluster(p, type) : (p) => drawRocks(p, type), night, false, type, 0);
-    case LOOK_VEHICLE: {
-      const flash = lookStage(look) === 1;
-      return renderSprite(B, 1, 0.4, (p) => drawVehicle(p, VEHICLE_KINDS[type], vc, view, flash), night, false, vc, 0);
-    }
-  }
-  throw new RangeError(`no sprite has the key ${key}`);
-}
-
-export function buildingSprite(cache, b, bucket, night, rot) {
-  return cache.get(spriteKey(buildingLook(b), rot, night ? (b.occ > 0 ? LIGHT_LIT : LIGHT_DARK) : LIGHT_DAY), bucket);
-}
-
-// A vehicle of a kind and color heading in world direction dir (0-3), seen with camera rotation
-// rot; flash: emergency lights on.
-export function vehicleSprite(cache, kind, color, dir, rot, bucket, night, flash) {
-  return cache.get(spriteKey(vehicleLook(kind, color, flash, dir), rot, night ? LIGHT_DARK : LIGHT_DAY), bucket);
 }
 
 // Toolbar and inspector picture: the building painted at a fixed size from the default view.
