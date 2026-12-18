@@ -35,10 +35,8 @@ export class SpriteAtlas {
   private readonly missing: Image[] = [];
   private readonly sprites: SpriteCache;
   private frame = 0;
-  private visible = 0;
-  private previous = 0;
-  private changed = false;
-  full = false;
+  private visiblePixels = 0;
+  private failedAt = 0;
 
   constructor(gl: WebGL2RenderingContext, texture: WebGLTexture, bucket: number, sprites: SpriteCache) {
     this.gl = gl;
@@ -57,9 +55,7 @@ export class SpriteAtlas {
 
   begin(): void {
     this.frame++;
-    this.previous = this.visible;
-    this.visible = 0;
-    this.changed = false;
+    this.visiblePixels = 0;
     this.missing.length = 0;
   }
 
@@ -94,9 +90,8 @@ export class SpriteAtlas {
   get(key: number, nextLight?: number): Slot | null {
     const image = this.image(key);
     if (image.used !== this.frame) {
-      if (image.used !== this.frame - 1) this.changed = true;
       image.used = this.frame;
-      this.visible++;
+      this.visiblePixels += image.w * image.h;
       if (!image.ready) this.missing.push(image);
       const look = spriteLook(key);
       if (lookFamily(look) === LOOK_BUILDING) {
@@ -110,30 +105,36 @@ export class SpriteAtlas {
 
   get needsImages(): boolean { return this.missing.length > 0; }
   get hasWork(): boolean { return this.needsImages || this.ahead.length > 0 || this.turns.length > 0; }
+  get full(): boolean { return this.failedAt > 0; }
 
   // If turning or panning has filled the array with old looks, repack just
   // the visible set. Never overwrite a slot and submit its old address.
   fill(): boolean {
-    if (this.full && !this.changed && this.visible === this.previous) return false;
+    // A different passing car doesn't make more room. Stay on Canvas until
+    // the visible images require less space than at the last failed attempt.
+    if (this.full && this.visiblePixels >= this.failedAt) return false;
     // A failed packing left partial reservations. Start fresh even if the
     // smaller view happens to use only those already reserved addresses.
     if (this.full || !this.pack()) {
       this.heights.fill(0);
       this.shelves.length = this.missing.length = this.ahead.length = this.turns.length = 0;
       this.imageBytes = 0;
-      const cached = this.sprites.byBucket.get(this.bucket);
       for (const s of this.images.values()) {
         s.layer = -1;
         s.ready = s.queued = s.noRoom = false;
         if (s.used === this.frame) this.missing.push(s);
-        else cached?.map.delete(s.key);
       }
       if (!this.pack()) {
         if (!this.full) console.info('Visible sprites exceed the texture budget; using Canvas for this view');
-        this.full = true;
+        this.failedAt = this.visiblePixels;
         return false;
       }
-      this.full = false;
+      this.failedAt = 0;
+      // A failed repack still needs every cached image for the fallback.
+      const cached = this.sprites.byBucket.get(this.bucket);
+      if (cached) {
+        for (const s of this.images.values()) if (s.used !== this.frame) cached.map.delete(s.key);
+      }
     }
     let left = IMAGES_PER_FRAME, pixels = PIXELS_PER_FRAME;
     for (const s of this.missing) {

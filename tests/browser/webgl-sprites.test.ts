@@ -1,7 +1,7 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { BT, HEIGHT_STEP, LAND_Z } from '../../src/core/config.js';
-import { LIGHT_LIT, buildingLook, viewKey } from '../../src/core/look.ts';
+import { LIGHT_DARK, LIGHT_LIT, buildingLook, vehicleLook, viewKey } from '../../src/core/look.ts';
 import type { FrameList } from '../../src/view/frame.ts';
 import { launch, openGame } from './lib/browser.ts';
 import { PICTURE_TOLERANCE } from './lib/characterize.ts';
@@ -76,7 +76,9 @@ function checkMessages(t: TestContext, errors: string[], software: boolean): voi
 }
 
 // Draw both pictures in one page without advancing the clock.
-function compareSprites({ ground, step, offices, light }: { ground: number; step: number; offices: number[]; light: number }) {
+function compareSprites({ ground, step, offices, light, cars, dark }: {
+  ground: number; step: number; offices: number[]; light: number; cars: number[]; dark: number;
+}) {
   const w = window as any, g = w.tilebury, r = g.renderer, stats = w.__gl;
   if (!r.webgl) throw new Error('WebGL2 sprites were requested but did not initialize');
   const backend = r.webgl;
@@ -131,10 +133,11 @@ function compareSprites({ ground, step, offices, light }: { ground: number; step
   function pair(name: string, night: number) {
     g.nightFactor = () => night;
     // Allow both the ground tiles and the next lighting state to finish.
-    let warm = 0, peakUploads = 0, prepaint = 0;
+    let warm = 0, peakUploads = 0, totalUploads = 0, prepaint = 0;
     do {
       render();
       peakUploads = Math.max(peakUploads, stats.uploads);
+      totalUploads += stats.uploads;
       if (stats.calls && stats.uploads) prepaint++;
       if (++warm > 64) throw new Error(`${name}: GPU batch never became ready`);
     } while (warm < 8 || !stats.calls || stats.uploads);
@@ -143,7 +146,7 @@ function compareSprites({ ground, step, offices, light }: { ground: number; step
     const expected = pixels();
     r.webgl = backend;
     render();
-    return { name, calls: stats.calls, instances: stats.instances, uploads: stats.uploads, peakUploads, prepaint, ...compare(expected, pixels()) };
+    return { name, calls: stats.calls, instances: stats.instances, uploads: stats.uploads, peakUploads, totalUploads, prepaint, ...compare(expected, pixels()) };
   }
   for (let rot = 0; rot < 4; rot++) {
     r.rot = rot;
@@ -173,28 +176,47 @@ function compareSprites({ ground, step, offices, light }: { ground: number; step
   r.hideOverlays = true;
   const mid = g.world.n / 2;
   r.centerOn(mid, mid, 0);
-  let count = offices.length;
+  let count = offices.length, moving = -1;
   r.scene.emit = (_: unknown, __: unknown, list: FrameList) => {
     for (let i = 0; i < count; i++) {
       const dx = (i - count / 2) * 0.22;
       list.sprite(offices[i], light, mid + dx, mid - dx, 0, i, 1, 0.32);
     }
+    // Both cars are on the visible diagonal, but only one is on screen.
+    if (moving >= 0) {
+      list.sprite(cars[moving], dark, mid, mid, 0, count, 1);
+      list.sprite(cars[1 - moving], dark, mid + 12, mid - 12, 0, count, 1);
+    }
   };
   views.push(pair('packed', 0));
   count = 6;
-  views.push(pair('recycled addresses', 0.5));
+  const recycled = pair('recycled addresses', 0.5);
+  views.push(recycled);
   count = offices.length;
+  moving = 0;
   r.webgl = null;
   render();
   const expected = pixels();
   r.webgl = backend;
   render();
-  const overBudget = { calls: stats.calls, ...compare(expected, pixels()) };
+  const overBudget = { calls: stats.calls, paints: 0, ...compare(expected, pixels()) };
+  const get = r.sprites.get;
+  r.sprites.get = function (key: number, bucket: number) {
+    if (!this.byBucket.get(bucket)?.map.has(key)) overBudget.paints++;
+    return get.call(this, key, bucket);
+  };
+  for (let i = 0; i < 6; i++) {
+    moving = 1 - moving;
+    render();
+    overBudget.calls += stats.calls;
+  }
+  r.sprites.get = get;
+  moving = -1;
   count = 4;
   views.push(pair('after pressure', 0));
   g.nightFactor = () => 0.5;
   render();
-  return { views, missingCar, overBudget, firstDuskCalls: stats.calls, software: stats.software };
+  return { views, missingCar, overBudget, recycled, firstDuskCalls: stats.calls, software: stats.software };
 }
 
 test('one instanced draw matches Canvas on the same frames, including dusk and fire', async (t) => {
@@ -204,8 +226,9 @@ test('one instanced draw matches Canvas on the same frames, including dusk and f
     const context = await browser.newContext({ viewport: { width: 864, height: 600 }, deviceScaleFactor: 1.5 });
     const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
     const offices = Array.from({ length: 16 }, (_, i) => viewKey(buildingLook({ type: BT.OFFICE, variant: i % 4 }), i >> 2));
-    const { views, missingCar, overBudget, firstDuskCalls, software } = await page.evaluate(compareSprites,
-      { ground: LAND_Z, step: HEIGHT_STEP, offices, light: LIGHT_LIT });
+    const cars = [0, 1].map(i => viewKey(vehicleLook('car', i, false, 0), 0));
+    const { views, missingCar, overBudget, recycled, firstDuskCalls, software } = await page.evaluate(compareSprites,
+      { ground: LAND_Z, step: HEIGHT_STEP, offices, light: LIGHT_LIT, cars, dark: LIGHT_DARK });
     const matches = (v: typeof missingCar) =>
       v.peak <= PICTURE_TOLERANCE.delta && v.outliers <= PICTURE_TOLERANCE.pixels && v.mean < 0.5;
     t.diagnostic(`${views.length} pairs, peak channel difference ${Math.max(...views.map(v => v.peak))}, ` +
@@ -214,6 +237,8 @@ test('one instanced draw matches Canvas on the same frames, including dusk and f
     assert.ok(!matches(missingCar), `missed a missing fading vehicle: ${JSON.stringify(missingCar)}`);
     assert.equal(overBudget.calls, 0, 'oversized scene uses Canvas, not a partial batch');
     assert.ok(matches(overBudget), JSON.stringify(overBudget));
+    assert.equal(overBudget.paints, 0, 'traffic on a full atlas must not evict cached fallback images');
+    assert.ok(recycled.totalUploads > 0 && recycled.totalUploads <= 6, 'only the new night images need uploading');
     assert.equal(firstDuskCalls, 1, 'repacked images are prepainted for the next dusk');
     assert.ok(views[0].prepaint > 1, 'painting the next lighting state spans multiple frames');
     for (const v of views) {
@@ -276,18 +301,23 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
         r.setZoomNow(39);
         const zoom = frame();
         r.setZoomNow(27.75);
-        return { retained, turn, zoom, back: frame(), software: stats.software };
+        const back = frame();
+        r.setZoomNow(39);
+        settle();
+        r.setZoomNow(27.75);
+        return { retained, turn, zoom, back, swappedBack: frame(), software: stats.software };
       };
     });
     await page.clock.fastForward(8000);
     const result = await resume.evaluate(run => run());
     assert.ok(result.retained, 'active cache survived the idle interval');
-    for (const f of [result.turn, result.zoom, result.back]) {
+    for (const f of [result.turn, result.zoom, result.back, result.swappedBack]) {
       assert.equal(f.draws, 1, JSON.stringify(result));
       assert.ok(f.paints <= 8, JSON.stringify(result));
     }
     assert.ok(result.zoom.uploads > 0, 'warming a different size');
     assert.equal(result.back.uploads, 0, 'zoom reversal reused the ready array');
+    assert.equal(result.swappedBack.uploads, 0, 'returning after the swap reused the spare array');
     checkMessages(t, errors, result.software);
     await context.close();
   } finally {
