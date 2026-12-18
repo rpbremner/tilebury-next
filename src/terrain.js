@@ -1,9 +1,11 @@
-'use strict';
 /* Terrain relief: corner heights, tile shapes, and the height changes made by roads, the
    landscaping tools and the map generator. Heights are whole steps and the corners of a tile
    never differ by more than one step, i.e. the height field is 1-Lipschitz in the chessboard
    metric. Every edit pins some corners and lets the rest of the ground follow at one step per
    tile, while corners under roads, buildings and water stay where they are. */
+import { clamp, fbm, makeNoise, smoothstep } from './util.js';
+import { HEIGHT_STEP, LAND_Z, MAX_HEIGHT, RELIEF_TOP, TERRAIN, WATER_Z } from './config.js';
+import { DIRS } from './world.js';
 
 const TH = [0, 0, 0, 0];
 
@@ -14,8 +16,8 @@ function tileHeights(world, x, y, out) {
   return out;
 }
 
-function tileMin(world, x, y) { tileHeights(world, x, y, TH); return Math.min(TH[0], TH[1], TH[2], TH[3]); }
-function tileMax(world, x, y) { tileHeights(world, x, y, TH); return Math.max(TH[0], TH[1], TH[2], TH[3]); }
+export function tileMin(world, x, y) { tileHeights(world, x, y, TH); return Math.min(TH[0], TH[1], TH[2], TH[3]); }
+export function tileMax(world, x, y) { tileHeights(world, x, y, TH); return Math.max(TH[0], TH[1], TH[2], TH[3]); }
 
 // Bit k is set when corner k is one step above the tile's lowest corner; 0 is flat.
 // Straight ramps rise toward -y (3), +x (6), -x (9) or +y (12).
@@ -48,10 +50,10 @@ function heightAt(world, x, y) {
   return (TH[0] * (1 - fx) + TH[1] * fx) * (1 - fy) + (TH[3] * (1 - fx) + TH[2] * fx) * fy;
 }
 
-function groundZ(world, x, y) { return LAND_Z + heightAt(world, x, y) * HEIGHT_STEP; }
+export function groundZ(world, x, y) { return LAND_Z + heightAt(world, x, y) * HEIGHT_STEP; }
 
 // The visible surface: open water shows its water level, bridges their deck.
-function surfaceZ(world, x, y) {
+export function surfaceZ(world, x, y) {
   const n = world.n;
   const tx = clamp(Math.floor(x), 0, n - 1), ty = clamp(Math.floor(y), 0, n - 1), i = ty * n + tx;
   if (world.terrain[i] === TERRAIN.WATER && !world.road[i]) return WATER_Z;
@@ -59,7 +61,7 @@ function surfaceZ(world, x, y) {
 }
 
 // Lowest and highest corner under an s-by-s footprint.
-function footprintRange(world, x, y, s) {
+export function footprintRange(world, x, y, s) {
   const m = world.n + 1;
   let lo = 255, hi = 0;
   for (let j = 0; j <= s; j++) {
@@ -170,7 +172,7 @@ class HeightJob {
 
 // Raise or lower the corners of tiles x0..x1, y0..y1 by a step, or level them to `target`.
 // Returns the changed corners as [x, y, height, ...].
-function planTerraform(world, mode, x0, y0, x1, y1, target) {
+export function planTerraform(world, mode, x0, y0, x1, y1, target) {
   const pad = MAX_HEIGHT + 1;
   const job = new HeightJob(world, x0 - pad, y0 - pad, x1 + 1 + pad, y1 + 1 + pad);
   job.fixedBounds();
@@ -198,7 +200,7 @@ function planTerraform(world, mode, x0, y0, x1, y1, target) {
 
 // Turning tiles into water needs all their corners at height 0. Returns the tiles that can
 // change, those that can't, and the corner changes.
-function planWaterTerrain(world, tiles) {
+export function planWaterTerrain(world, tiles) {
   const n = world.n, pad = MAX_HEIGHT + 1;
   let x0 = n, y0 = n, x1 = 0, y1 = 0;
   for (const [x, y] of tiles) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
@@ -294,7 +296,7 @@ function gradeRun(world, job, run, maskAfter) {
 // Plans a road along an ordered path of tiles. Returns the new road tiles, the tiles that can't
 // take a road (with a reason for the last of them) and the corner height changes that grade the
 // ground. Tiles that can't be fitted are left out; the rest of the road is still built.
-function planRoadGrades(world, path) {
+export function planRoadGrades(world, path) {
   const n = world.n, inPath = new Set(), blocked = [];
   let reason = '';
   const block = (x, y, why) => { inPath.delete(y * n + x); blocked.push([x, y]); reason = why; };
@@ -371,7 +373,7 @@ function planRoadGrades(world, path) {
 }
 // Rolling or hilly ground for a new map. Corners next to water stay at 0 and the rest rise at
 // most one step per tile, which rounds peaks into terraced hills.
-function generateHeights(world, seed, relief) {
+export function generateHeights(world, seed, relief) {
   const n = world.n, top = RELIEF_TOP[relief] || 0;
   world.h.fill(0);
   world.relief = top ? relief : 'flat';

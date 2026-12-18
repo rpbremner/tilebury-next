@@ -2,12 +2,11 @@
 // broken rules, no errors, and (where a local baseline exists) the same pictures.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { serve } from './lib/server.ts';
-import { siteRoot } from './lib/browser.ts';
+import { serveGame } from './lib/server.ts';
 import { characterize, compareDigests, compareScreens, readGolden, type Run } from './lib/characterize.ts';
 
 test('characterization', async (t) => {
-  const site = await serve(siteRoot());
+  const site = await serveGame();
   let run: Run;
   try {
     run = await characterize(site.url, { screens: !process.env.CI });

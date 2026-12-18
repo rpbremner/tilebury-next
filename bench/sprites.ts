@@ -3,15 +3,14 @@
 // (a 2D canvas, a separate image per sprite) with one shared image (an atlas), ImageBitmaps, and
 // WebGL2 drawing every sprite in one instanced call.
 //   node bench/sprites.ts [sides=48,64,96,128,192,256] [ways=c2d-separate,c2d-atlas,c2d-bitmap,webgl2]
-import { serve } from '../tests/browser/lib/server.ts';
-import { siteRoot } from '../tests/browser/lib/browser.ts';
+import { serveGame } from '../tests/browser/lib/server.ts';
 import { openBench, VIEW } from './lib.ts';
 
 const SIDES = (process.argv[2] || '48,64,96,128,192,256').split(',').map(Number);
 const WAYS = (process.argv[3] || 'c2d-separate,c2d-atlas,c2d-bitmap,webgl2').split(',');
 const BUCKETS = [64, 48, 32, 24, 16];
 
-const site = await serve(siteRoot());
+const site = await serveGame();
 const { browser, page, errors } = await openBench(site.url, 'medium');
 
 // Collect the game's 1x1 sprites (buildings, trees, vehicles) at each sprite size, in all four

@@ -8,15 +8,18 @@ Updated at the end of every round, so that a new session can pick up the work.
 - Done:
   - F1, the plan and rules in the repository.
   - F2, the characterization harness (`npm run test:browser`, `npm run golden`) and the
-    benchmarks (`bench/`, starting figures in `bench/baseline-large.json`).
+    benchmarks (`bench/`, starting figures in `bench/baseline-large.json`). Runs repeat exactly
+    (`node tests/browser/repeat.ts` checks this frame by frame), in Edge and in Chromium.
   - A check that no local paths are committed (`npm run check:paths`; with a range before a push).
   - Storage keys of this version's own, so that it never touches the original game's city.
-- Next: F3, automatic publishing (`.github/workflows/publish.yml`, written). `rpbremner/tilebury-next`
-  exists with its Pages source set to "GitHub Actions"; this branch is pushed there as `main`.
-- Fixed: the characterization runs weren't fully repeatable. The game times its first frame from
-  when it started, and loading took a few milliseconds of fake time, more or less from run to run,
-  which shifted simulation ticks by a frame; the harness now makes the first frame 16 ms like the
-  rest. `node tests/browser/repeat.ts` checks this frame by frame.
+  - F3, automatic publishing: `rpbremner/tilebury-next` runs `.github/workflows/publish.yml` on
+    every push and publishes `main` to https://tilebury.robbremner.com/ when the tests pass.
+  - F4, ES modules: the game is modules in `src/`, bundled by esbuild into `dist/` with
+    `public/`; `npm run dev` serves it with live reload; `npm run typecheck` runs in CI. Same
+    digests and pictures as the classic scripts, and none of the game's names in the global scope.
+- Next: F5, the browser-free core and the fast test tier.
+- Suggestion for Rob: the published site works over HTTPS, so "Enforce HTTPS" can be switched on
+  in the repository's Pages settings; the github.io address redirects to the plain HTTP one today.
 
 ## Known behavior the harness records (to be fixed by plan, not by accident)
 

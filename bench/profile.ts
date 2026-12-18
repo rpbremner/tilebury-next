@@ -5,14 +5,14 @@ import { execSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
 import { join } from 'node:path';
-import { serve } from '../tests/browser/lib/server.ts';
-import { siteRoot, REPO, SAVE_KEY } from '../tests/browser/lib/browser.ts';
+import { serveGame } from '../tests/browser/lib/server.ts';
+import { REPO, SAVE_KEY } from '../tests/browser/lib/browser.ts';
 import { openBench, setView, VIEW } from './lib.ts';
 
 const arg = (name: string, def: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const SIZE = arg('size', 'large'), LABEL = arg('label', 'run');
 
-const site = await serve(siteRoot());
+const site = await serveGame();
 const { browser, page, errors, city } = await openBench(site.url, SIZE);
 console.log(`${SIZE} map ${city.n}x${city.n}: ${city.buildings} buildings, ${city.roads} road tiles, ${city.trees} tree tiles; viewport ${VIEW.width}x${VIEW.height} at ${VIEW.dpr}x`);
 

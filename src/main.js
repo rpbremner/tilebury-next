@@ -1,5 +1,15 @@
-'use strict';
 /* Game state and main loop: tools and placement, undo/redo, time, saving. */
+import { clamp, fmtInt, fmtMoney, hashInt, smoothstep } from './util.js';
+import { BRIDGE_COST, BUILDINGS, DAY_LENGTH, GAME_TITLE, MAP_SIZES, OVERLAYS, POP_MILESTONES, RELIEF, ROAD_COST, SAVE_KEY, SETTINGS_KEY, SIM_STEP, SPEEDS, START_FUNDS, TERRAFORM_COST, TERRAIN, TOOL_BY_ID, isTreeDeco } from './config.js';
+import { World, treeDecoValue } from './world.js';
+import { planRoadGrades, planTerraform, planWaterTerrain, tileMax, tileMin } from './terrain.js';
+import { Renderer } from './render.js';
+import { Sim } from './sim.js';
+import { Cars, Particles } from './agents.js';
+import { Fires } from './fire.js';
+import { Music, Sfx, volumeGain } from './audio.js';
+import { Input } from './input.js';
+import { UI } from './ui.js';
 
 const RECT_TOOL_COLORS = {
   bulldoze: 'rgba(235,80,60,0.38)',

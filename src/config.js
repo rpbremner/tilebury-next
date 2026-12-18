@@ -1,39 +1,38 @@
-'use strict';
 /* Game constants, the building catalogue and the tool list. */
 
-const GAME_TITLE = 'Tilebury';
+export const GAME_TITLE = 'Tilebury';
 // Storage keys of this version. The original Tilebury keeps its city under 'tilebury.save.v1'.
 // The two are published on different sites, but these keys never touch the original's, so that
 // no change of address can read or overwrite its city.
-const SAVE_KEY = 'tilebury-next.save.v1';
-const SETTINGS_KEY = 'tilebury-next.settings.v1';
+export const SAVE_KEY = 'tilebury-next.save.v1';
+export const SETTINGS_KEY = 'tilebury-next.settings.v1';
 
 // 2:1 dimetric projection (camera 30 degrees above the ground): one world unit of
 // height is ZK x the tile width on screen.
-const ZK = 0.6124;
-const LAND_Z = 0.12;     // land at height step 0, just above the water surface
-const WATER_Z = 0;
-const SEABED_Z = -0.3;
-const BASE_Z = -0.8;     // underside of the map "diorama" block
+export const ZK = 0.6124;
+export const LAND_Z = 0.12;     // land at height step 0, just above the water surface
+export const WATER_Z = 0;
+export const SEABED_Z = -0.3;
+export const BASE_Z = -0.8;     // underside of the map "diorama" block
 
 // Terrain relief. Corner heights are whole steps and the corners of a tile differ by at most one
 // step. A step must stay below 1 / (4 * ZK) = 0.41 of a tile: then no slope can hide anything
 // behind it, which lets the renderer draw all of the ground before any object.
-const HEIGHT_STEP = 0.3;
-const MAX_HEIGHT = 8;
-const RELIEF = { flat: 'Flat', rolling: 'Rolling', hilly: 'Hilly' };
-const RELIEF_TOP = { flat: 0, rolling: 4, hilly: 8 };
+export const HEIGHT_STEP = 0.3;
+export const MAX_HEIGHT = 8;
+export const RELIEF = { flat: 'Flat', rolling: 'Rolling', hilly: 'Hilly' };
+export const RELIEF_TOP = { flat: 0, rolling: 4, hilly: 8 };
 
-const TERRAIN = { GRASS: 0, SAND: 1, WATER: 2 };
+export const TERRAIN = { GRASS: 0, SAND: 1, WATER: 2 };
 
 // Per-tile decorations: tree clusters and rock outcrops.
-const DECO_TREE_MIN = 1, DECO_TREE_MAX = 32;
-const DECO_ROCK_MIN = 40, DECO_ROCK_MAX = 43;
-function isTreeDeco(d) { return d >= DECO_TREE_MIN && d <= DECO_TREE_MAX; }
-function isRockDeco(d) { return d >= DECO_ROCK_MIN && d <= DECO_ROCK_MAX; }
+export const DECO_TREE_MIN = 1, DECO_TREE_MAX = 32;
+export const DECO_ROCK_MIN = 40, DECO_ROCK_MAX = 43;
+export function isTreeDeco(d) { return d >= DECO_TREE_MIN && d <= DECO_TREE_MAX; }
+export function isRockDeco(d) { return d >= DECO_ROCK_MIN && d <= DECO_ROCK_MAX; }
 
 // Never renumber: saves store these ids.
-const BT = {
+export const BT = {
   HOUSE: 1, APARTMENT: 2, SHOP: 3, OFFICE: 4, FACTORY: 5, PARK: 6, TOWNHALL: 7,
   POLICE: 8, FIRE: 9, TOWER: 10, MALL: 11, STADIUM: 12, RUINS: 13,
 };
@@ -42,7 +41,7 @@ const BT = {
 // fire stations) or ruins. size: footprint in tiles (1 to 4). height: tallest point of any
 // variant in tiles, which sizes the sprite canvas. fireRisk scales how often it catches fire.
 // Ruins take the size of the building that burned down.
-const BUILDINGS = {
+export const BUILDINGS = {
   [BT.HOUSE]: {
     key: 'house', name: 'House', size: 1, cost: 120, kind: 'res', residents: 6, variants: 6, height: 1.0, fireRisk: 1,
     desc: 'A family home for up to 6 residents.'
@@ -100,7 +99,7 @@ const BUILDINGS = {
 // mode: pan = drag moves the camera, line = drag an L-shaped path,
 // rect = drag a rectangle, single = click to place one building larger than 1x1.
 // group: tools are shown directly; the others open from a toolbar category.
-const TOOLS = [
+export const TOOLS = [
   { id: 'inspect', name: 'Select', icon: 'cursor', group: 'tools', mode: 'pan', key: 'Esc',
     hint: 'Drag to move the map. Click a building to inspect it.' },
   { id: 'road', name: 'Road', icon: 'road', group: 'tools', mode: 'line', key: 'R',
@@ -134,8 +133,8 @@ const TOOLS = [
   { id: 'sand', name: 'Sand', icon: 'sand', group: 'land', mode: 'rect', cost: 20, key: '',
     hint: 'Drag to lay sandy beaches.' },
 ];
-const TOOL_BY_ID = Object.fromEntries(TOOLS.map(t => [t.id, t]));
-const TOOL_GROUPS = [
+export const TOOL_BY_ID = Object.fromEntries(TOOLS.map(t => [t.id, t]));
+export const TOOL_GROUPS = [
   { id: 'homes', name: 'Homes', icon: 'home' },
   { id: 'work', name: 'Work', icon: 'jobs' },
   { id: 'services', name: 'Services', icon: 'shield' },
@@ -143,23 +142,23 @@ const TOOL_GROUPS = [
 ];
 
 // Economy and pacing.
-const ROAD_COST = 10;
-const BRIDGE_COST = 40;
-const TERRAFORM_COST = 20;    // per corner step of ground moved
-const START_FUNDS = 30000;
-const TAX_PER_RESIDENT = 2;
-const TAX_PER_WORKER = 1.5;
-const ROAD_UPKEEP = 0.5;
-const BRIDGE_UPKEEP = 2;
-const SIM_STEP = 0.5;         // game seconds per simulation tick
-const TICKS_PER_MONTH = 16;   // one month every 8 s at 1x
-const DAY_LENGTH = 240;       // seconds per day/night cycle at 1x
-const SPEEDS = [0, 1, 2, 4];
-const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const POP_MILESTONES = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000];
+export const ROAD_COST = 10;
+export const BRIDGE_COST = 40;
+export const TERRAFORM_COST = 20;    // per corner step of ground moved
+export const START_FUNDS = 30000;
+export const TAX_PER_RESIDENT = 2;
+export const TAX_PER_WORKER = 1.5;
+export const ROAD_UPKEEP = 0.5;
+export const BRIDGE_UPKEEP = 2;
+export const SIM_STEP = 0.5;         // game seconds per simulation tick
+export const TICKS_PER_MONTH = 16;   // one month every 8 s at 1x
+export const DAY_LENGTH = 240;       // seconds per day/night cycle at 1x
+export const SPEEDS = [0, 1, 2, 4];
+export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const POP_MILESTONES = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000];
 
-const MAP_SIZES = { small: 48, medium: 64, large: 96 };
-const LANDSCAPES = {
+export const MAP_SIZES = { small: 48, medium: 64, large: 96 };
+export const LANDSCAPES = {
   river: 'River valley',
   lakes: 'Lakeland',
   coast: 'Coastline',
@@ -167,7 +166,7 @@ const LANDSCAPES = {
 };
 
 // Data views: the ground is tinted by a value from the simulation.
-const OVERLAYS = [
+export const OVERLAYS = [
   { id: 'none', name: 'Off' },
   { id: 'traffic', name: 'Traffic' },
   { id: 'crime', name: 'Crime' },
@@ -178,9 +177,9 @@ const OVERLAYS = [
 
 // Background music, played in this order. The files are as mastered (about -15 LUFS, close to the
 // level Spotify plays at), which is the music at 100% volume; the default is 50%, 10 dB lower.
-const MUSIC_TRACKS = [
+export const MUSIC_TRACKS = [
   { name: 'Meditative Drift', src: 'music/meditative-drift.mp3' },
   { name: 'Liminal Drift', src: 'music/liminal-drift.mp3' },
   { name: 'Gentle Drift', src: 'music/gentle-drift.mp3' },
 ];
-const MUSIC_GAP = 4;          // seconds of silence between songs
+export const MUSIC_GAP = 4;          // seconds of silence between songs

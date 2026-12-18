@@ -1,4 +1,3 @@
-'use strict';
 /* Moving things. Cars make trips between homes and workplaces, shops and parks on the same road
    network. Each trip follows the cheapest route, where busy roads cost more. Cars queue behind
    one another in half-tile lane cells, and give way inside each tile: two cars whose paths
@@ -6,6 +5,12 @@
    next, and nobody drives into a junction without room on the far side. So busy junctions and
    driveways back up. Police cars patrol from their stations, heading for crime; fire engines
    answer fires (see fire.js). Also particles: factory smoke, dust, flames and soot. */
+import { clamp, smoothstep } from './util.js';
+import { BT, BUILDINGS, HEIGHT_STEP, LAND_Z } from './config.js';
+import { DIRS } from './world.js';
+import { groundZ } from './terrain.js';
+import { CAR_COLORS, FACTORY_SMOKE } from './sprites.js';
+import { TRAFFIC_HEAVY } from './sim.js';
 
 const CAR_LANE = 0.15;          // distance from a road's centre line to the middle of a lane
 const CAR_GAP = 0.44;           // closest spacing of queued cars along a route, in tiles (cells are half a tile)
@@ -181,7 +186,7 @@ class RoadRouter {
 // Cars hold the half-tile lane cell they are in: cell = (tile, half, direction of travel). They
 // are also listed in the tile they are in (occupants), with their movement through it in `box`,
 // so that crossing traffic waits. Emergency vehicles take no cells and give way to nobody.
-class Cars {
+export class Cars {
   constructor(game) {
     this.game = game;
     this.list = [];
@@ -905,7 +910,7 @@ class Cars {
 }
 
 // Particles. Those with an anchor building (bx, by, bs) are drawn just in front of it.
-class Particles {
+export class Particles {
   constructor(game) {
     this.game = game;
     this.list = [];

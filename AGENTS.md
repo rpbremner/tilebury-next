@@ -16,15 +16,21 @@ never touch the original's city.
   order; `tech-rebuild.md` says how the foundation and renderer are being rebuilt, round by round,
   with each round's done criteria.
 - **Status and handover:** `docs/status.md`. Update it at the end of every round.
-- **Code:** the files are listed under "Project layout" in `README.md`. Round F4 moves the classic
-  scripts in `js/` to ES modules in `src/`.
+- **Code:** the files are listed under "Project layout" in `README.md`. The game is ES modules in
+  `src/` (entry point `src/main.js`), bundled by esbuild into the site in `dist/` with everything in
+  `public/`.
 
 ## Commands
 
-- Play locally: open `index.html` in a browser.
-- `npm install` once. The browser tests and benchmarks use the installed Microsoft Edge; set
-  `TILEBURY_BROWSER=` (empty) to use Playwright's Chromium instead (`npx playwright install
-  chromium` first). CI uses Chromium.
+- `npm install` once (Node 24 or later). `npm run dev` serves the game at http://127.0.0.1:8000/
+  and reloads it on every change; `npm run build` writes the site to `dist/`.
+- `npm run typecheck`: TypeScript's check of every file. JavaScript files are allowed but not
+  checked until they are rewritten in TypeScript; TypeScript files are checked strictly. Use only
+  syntax that can be stripped (no enums, namespaces or parameter properties): Node runs the tools
+  in TypeScript directly, and esbuild builds the game.
+- The browser tests and benchmarks build the current source into a temporary folder and use the
+  installed Microsoft Edge. Set `CI=true` to use Playwright's Chromium instead, as CI does (`npx
+  playwright install chromium` first), or `TILEBURY_SITE=<folder>` to test a built site as it is.
 - `npm run test:browser` (about 2 minutes): the characterization tests. Two scripted towns run in
   the real game with a paused clock driven in exact 16 ms frames and seeded random numbers. The
   game's state at each checkpoint must match `tests/browser/golden/digests.json`, the rules below
@@ -62,8 +68,10 @@ never touch the original's city.
   objects, which lets the renderer draw all the ground first.
 - No allocations in per-frame loops (drawing, traffic, particles): reuse arrays, and look sprites up
   by number, not by text key.
-- Until F4: the scripts share one global scope, so top-level names must be unique across files, and
-  none may be called `top`, `location`, `window` or `document`.
+- Each module imports what it uses and exports what others use; the game's names stay out of the
+  page's global scope (the characterization run checks a sample), and the game is reachable only
+  through `window.tilebury`. Top-level code must not read a name from a module that imports it
+  back (`world.js` and `terrain.js` import each other; only functions may use those names).
 - Behavior changes are deliberate. A change that shouldn't alter play leaves the characterization
   results identical (`npm run test:browser`); a change that should alters them in the same commit,
   which says why.

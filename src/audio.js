@@ -1,15 +1,16 @@
-'use strict';
 /* Sound: tiny synthesised sound effects (Web Audio; no audio files needed) and background music. */
+import { clamp } from './util.js';
+import { MUSIC_GAP, MUSIC_TRACKS } from './config.js';
 
 // Volume slider position (0 to 100%) to gain. 100% is the loudest: the songs as mastered, and the
 // sound effects at full strength. Halving the slider lowers the level by about 10 dB, which sounds
 // roughly half as loud.
-function volumeGain(percent) {
+export function volumeGain(percent) {
   const p = Number.isFinite(+percent) ? +percent : 100;
   return Math.pow(clamp(p, 0, 100) / 100, 1.66);
 }
 
-class Sfx {
+export class Sfx {
   constructor() {
     this.ac = null;
     this.out = null;
@@ -128,7 +129,7 @@ const MUSIC_FADE_SWITCH = 0.4;  // when the player picks another song
 // player first clicks, taps or presses a key, since browsers only let sound start after that. The
 // music pauses while the page is hidden, as the game does. The element's volume applies the
 // volume setting and fades.
-class Music {
+export class Music {
   constructor(game) {
     this.game = game;
     this.audio = null;

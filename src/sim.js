@@ -1,13 +1,15 @@
-'use strict';
 /* City simulation: road networks and road access, influence maps (parks, shops, civic pride,
    pollution, nature, police and fire cover, crime, traffic), population, jobs within reach,
    happiness, demand and the monthly budget. Workers can only take jobs on their own road
    network, so a town split into unconnected parts has separate job markets. */
+import { clamp } from './util.js';
+import { BRIDGE_UPKEEP, BT, BUILDINGS, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TICKS_PER_MONTH, isTreeDeco } from './config.js';
+import { DIRS } from './world.js';
 
 const LABOR_SHARE = 0.55;   // share of residents who look for work
-const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that counts as jammed
+export const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that counts as jammed
 
-class Sim {
+export class Sim {
   constructor(game) {
     this.game = game;
     this.dirty = true;

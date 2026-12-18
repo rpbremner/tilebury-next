@@ -1,8 +1,11 @@
-'use strict';
 /* Fires. Now and then a building catches fire; a staffed fire station nearby makes that much
    rarer. A fire grows until engines from the nearest fire stations on the same road network
    arrive and put it out. Left alone it burns the building down to ruins. Flames can spread to
    neighbouring buildings and trees, and from tree to tree. */
+import { BT, BUILDINGS, HEIGHT_STEP, LAND_Z, isTreeDeco } from './config.js';
+import { DIRS } from './world.js';
+import { groundZ } from './terrain.js';
+import { buildingLook, buildingTop } from './sprites.js';
 
 const FIRE_RATE = 1 / 60000;   // chance per second that a building of fire risk 1 catches fire
 const FIRE_GROW = 1 / 25;      // intensity (0..1) gained per second while nobody fights the fire
@@ -10,9 +13,9 @@ const FIRE_FIGHT = 1 / 7;      // intensity removed per second by each fire engi
 const FIRE_RUIN = 26;          // intensity-seconds of burning that bring down a 1x1 building
 const TREE_BURN = 9;           // seconds a clump of trees burns
 const FIRE_TICK = 0.5;
-const ENGINES_PER_STATION = 2;
+export const ENGINES_PER_STATION = 2;
 
-class Fires {
+export class Fires {
   constructor(game) {
     this.game = game;
     this.trees = new Map();    // burning tree tile -> seconds left

@@ -5,11 +5,6 @@ import { fileURLToPath } from 'node:url';
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
-// The folder the game is served from.
-export function siteRoot(): string {
-  return process.env.TILEBURY_SITE ? resolve(process.env.TILEBURY_SITE) : REPO;
-}
-
 // Edge locally (the installed browser, with the real GPU); Playwright's own Chromium in CI, or
 // whatever TILEBURY_BROWSER names ('' for Playwright's Chromium).
 export async function launch(): Promise<Browser> {

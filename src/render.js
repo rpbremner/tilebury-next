@@ -1,4 +1,3 @@
-'use strict';
 /* Canvas renderer. The camera looks at the map from one of four sides. "View" coordinates (a, b)
    are world coordinates turned by the view rotation, so the screen always shows +a toward the
    lower right and +b toward the lower left. Under the isometric canvas transform a point at
@@ -9,13 +8,18 @@
    depth order, diagonal by diagonal: buildings wider than one tile are cut into half-tile
    columns, each drawn at the depth of the front-most footprint tile in that column, so any
    footprint size sorts correctly against its neighbours. Overlays and previews go last. */
+import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgbCss, rotRectX, rotRectY, rotX, rotY, scaleRgb, unrotX, unrotY } from './util.js';
+import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from './config.js';
+import { DIRS } from './world.js';
+import { footprintRange, groundZ, surfaceZ } from './terrain.js';
+import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingLook, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, decoSprite, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket, vehicleSprite } from './sprites.js';
 
 const K2 = 2 * ZK;
-const GRASS_COLORS = ['#9dd068', '#95cb62', '#8dc55d', '#86bf58', '#7eb853', '#77b14f'];
+export const GRASS_COLORS = ['#9dd068', '#95cb62', '#8dc55d', '#86bf58', '#7eb853', '#77b14f'];
 const FOREST_COLORS = ['#80b657', '#79b052', '#72a94e', '#6ca34a', '#659c46', '#5e9542'];
-const SAND_COLORS = ['#ecdca5', '#e6d49b', '#dfcc92'];
+export const SAND_COLORS = ['#ecdca5', '#e6d49b', '#dfcc92'];
 const LAND_COLORS = GRASS_COLORS.concat(FOREST_COLORS, SAND_COLORS);
-const WATER_COLORS = ['#76c8db', '#5fb4d4', '#4ea1c9', '#4291be'];
+export const WATER_COLORS = ['#76c8db', '#5fb4d4', '#4ea1c9', '#4291be'];
 const SKY_DAY = ['#b9dff1', '#e9f4ef'];
 const SKY_NIGHT = ['#0a1330', '#1b2848'];
 const WALL_COLORS = {
@@ -28,7 +32,7 @@ const WALL_COLORS = {
 };
 const FOUNDATION_COLOR = '#a49a8d';
 // Data view colours from low to high values: "bad" views go green to red, "good" ones red to blue.
-const OVERLAY_PALETTES = {
+export const OVERLAY_PALETTES = {
   bad: ['rgba(90,200,120,0.4)', 'rgba(170,215,90,0.45)', 'rgba(240,215,80,0.48)', 'rgba(245,160,60,0.52)', 'rgba(235,90,60,0.56)', 'rgba(200,40,50,0.6)'],
   good: ['rgba(200,60,60,0.42)', 'rgba(235,140,70,0.42)', 'rgba(235,210,90,0.42)', 'rgba(150,210,110,0.45)', 'rgba(80,190,130,0.48)', 'rgba(50,160,200,0.52)'],
 };
@@ -49,7 +53,7 @@ function easeOutBack(t) {
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
-class Renderer {
+export class Renderer {
   constructor(canvas, game) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });

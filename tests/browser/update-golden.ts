@@ -2,12 +2,11 @@
 // (committed) and the pictures in .golden/screens (local, not committed). Run it on the commit a
 // change starts from, then run the browser tests after the change.
 //   node tests/browser/update-golden.ts [--digests-only]
-import { serve } from './lib/server.ts';
-import { siteRoot } from './lib/browser.ts';
+import { serveGame } from './lib/server.ts';
 import { characterize, writeGolden, writeScreens, GOLDEN_FILE, SCREENS_DIR } from './lib/characterize.ts';
 
 const digestsOnly = process.argv.includes('--digests-only');
-const site = await serve(siteRoot());
+const site = await serveGame();
 try {
   const t0 = Date.now();
   const run = await characterize(site.url, { screens: !digestsOnly });

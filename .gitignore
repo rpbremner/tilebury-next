@@ -1,3 +1,4 @@
 node_modules/
 .golden/
 bench/results/
+dist/

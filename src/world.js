@@ -1,11 +1,13 @@
-'use strict';
 /* The city map: terrain, decorations, roads and buildings, plus landscape
    generation, placement rules, undo snapshots and save (de)serialisation. */
+import { b64ToBytes, bytesToB64, clamp, fbm, hash01, hashInt, makeNoise, mulberry32, smoothstep } from './util.js';
+import { BT, BUILDINGS, DECO_ROCK_MIN, DECO_TREE_MIN, RELIEF, TERRAIN } from './config.js';
+import { footprintRange, generateHeights } from './terrain.js';
 
 // Neighbour directions in world axes: N (-y), E (+x), S (+y), W (-x).
-const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
-class World {
+export class World {
   constructor(n, seed, style) {
     this.n = n;
     this.seed = seed >>> 0;
@@ -370,10 +372,10 @@ class World {
 }
 
 // Tree deco encoding: 8 slots per tree count, (species 0-3) x (2 layouts).
-function treeDecoValue(count, species, layout) {
+export function treeDecoValue(count, species, layout) {
   return DECO_TREE_MIN + (count - 1) * 8 + species * 2 + (layout & 1);
 }
-function decodeTreeDeco(v) {
+export function decodeTreeDeco(v) {
   const k = v - DECO_TREE_MIN;
   return { count: (k >> 3) + 1, species: (k >> 1) & 3, layout: k & 1 };
 }

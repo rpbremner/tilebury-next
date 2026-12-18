@@ -24,6 +24,10 @@ export interface Run {
 
 const LIGHTS: Array<[string, number]> = [['day', 0.5], ['dusk', 0.25], ['night', 0.05]];
 
+// A sample of the game's top-level names. As ES modules they stay out of the page's global scope;
+// as classic scripts they were all in it.
+const GAME_NAMES = ['BUILDINGS', 'SAVE_KEY', 'World', 'Game', 'Renderer', 'Sim', 'Cars', 'Fires', 'UI', 'mulberry32', 'planRoadGrades', 'buildingSprite'];
+
 export async function characterize(url: string, opts: { screens: boolean }): Promise<Run> {
   const run: Run = { digests: {}, screens: new Map(), errors: [], problems: [], logs: {} };
   const browser = await launch();
@@ -36,6 +40,8 @@ export async function characterize(url: string, opts: { screens: boolean }): Pro
     // A town on a budget: built, run for a minute at top speed, saved, reopened, run again.
     let context = await browser.newContext({ viewport: VIEW, deviceScaleFactor: 1 });
     let { page, errors } = await openGame(context, url, 1001, [installHarness]);
+    const leaked = await page.evaluate(`[${GAME_NAMES.map((n) => `typeof ${n} !== 'undefined' && '${n}'`).join(', ')}].filter(Boolean)`) as string[];
+    for (const n of leaked) run.problems.push(`the game's name ${n} is in the page's global scope`);
     await page.evaluate(() => (window as any).__harness.start());
     run.logs.budget = await page.evaluate(() => (window as any).__harness.budgetTown());
     await checkpoint(page, 'budget', 'built');

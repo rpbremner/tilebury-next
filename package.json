@@ -8,12 +8,18 @@
     "node": ">=24"
   },
   "scripts": {
+    "build": "node scripts/build.ts",
+    "dev": "node scripts/build.ts --serve",
+    "typecheck": "tsc --noEmit -p .",
     "check:paths": "node scripts/check-local-paths.ts",
     "test:browser": "node --test --test-concurrency=1 \"tests/browser/**/*.test.ts\"",
     "golden": "node tests/browser/update-golden.ts",
     "bench": "node bench/profile.ts"
   },
   "devDependencies": {
-    "playwright": "1.66.0"
+    "@types/node": "26.6.12",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "typescript": "7.0.2"
   }
 }

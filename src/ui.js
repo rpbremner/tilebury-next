@@ -1,6 +1,10 @@
-'use strict';
 /* DOM interface: HUD, toolbar with category flyouts, data views and their legend, menu,
    inspector, minimap, dialogs and toasts. */
+import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from './util.js';
+import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, MUSIC_TRACKS, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from './config.js';
+import { buildingIcon } from './sprites.js';
+import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from './render.js';
+import { ENGINES_PER_STATION } from './fire.js';
 
 const ICONS = {
   cursor: '<path class="f" d="M5 3.5 18.5 11l-6 1.6 3.2 6.3-2.6 1.3-3.2-6.4L5 17.5z"/>',
@@ -88,7 +92,7 @@ const KIND_LABELS = {
   res: 'Residential', com: 'Commercial', ind: 'Industrial', park: 'Leisure', civic: 'Civic', service: 'Public service', ruins: 'Ruins',
 };
 
-class UI {
+export class UI {
   constructor(game) {
     this.game = game;
     this.toolButtons = new Map();

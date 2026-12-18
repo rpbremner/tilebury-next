@@ -1,28 +1,30 @@
-'use strict';
 /* Procedural isometric art. A building is a model: parts (boxes, roofs, cylinders and so on) in
    the building's own world-aligned coordinates, each with a bounding box. For each of the four
    view rotations the parts are sorted back to front and painted with canvas paths into an
    offscreen sprite, cached per zoom "bucket". Night variants are painted separately so lit
    windows glow. */
+import { convexHull, hash01, hashInt, hexRgb, lerp, mixRgb, mulberry32, rgbCss, rotX, rotY, scaleRgb } from './util.js';
+import { BT, BUILDINGS, DECO_ROCK_MIN, ZK, isTreeDeco } from './config.js';
+import { decodeTreeDeco } from './world.js';
 
-const NIGHT_RGB = [12, 20, 48];
-const NIGHT_MIX = 0.62;
-const FACE_TOP = 1.04, FACE_LEFT = 0.9, FACE_RIGHT = 0.7;   // sun from the left of the screen
+export const NIGHT_RGB = [12, 20, 48];
+export const NIGHT_MIX = 0.62;
+export const FACE_TOP = 1.04, FACE_LEFT = 0.9, FACE_RIGHT = 0.7;   // sun from the left of the screen
 const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
 const SHADOW_DX = 0.3, SHADOW_DY = -0.45;                   // view-space shadow offset per unit of height
 const WINDOW_LIGHTS = ['#ffd77a', '#ffe7a3', '#ffc65c', '#fff0c2'];
-const CAR_COLORS = ['#d64545', '#3f7fd6', '#f0f0ec', '#2e3238', '#e8b23a', '#4aa36c', '#8c5bb8', '#9aa3ad'];
+export const CAR_COLORS = ['#d64545', '#3f7fd6', '#f0f0ec', '#2e3238', '#e8b23a', '#4aa36c', '#8c5bb8', '#9aa3ad'];
 // World side shown on the left (view +b) and right (view +a) faces of a box, per view rotation.
 const VIEW_LEFT_SIDE = ['s', 'e', 'n', 'w'];
 const VIEW_RIGHT_SIDE = ['e', 'n', 'w', 's'];
 const SIDE_SALT = { n: 5, e: 23, s: 11, w: 17 };
 
-function pickBucket(devicePx) {
+export function pickBucket(devicePx) {
   for (const b of SPRITE_BUCKETS) if (b >= devicePx) return b;
   return SPRITE_BUCKETS[SPRITE_BUCKETS.length - 1];
 }
 
-function makeCanvas(w, h) {
+export function makeCanvas(w, h) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.ceil(w));
   c.height = Math.max(1, Math.ceil(h));
@@ -414,7 +416,7 @@ function shopHeight(vc) { return vc >= 3 ? 0.68 : 0.44; }
 function towerHeights(vc) { return vc === 0 ? [3.5, 2.7] : [2.7, 3.5]; }
 
 // Chimney top for smoke particles, local to the factory origin.
-const FACTORY_SMOKE = [1.62, 0.32, 2.35];
+export const FACTORY_SMOKE = [1.62, 0.32, 2.35];
 
 function pad(m, size, inset, hex) {
   m.add(inset, inset, -0.01, size - inset, size - inset, 0, (p) => p.flat(inset, inset, 0.003, size - 2 * inset, size - 2 * inset, p.col(hex)));
@@ -1058,7 +1060,7 @@ function buildingMassing(type, vc, size) {
 
 const viewBoxCache = new Map();
 // Massing boxes in view-local coordinates [a0, b0, a1, b1, h] for one view rotation.
-function buildingViewBoxes(type, vc, size, rot) {
+export function buildingViewBoxes(type, vc, size, rot) {
   const key = ((type * 64 + vc) * 8 + size) * 4 + rot;
   let boxes = viewBoxCache.get(key);
   if (!boxes) {
@@ -1074,7 +1076,7 @@ function buildingViewBoxes(type, vc, size, rot) {
 
 const shadowShapeCache = new Map();
 // Shadow polygons per building variant and view, in view-local coordinates, computed once.
-function buildingShadowShapes(type, vc, size, rot) {
+export function buildingShadowShapes(type, vc, size, rot) {
   const key = ((type * 64 + vc) * 8 + size) * 4 + rot;
   let shapes = shadowShapeCache.get(key);
   if (!shapes) {
@@ -1092,7 +1094,7 @@ function buildingShadowShapes(type, vc, size, rot) {
 
 const buildingTopCache = new Map();
 
-function buildingTop(type, vc, size) {
+export function buildingTop(type, vc, size) {
   const key = (type * 64 + vc) * 8 + size;
   let top = buildingTopCache.get(key);
   if (top === undefined) {
@@ -1105,7 +1107,7 @@ function buildingTop(type, vc, size) {
 
 // Art variant and footprint of a building record. Ruins keep the burned building's type as
 // their variant; their look comes from it too.
-function buildingLook(b) {
+export function buildingLook(b) {
   const def = BUILDINGS[b.type];
   return { vc: b.type === BT.RUINS ? b.variant & 3 : b.variant % def.variants, size: b.size || def.size };
 }
@@ -1198,7 +1200,7 @@ function drawVehicle(p, kind, colorIdx, dir, flash) {
 
 // ---- Cache -----------------------------------------------------------------
 
-class SpriteCache {
+export class SpriteCache {
   constructor() { this.byBucket = new Map(); }
 
   get(key, bucket, size, height, paint, night, lights, seed, rot) {
@@ -1234,7 +1236,7 @@ function renderSprite(B, size, height, paint, night, lights, seed, rot) {
 
 // Sprites are looked up by number, so that drawing a frame makes no key strings: buildings below
 // 100000, trees and rocks from 100000, vehicles from 200000.
-function buildingSprite(cache, b, bucket, night, rot) {
+export function buildingSprite(cache, b, bucket, night, rot) {
   const def = BUILDINGS[b.type], type = b.type;
   const vc = type === BT.RUINS ? b.variant & 3 : b.variant % def.variants, size = b.size || def.size;
   const lights = night && b.occ > 0;
@@ -1242,20 +1244,20 @@ function buildingSprite(cache, b, bucket, night, rot) {
   return cache.get(key, bucket, size, def.height, (p) => paintModel(p, type, vc, size), night, lights, type * 97 + vc, rot);
 }
 
-function decoSprite(cache, deco, bucket, night) {
+export function decoSprite(cache, deco, bucket, night) {
   const paint = isTreeDeco(deco) ? (p) => drawTreeCluster(p, deco) : (p) => drawRocks(p, deco);
   return cache.get(100000 + deco * 2 + (night ? 1 : 0), bucket, 1, 1.05, paint, night, false, deco, 0);
 }
 
 const VEHICLE_KINDS = { car: 0, police: 1, fire: 2 };
 
-function vehicleSprite(cache, kind, colorIdx, viewDir, bucket, night, flash) {
+export function vehicleSprite(cache, kind, colorIdx, viewDir, bucket, night, flash) {
   const key = 200000 + ((VEHICLE_KINDS[kind] * 16 + colorIdx) * 4 + viewDir) * 4 + (night ? 2 : 0) + (flash ? 1 : 0);
   return cache.get(key, bucket, 1, 0.4, (p) => drawVehicle(p, kind, colorIdx, viewDir, flash), night, false, colorIdx, 0);
 }
 
 // Toolbar and inspector picture: the building painted at a fixed size from the default view.
-function buildingIcon(type, px) {
+export function buildingIcon(type, px) {
   const def = BUILDINGS[type];
   const scale = [0, 0.95, 0.52, 0.36, 0.28][def.size];
   const vc = type === BT.OFFICE ? 1 : 0;
@@ -1263,7 +1265,7 @@ function buildingIcon(type, px) {
   return s.canvas;
 }
 
-function makeGlowSprite() {
+export function makeGlowSprite() {
   const c = makeCanvas(64, 64);
   const g = c.getContext('2d');
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
@@ -1275,7 +1277,7 @@ function makeGlowSprite() {
   return c;
 }
 
-function makeFlameSprite() {
+export function makeFlameSprite() {
   const c = makeCanvas(48, 64);
   const g = c.getContext('2d');
   const grad = g.createRadialGradient(24, 46, 2, 24, 40, 30);
@@ -1292,7 +1294,7 @@ function makeFlameSprite() {
   return c;
 }
 
-function makeNoRoadIcon() {
+export function makeNoRoadIcon() {
   const c = makeCanvas(64, 64);
   const g = c.getContext('2d');
   g.beginPath(); g.arc(32, 32, 29, 0, Math.PI * 2);
@@ -1310,7 +1312,7 @@ function makeNoRoadIcon() {
   return c;
 }
 
-function makeFireIcon() {
+export function makeFireIcon() {
   const c = makeCanvas(64, 64);
   const g = c.getContext('2d');
   g.beginPath(); g.arc(32, 32, 29, 0, Math.PI * 2);

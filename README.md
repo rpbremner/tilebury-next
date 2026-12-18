@@ -6,7 +6,7 @@ A small isometric city-building sandbox that runs in the browser. Shape a proced
 
 This repository is Tilebury's rebuild. The original version stays playable at https://rpbremner.github.io/tilebury/ (repository [rpbremner/tilebury](https://github.com/rpbremner/tilebury)).
 
-No build step and no dependencies: plain HTML, CSS and JavaScript drawn on a `<canvas>`. All art is generated in code.
+Plain JavaScript modules drawn on a `<canvas>`, bundled by esbuild, with no runtime dependencies. All art is generated in code.
 
 ## Features
 
@@ -47,41 +47,52 @@ No build step and no dependencies: plain HTML, CSS and JavaScript drawn on a `<c
 
 ## Publish on GitHub Pages
 
-Pushing to `main` runs `.github/workflows/publish.yml`, which tests the game and, when the tests pass, publishes it to GitHub Pages. Pull requests get the tests without publishing.
+Pushing to `main` runs `.github/workflows/publish.yml`, which checks the types, builds the game, tests it and, when the tests pass, publishes the build to GitHub Pages. Pull requests get the checks and tests without publishing.
 
 To publish your own copy:
 
-1. Push the repository to GitHub, keeping `index.html` at the root.
+1. Push the repository to GitHub.
 2. On GitHub, open the repository's **Settings → Pages**, and under **Build and deployment** set **Source** to **GitHub Actions**.
-3. Push to `main`, or run the workflow from the **Actions** tab. When it finishes, the game is live at `https://<your-username>.github.io/<repository>/`.
+3. Push to `main`, or run the workflow from the **Actions** tab. When it finishes, the game is live at `https://<your-username>.github.io/<repository>/`, or at the repository's custom domain if it has one.
 
 ## Run locally
 
-Open `index.html` in a browser; the scripts are plain (non-module) scripts, so this works straight from the file system. Alternatively, serve the folder with any static server, for example `python -m http.server`, and visit `http://localhost:8000`.
+With [Node.js](https://nodejs.org/) 24 or later:
+
+```sh
+npm install
+npm run dev
+```
+
+Then open http://127.0.0.1:8000/. The page reloads itself when a file changes. `npm run build` writes the site to `dist/`, which any static web server can serve. The game is an ES module, so it doesn't run from `index.html` opened straight from disk.
 
 Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
 
 ## Project layout
 
 ```
-index.html        Page structure and script order
-css/style.css     Interface styling
-js/util.js        Seeded random numbers, noise, colour, geometry and view-rotation helpers
-js/config.js      Constants, building catalogue, tools, economy and pacing
-js/world.js       Map data, landscape generation, placement rules, save format
-js/terrain.js     Ground heights: hill generation, landscaping tools and road grading
-js/sprites.js     Procedural isometric art for each view direction, and the sprite cache
-js/render.js      Camera, view rotation and canvas renderer
-js/sim.js         Road networks, population, jobs, happiness, crime, services, demand and budget
-js/agents.js      Traffic, police patrols, fire engines and particles
-js/fire.js        Fires: outbreaks, spread, fire engine call-outs and ruins
-js/audio.js       Synthesised sound effects (Web Audio) and the music player
-js/input.js       Mouse, touch and keyboard
-js/ui.js          HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
-js/main.js        Game state, tools, undo/redo, saving and the main loop
-music/            Background music (MP3)
+public/index.html    Page structure
+public/css/style.css Interface styling
+public/music/        Background music (MP3)
+src/main.js          Game state, tools, undo/redo, saving and the main loop (the entry point)
+src/util.js          Seeded random numbers, noise, colour, geometry and view-rotation helpers
+src/config.js        Constants, building catalogue, tools, economy and pacing
+src/world.js         Map data, landscape generation, placement rules, save format
+src/terrain.js       Ground heights: hill generation, landscaping tools and road grading
+src/sprites.js       Procedural isometric art for each view direction, and the sprite cache
+src/render.js        Camera, view rotation and canvas renderer
+src/sim.js           Road networks, population, jobs, happiness, crime, services, demand and budget
+src/agents.js        Traffic, police patrols, fire engines and particles
+src/fire.js          Fires: outbreaks, spread, fire engine call-outs and ruins
+src/audio.js         Synthesised sound effects (Web Audio) and the music player
+src/input.js         Mouse, touch and keyboard
+src/ui.js            HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
+scripts/             Build, development server and repository checks
+tests/browser/       Characterization tests: scripted towns run in the real game
+bench/               Performance benchmarks
+docs/                The development plan and the status of the work
 ```
 
-Tuning lives in `js/config.js`: building costs, capacities and sizes, tool costs, starting funds, taxes, upkeep and game speed, plus the music's song list and the pause between songs. Traffic and fire settings are at the top of `js/agents.js` and `js/fire.js`; the crime and happiness weights are in `Sim.step` in `js/sim.js`.
+Tuning lives in `src/config.js`: building costs, capacities and sizes, tool costs, starting funds, taxes, upkeep and game speed, plus the music's song list and the pause between songs. Traffic and fire settings are at the top of `src/agents.js` and `src/fire.js`; the crime and happiness weights are in `Sim.step` in `src/sim.js`.
 
 The music files are as mastered, about as loud as Spotify plays music; that is 100% on the music slider, and the default is 50%. The sound effects start at 75%. Safari on iPhone ignores the volume of audio elements, so there the music plays at 100% and the menu leaves out its slider.

@@ -1,0 +1,25 @@
+{
+  // Type checking only: esbuild builds the game, and Node runs the TypeScript tools directly.
+  // JavaScript files are allowed but not checked until they are rewritten in TypeScript; files in
+  // TypeScript are checked strictly. Only syntax that can be stripped is allowed (no enums,
+  // namespaces or parameter properties), so that Node and esbuild can run the files as they are.
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"],
+    "allowJs": true,
+    "checkJs": false,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "strict": true,
+    "noFallthroughCasesInSwitch": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true
+  },
+  "include": ["src", "tests", "bench", "scripts"]
+}

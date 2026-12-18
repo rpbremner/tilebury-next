@@ -2,8 +2,8 @@
 // frame by frame (random numbers drawn, simulation tick, cars, particles, residents, game clock).
 // On a difference it shows the first frame where the runs part, which points to the cause.
 //   node tests/browser/repeat.ts [runs=3] [seconds=90]
-import { serve } from './lib/server.ts';
-import { siteRoot, launch, openGame } from './lib/browser.ts';
+import { serveGame } from './lib/server.ts';
+import { launch, openGame } from './lib/browser.ts';
 import { installHarness } from './lib/page-lib.ts';
 
 const RUNS = +(process.argv[2] || 3), SECONDS = +(process.argv[3] || 90);
@@ -24,7 +24,7 @@ function tracer(): void {
   };
 }
 
-const site = await serve(siteRoot());
+const site = await serveGame();
 const browser = await launch();
 const runs: Array<{ trace: number[][]; info: unknown }> = [];
 try {
