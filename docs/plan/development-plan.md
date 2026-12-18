@@ -1,6 +1,6 @@
 # Tilebury development plan
 
-December 17, 2026. For the coding agent working in the Tilebury repository (`rpbremner/tilebury`; the live build is commit `cf4c7b3`).
+December 17, 2026. Work in `rpbremner/tilebury-next`, not the original game. [The technical plan](tech-rebuild.md) records the rebuild's save and launch requirements and the engineering steps behind this plan.
 
 This plan says what to build, why, and in what order. How to build it is up to you: propose an approach, keep each change small, and check with Rob where noted. Work in short rounds that each end with something merged and tested, and give Rob something to play whenever a feature first works. Rob's build rules are kept outside this repository; `AGENTS.md` summarizes the ones that apply here.
 
@@ -23,7 +23,7 @@ These are Rob's decisions.
 - **New effects need a working building** (a road and staff). Leave existing buildings' effects as they are unless a feature needs to change them.
 - **Text:** new text is in American English. Use fictional names only; the lab must not use names, places or creatures from Stranger Things.
 
-## Part 1: Foundation (first)
+## Part 1: Foundation
 
 Players see no change apart from bug fixes. Keep the game's behavior identical, and prove it with the tests below.
 
@@ -36,7 +36,7 @@ Players see no change apart from bug fixes. Keep the game's behavior identical, 
 | TypeScript, gradually | Catch mistakes before they run | Type checking runs on every change. Files move to TypeScript as they're rewritten, building data and the save format first. |
 | Automatic build, test and publishing | Nothing broken reaches players | GitHub Actions checks types, runs the tests and publishes `main` to GitHub Pages. Rob switches the Pages source to "GitHub Actions" once. |
 | Buildings as data | Farms, levels, unlocks, parks, menus and descriptions all need it | One catalog holds each building's size, levels, unlock rule, purpose text, effects and art. Menus, tooltips, the inspector and the simulation read from it. Art caching leaves room for levels, facing and growth stages. |
-| Versioned saves | Every new feature adds state | Saves carry a version and upgrade steps. Per-building state (farm progress, levels), active fires and the news log are saved, and old saves migrate. Loading doesn't advance time, and a damaged or newer save is never overwritten. |
+| Versioned saves | Every new feature adds state | Saves carry a version and upgrade steps. Per-building state (farm progress, levels), active fires and the news log are saved. Loading refreshes town figures without advancing time or collecting a month's income. A damaged or newer save is never overwritten. |
 | Undo that reverses only the action | Today Undo rewinds the whole town and the treasury | Undo puts back only what the action changed and refunds its price; everything else keeps its current state |
 | Shared hooks | Features plug in rather than each inventing its own | There's one place where monthly and scheduled things happen, and a saved news log any feature can write to, with a jump to the place. There's also one way to show that something is locked and how to unlock it. |
 
@@ -67,6 +67,7 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
   - Better items appear as the town grows.
   - Each item leans toward music, money, space or weird.
   - A pop-up shows the item, the farm's inspector lists what's in the barn, and the news log records the trade.
+  - The farm gets the item exactly once, when the month closes. The flock shows the trip. Cutting the road, demolishing the Shop or reloading can interrupt the animation, but can't cancel or repeat the trade.
 - **Transformation.** From the third trade, any trade may transform the farm; by the sixth, it will.
   - The result is chance, weighted by what's in the barn. It's usually ordinary (a wool mill or a petting farm), sometimes a special.
   - The farm changes in place, across its whole plot, with a puff of dust and scattering sheep.
@@ -128,12 +129,14 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
 
 ## Order and checkpoints
 
+**Four lanes can run in parallel.** Extract shared code in the round that first needs it. There is no separate modularization round. The key handoff is the first part of F8, not the end of the foundation.
+
 | Step | Lane | What | Rob |
 |---|---|---|---|
-| 1 | Foundation | Part 1, including the shared drawing interfaces (S) | Switches the Pages source once |
-| After S | Renderer and art | Part 2, then 3.8 bridges and 3.7 variety, then art as features need it. No need to wait for M. | Approves the split before G1 and looks before WebGL2 becomes the default |
-| Within 1 | Round M: modularization | Let the game and the balance simulator read the same month-end result without duplicating the economic rules | Gives a separate go-ahead before M starts |
-| 2 | Features | 3.1 menus and bars, 3.2 clear purpose | Tries the menus |
+| 1 | Core | After seeded randomness (F6) and the first 13-building catalog (F7) are merged, start saves (F8), then Undo (F9) and scheduling (F10) | Switches the Pages source once |
+| After S | Renderer and art | Use the shared drawing interfaces (S) for Part 2, then 3.8 bridges, 3.7 variety and art as features need it | Approves the split before G1 and looks before WebGL2 becomes the default |
+| After F6 | Balance analysis | Compare building choices with doing nothing in the real simulation. Use its monthly results, without changing the economy or holding up development | Judges the tradeoffs by playing |
+| 2, during F8 | Catalog and interface | Once the shared figures below are available, finish the catalog, then build 3.1 menus and demand bars and 3.2 descriptions and inspector | Tries the menus as soon as they work, including on touch |
 | 3 | Features | 3.3 sheep farms | Plays when farms first trade, and again when they transform |
 | 4 | Features | 3.4, houses that grow | Plays |
 | 5 | Features | 3.5, the squirrels | Plays, then picks scenes |
@@ -141,9 +144,9 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
 | 7 | Features | 3.4, titles, unlocks and the other building levels | Plays |
 | 8 | Features | 3.7, bigger parks | Plays |
 
-- **Round M is planned, not started.** Keep S, seeded randomness (F6) and the first building catalog (F7) in their current scope. Start M only after all three are merged into `tilebury-next`'s `main` and Rob approves the start. Use the existing month close as the first example. Do not change gameplay or split every system up front.
-- **Parallel work:** give each shared file one owner. Before splitting a feature, commit one example that everyone can work from. Aim for four to six independent efforts when the work allows it. If two tasks need the same edits, do them in order. One coordinator merges into `main`.
-- **Sheep farms (step 3, not M):** agree on one sample trip to a Shop and back with a fiddle. The trading rules, flock animation, barn interface and artwork can then proceed separately. Use placeholder art so Rob can play the first trade as soon as it works.
+- **First F8 handoff:** let the game read population, demand, income, upkeep and jobs and workers by road network without advancing time. Commit one example with two disconnected neighborhoods. The demand bars explain the town totals; the inspector explains the building's own neighborhood. Neither needs to wait for the rest of F8, F9 or F10.
+- **Ownership:** one owner per shared file. The coordinator merges into `main` and updates the shared documentation. Contributors leave handoff notes in their commits. If two changes need the same file, do them in order.
+- **Sheep farms (step 3):** share a saved receipt for a secondhand fiddle and a separate, temporary trip to the Shop. The barn reads the receipt. The renderer owns the flock and its artwork. Use placeholder art for the first playable trade. Split into a fifth or sixth effort only if the work can finish independently.
 - **Rough sizes** in hours of build rounds:
 
   | Piece | Hours |
@@ -155,7 +158,7 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
   | Each other feature's first version | A few (the reports' estimates) |
   | All of it | About 40 to 75 |
 
-  These are the original effort estimates, before M. Parallel work can shorten elapsed time, but the number of sessions alone doesn't tell us how much.
+  These are estimates of effort, not elapsed time. Parallel work can shorten the wait, but the number of sessions alone doesn't tell us how much.
 
 ## Bugs to fix along the way
 
