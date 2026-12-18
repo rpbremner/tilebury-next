@@ -17,7 +17,19 @@ Updated at the end of every round, so that a new session can pick up the work.
   - F4, ES modules: the game is modules in `src/`, bundled by esbuild into `dist/` with
     `public/`; `npm run dev` serves it with live reload; `npm run typecheck` runs in CI. Same
     digests and pictures as the classic scripts, and none of the game's names in the global scope.
-- Next: F5, the browser-free core and the fast test tier.
+  - F5, the browser-free core and the fast tests. The source is in `src/core/` (the town, without
+    a browser), `src/view/` and `src/ui/`. The town (`src/core/town.ts`: state, tools, update,
+    month close, saved form) runs in Node and reports what happens as events, which the shell in
+    `src/main.js` turns into toasts, sounds and particles. `npm test` (about a second, in CI) runs
+    Budget towns across December with the rules and the balance of the funds checked after every
+    step, a run with the browser's storage blocked, a save round trip, the order of the tools'
+    events, and the core-import check. Free Bulldoze works in debt. Same digests and pictures as F4.
+- Next: S, the shared interfaces: the look interface and the frame-list interface, each with one
+  sample and a test. The lane split that follows needs Rob's agreement.
+- Seen once in F5, in seven browser runs: the rotation-2 pictures differed from the baseline
+  (thousands of pixels, by up to 48 of 255) while every digest matched, and the same code passed
+  on the next run. The cause isn't known. If it happens again, run the test again before looking
+  for a change in the code.
 - Suggestion for Rob: the published site works over HTTPS, so "Enforce HTTPS" can be switched on
   in the repository's Pages settings; the github.io address redirects to the plain HTTP one today.
 
@@ -25,7 +37,10 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 - Reopening a save runs one simulation tick with no time played: in the budget town the tick goes
   from 480 to 481. A save made on the last tick of a month would close the month, and charge it in
-  Budget mode, on loading (fix in F8).
+  Budget mode, on loading (fix in F8). The shell's `loadGame` runs that tick; the town's own
+  `fromSave` loads exactly, and the fast tests check that.
+- Undo and redo put back the whole map and the funds as they were before the action, so undoing
+  also takes back the net of any month closed since (fix in F9, which undoes only the action).
 
 ## Decisions
 

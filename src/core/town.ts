@@ -1,7 +1,7 @@
 /* The town: the map, the simulation, traffic and fires, money and the calendar, the tools that
    change the map, undo and redo, and the town's saved form. It runs without a browser: it never
-   touches the page, storage, sound or the clock on the wall (apart from the year a new city
-   starts in), so tests run it in Node.
+   touches the page, storage or sound, and reads the clock on the wall only for the year a new
+   city starts in when none is given. So tests run it in Node.
 
    It reports what happens as events (see TownEvent), and listeners hear each one at once, where it
    happens. The shell (src/main.js) turns them into toasts, sounds and particles. Particles draw

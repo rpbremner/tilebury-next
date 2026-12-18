@@ -5,7 +5,7 @@ import { launch, watch, SETTINGS_KEY } from '../tests/browser/lib/browser.ts';
 
 export const VIEW = { width: 1664, height: 1000, dpr: 1.5 };
 
-// Building types by id (js/config.js BT): footprint and residents or jobs.
+// Building types by id (src/core/config.js BT): footprint and residents or jobs.
 const TYPES: Record<number, [number, number]> = {
   1: [1, 6], 2: [1, 60], 3: [1, 8], 4: [2, 120], 5: [2, 80], 6: [1, 0],
   7: [2, 20], 8: [2, 20], 9: [2, 20], 10: [3, 360], 11: [3, 240], 12: [4, 60],

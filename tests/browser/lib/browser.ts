@@ -27,7 +27,7 @@ export function watch(page: Page): string[] {
   return errors;
 }
 
-// The game's storage keys (js/config.js).
+// The game's storage keys (src/main.js).
 export const SAVE_KEY = 'tilebury-next.save.v1';
 export const SETTINGS_KEY = 'tilebury-next.settings.v1';
 

@@ -6,7 +6,7 @@ A small isometric city-building sandbox that runs in the browser. Shape a proced
 
 This repository is Tilebury's rebuild. The original version stays playable at https://rpbremner.github.io/tilebury/ (repository [rpbremner/tilebury](https://github.com/rpbremner/tilebury)).
 
-Plain JavaScript modules drawn on a `<canvas>`, bundled by esbuild, with no runtime dependencies. All art is generated in code.
+JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, with no runtime dependencies. All art is generated in code.
 
 ## Features
 
@@ -22,7 +22,7 @@ Plain JavaScript modules drawn on a `<canvas>`, bundled by esbuild, with no runt
 - **Crime and police**: crime rises with crowding, joblessness and unhappiness. Police stations cut it nearby and send patrol cars where it is worst.
 - **Fires**: buildings now and then catch fire, much less often near a staffed fire station. Fire engines drive out from the nearest station on the same roads; an unattended fire can spread to neighbouring buildings and trees and leaves ruins behind. Fires can be switched off in the menu.
 - **Data views**: colour the map by traffic, crime, police cover, fire cover or happiness.
-- **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly).
+- **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
 - **Living city**: cars, patrol cars and fire engines with flashing lights, smoke and flames, and a day and night cycle with lit windows and street lights.
 - **Music**: three songs that play in turn, set below the sound effects by default. The menu has volume sliders for music and sound effects, and lets you turn the music off or change songs.
 - **Quality of life**: undo/redo, building inspector, a minimap that turns with the view, autosave in the browser, screenshots, and mouse, keyboard and touch support. Cities saved by earlier versions still load, on flat ground.
@@ -66,33 +66,42 @@ npm run dev
 
 Then open http://127.0.0.1:8000/. The page reloads itself when a file changes. `npm run build` writes the site to `dist/`, which any static web server can serve. The game is an ES module, so it doesn't run from `index.html` opened straight from disk.
 
+`npm test` runs the fast tests, which run the town in Node without a browser (about a second), and `npm run test:browser` the characterization tests in the real game (about 2 minutes).
+
 Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
 
 ## Project layout
 
+The town itself (`src/core/`) runs without a browser. It reports what happens as events, which the browser shell (`src/main.js`) turns into toasts, sounds and particles.
+
 ```
-public/index.html    Page structure
-public/css/style.css Interface styling
-public/music/        Background music (MP3)
-src/main.js          Game state, tools, undo/redo, saving and the main loop (the entry point)
-src/util.js          Seeded random numbers, noise, colour, geometry and view-rotation helpers
-src/config.js        Constants, building catalogue, tools, economy and pacing
-src/world.js         Map data, landscape generation, placement rules, save format
-src/terrain.js       Ground heights: hill generation, landscaping tools and road grading
-src/sprites.js       Procedural isometric art for each view direction, and the sprite cache
-src/render.js        Camera, view rotation and canvas renderer
-src/sim.js           Road networks, population, jobs, happiness, crime, services, demand and budget
-src/agents.js        Traffic, police patrols, fire engines and particles
-src/fire.js          Fires: outbreaks, spread, fire engine call-outs and ruins
-src/audio.js         Synthesised sound effects (Web Audio) and the music player
-src/input.js         Mouse, touch and keyboard
-src/ui.js            HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
-scripts/             Build, development server and repository checks
-tests/browser/       Characterization tests: scripted towns run in the real game
-bench/               Performance benchmarks
-docs/                The development plan and the status of the work
+public/index.html      Page structure
+public/css/style.css   Interface styling
+public/music/          Background music (MP3)
+src/main.js            The browser shell and entry point: settings and saves in the browser's
+                       storage, the frame loop, and the town wired to the view, interface and sound
+src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
+                       and the events it reports
+src/core/util.js       Seeded random numbers, noise, colour, geometry and view-rotation helpers
+src/core/config.js     Constants, building catalogue, tools, economy and pacing
+src/core/world.js      Map data, landscape generation, placement rules, save format
+src/core/terrain.js    Ground heights: hill generation, landscaping tools and road grading
+src/core/sim.js        Road networks, population, jobs, happiness, crime, services, demand and budget
+src/core/traffic.js    Traffic, police patrols and fire engines
+src/core/fire.js       Fires: outbreaks, spread, fire engine call-outs and ruins
+src/view/sprites.js    Procedural isometric art for each view direction, and the sprite cache
+src/view/render.js     Camera, view rotation and canvas renderer
+src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
+src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
+src/ui/input.js        Mouse, touch and keyboard
+src/ui/audio.js        Synthesised sound effects (Web Audio) and the music player
+scripts/               Build, development server and repository checks
+tests/fast/            Fast tests: the town in Node, without a browser
+tests/browser/         Characterization tests: scripted towns run in the real game
+bench/                 Performance benchmarks
+docs/                  The development plan and the status of the work
 ```
 
-Tuning lives in `src/config.js`: building costs, capacities and sizes, tool costs, starting funds, taxes, upkeep and game speed, plus the music's song list and the pause between songs. Traffic and fire settings are at the top of `src/agents.js` and `src/fire.js`; the crime and happiness weights are in `Sim.step` in `src/sim.js`.
+Tuning lives in `src/core/config.js`: building costs, capacities and sizes, tool costs, starting funds, taxes, upkeep and game speed. Traffic and fire settings are at the top of `src/core/traffic.js` and `src/core/fire.js`; the crime and happiness weights are in `Sim.step` in `src/core/sim.js`; the music's song list and the pause between songs are at the top of `src/ui/audio.js`.
 
 The music files are as mastered, about as loud as Spotify plays music; that is 100% on the music slider, and the default is 50%. The sound effects start at 75%. Safari on iPhone ignores the volume of audio elements, so there the music plays at 100% and the menu leaves out its slider.

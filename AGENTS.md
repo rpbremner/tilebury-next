@@ -18,7 +18,11 @@ never touch the original's city.
 - **Status and handover:** `docs/status.md`. Update it at the end of every round.
 - **Code:** the files are listed under "Project layout" in `README.md`. The game is ES modules in
   `src/` (entry point `src/main.js`), bundled by esbuild into the site in `dist/` with everything in
-  `public/`.
+  `public/`. `src/core/` is the town without a browser: `town.ts` holds its state, tools, update,
+  month close and saved form, and reports what happens as events (`TownEvent`). `src/view/` draws
+  it, `src/ui/` is the interface, input and sound, and `src/main.js` is the browser shell: it owns
+  storage and the frame loop, turns the town's events into toasts, sounds and particles, and passes
+  the town's state through to the view, the interface and `window.tilebury`.
 
 ## Commands
 
@@ -28,6 +32,12 @@ never touch the original's city.
   checked until they are rewritten in TypeScript; TypeScript files are checked strictly. Use only
   syntax that can be stripped (no enums, namespaces or parameter properties): Node runs the tools
   in TypeScript directly, and esbuild builds the game.
+- `npm test` (about a second): the fast tests in `tests/fast/`, which import the core straight
+  into Node, with no browser or build. Small Budget towns are built with the town's own tools and
+  run across months, with `Math.random` seeded; the rules below, and the balance of the funds with
+  the town's events, are checked after every step (`tests/fast/lib/towns.ts`). The core-import
+  check is here too. Run one test with `node --test --test-name-pattern="<part of its name>"
+  tests/fast/<file>.test.ts`.
 - The browser tests and benchmarks build the current source into a temporary folder and use the
   installed Microsoft Edge. Set `CI=true` to use Playwright's Chromium instead, as CI does (`npx
   playwright install chromium` first), or `TILEBURY_SITE=<folder>` to test a built site as it is.
@@ -48,8 +58,9 @@ never touch the original's city.
 - `node tests/browser/repeat.ts [runs] [seconds]`: checks that the harness repeats exactly, frame
   by frame, and shows the first frame where runs part if they don't. Run it after changing the
   harness, or when a digest differs for no visible reason.
-- The tests and benchmarks reach the game only through `window.tilebury`. If its structure
-  changes, update `state()` in `tests/browser/lib/page-lib.ts`, not the golden files.
+- The tests and benchmarks reach the game only through `window.tilebury`, the shell, which passes
+  the town's state through (`world`, `sim`, `funds`, `clock` and so on). If its structure changes,
+  update `state()` in `tests/browser/lib/page-lib.ts`, not the golden files.
 
 ## Rules that must always hold
 
@@ -68,6 +79,12 @@ never touch the original's city.
   objects, which lets the renderer draw all the ground first.
 - No allocations in per-frame loops (drawing, traffic, particles): reuse arrays, and look sprites up
   by number, not by text key.
+- The core (`src/core/`) runs without a browser: it imports only from `src/core/`, and never uses
+  the page, storage, sound, canvases or animation frames (`npm test` checks both). It reports what
+  happens as events, and listeners act on each one at once. Until seeded streams (round F6), the
+  simulation, particles and sound effects all draw from `Math.random`, so a change must keep the
+  order of the draws: each frame runs the simulation ticks, then traffic, fire ticks, fire effects
+  and the particles' update, and every burst of particles comes where its event happens.
 - Each module imports what it uses and exports what others use; the game's names stay out of the
   page's global scope (the characterization run checks a sample), and the game is reachable only
   through `window.tilebury`. Top-level code must not read a name from a module that imports it
