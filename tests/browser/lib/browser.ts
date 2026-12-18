@@ -31,9 +31,8 @@ export function watch(page: Page): string[] {
 export const SAVE_KEY = 'tilebury-next.save.v1';
 export const SETTINGS_KEY = 'tilebury-next.settings.v1';
 
-// Runs in the page before the game: a seeded Math.random, and no sound or music. Until round F6
-// the sound effects draw their noise from Math.random, the stream the simulation uses, so playing
-// a sound would change the simulation.
+// Seed Math.random for the initial map choice and repeatable particles, and mute the page.
+// The town draws from its own streams, seeded by the map in each scenario.
 function prepare(args: { seed: number; key: string }): void {
   let a = args.seed >>> 0;
   Math.random = function () {

@@ -42,7 +42,7 @@ never touch the original's city.
   in TypeScript directly, and esbuild builds the game.
 - `npm test` (about a second): the fast tests in `tests/fast/`, which import the core straight
   into Node, with no browser or build. Small Budget towns are built with the town's own tools and
-  run across months, with `Math.random` seeded; the rules below, and the balance of the funds with
+  run across months using their own seeded streams; the rules below, and the balance of the funds with
   the town's events, are checked after every step (`tests/fast/lib/towns.ts`). The core-import
   check is here too. Run one test with `node --test --test-name-pattern="<part of its name>"
   tests/fast/<file>.test.ts`.
@@ -92,9 +92,9 @@ never touch the original's city.
   by number, not by text key.
 - The core (`src/core/`) runs without a browser: it imports only from `src/core/`, and never uses
   the page, storage, sound, canvases or animation frames (`npm test` checks both). It reports what
-  happens as events, and listeners act on each one at once. Until seeded streams (round F6), the
-  simulation, particles and sound effects all draw from `Math.random`, so a change must keep the
-  order of the draws: each frame runs the simulation ticks, then traffic, fire ticks, fire effects
+  happens as events, and listeners act on each one at once. The simulation draws from the town's
+  seeded streams (`src/core/rng.ts`), separate from `Math.random` in particles and sound effects.
+  Keep the frame order: each frame runs the simulation ticks, then traffic, fire ticks, fire effects
   and the particles' update, and every burst of particles comes where its event happens.
 - Each module imports what it uses and exports what others use; the game's names stay out of the
   page's global scope (the characterization run checks a sample), and the game is reachable only

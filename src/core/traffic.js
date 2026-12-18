@@ -206,6 +206,8 @@ export class Cars {
   clear() {
     const world = this.town.world, len = world ? world.n * world.n : 0;
     this.list.length = 0;
+    this.nextId = 1;
+    this.gaveUp = 0;
     this.civilians = 0;
     this.spawnAcc = 0;
     this.patrolTimer = 0;
@@ -440,10 +442,11 @@ export class Cars {
   // ---- Starting and steering vehicles ------------------------------------------
 
   make(kind, path, dest) {
+    const random = this.town.rng.traffic;
     return {
-      id: this.nextId++, kind, color: kind === 'car' ? Math.floor(Math.random() * CAR_COLOR_COUNT) : 0,
+      id: this.nextId++, kind, color: kind === 'car' ? Math.floor(random() * CAR_COLOR_COUNT) : 0,
       path, k: 0, t: STOP_AT, from: -1, dest: dest.id,
-      speed: 0.95 + Math.random() * 0.35, emergency: false, siren: false, park: false, holdTime: 0,
+      speed: 0.95 + random() * 0.35, emergency: false, siren: false, park: false, holdTime: 0,
       state: 'drive', hold: 0, wait: 0, cell: -1, box: -1, ahead: -1, waitBox: -1, waitM: 0, task: null,
       pulling: this.kerbside(path[0]), pullFrom: KERB_LANE, pull0: STOP_AT, pullRun: KERB_RUN, kerbIn: this.kerbside(path[path.length - 1]),
       turnTile: -1, jump: false, jx: 0, jy: 0, j0: 0,
@@ -560,7 +563,8 @@ export class Cars {
   spawnTrip(mood) {
     const world = this.town.world, trips = this.town.sim.trips, w = trips.weights;
     if (!trips.total || !w.length) return;
-    const r = Math.random() * trips.total;
+    const random = this.town.rng.traffic;
+    const r = random() * trips.total;
     let lo = 0, hi = w.length - 1;
     while (lo < hi) {
       const mid = (lo + hi) >> 1;
@@ -570,17 +574,17 @@ export class Cars {
     if (!home || world.buildings.get(home.id) !== home) return;
     const grp = trips.byComp.get(home.comp);
     if (!grp) return;
-    const roll = Math.random();
+    const roll = random();
     let pool = roll < mood.work ? grp.work : (roll < mood.work + (1 - mood.work) * 0.6 ? grp.shops : grp.fun);
     if (!pool.length) pool = grp.work.length ? grp.work : (grp.shops.length ? grp.shops : grp.fun);
     if (!pool.length) return;
-    let dest = pool[Math.floor(Math.random() * pool.length)];
+    let dest = pool[Math.floor(random() * pool.length)];
     if (pool === grp.work) {
-      const other = pool[Math.floor(Math.random() * pool.length)];
+      const other = pool[Math.floor(random() * pool.length)];
       if (other.occ > dest.occ) dest = other;
     }
     if (dest === home || world.buildings.get(dest.id) !== dest) return;
-    const back = Math.random() < mood.back;
+    const back = random() < mood.back;
     if (this.launch('car', back ? dest : home, back ? home : dest, false)) this.civilians++;
   }
 
@@ -623,7 +627,7 @@ export class Cars {
       if (dx * dx + dy * dy > r * r) continue;
       const w = 0.02 + b.crime * b.crime;
       total += w;
-      if (Math.random() * total < w) pick = b;
+      if (this.town.rng.traffic() * total < w) pick = b;
     }
     return pick;
   }

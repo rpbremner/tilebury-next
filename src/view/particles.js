@@ -1,7 +1,5 @@
 /* Particles: dust where things are built or cleared, factory smoke, and the flames and soot of
-   fires. Nothing in the town reads them, but they draw from Math.random as the simulation does,
-   so until seeded streams (round F6) they must be made at the same points in each frame: bursts
-   as the town reports them, then fire effects after the town's update, then the update here. */
+   fires. These draws from Math.random never advance the town's seeded streams. */
 import { BT, HEIGHT_STEP, LAND_Z } from '../core/config.js';
 import { groundZ } from '../core/terrain.js';
 import { FACTORY_SMOKE, buildingLook, buildingTop } from './sprites.js';

@@ -19,16 +19,16 @@ export class Fires {
     this.town = town;
     this.trees = new Map();    // burning tree tile -> seconds left
     this.burning = [];         // buildings on fire, refreshed every tick
-    this.acc = 0;
-    this.time = 0;
-    this.lastAlarm = -1e9;
-    this.lastNews = -1e9;
+    this.reset();
   }
 
   reset() {
     this.trees.clear();
     this.burning.length = 0;
     this.acc = 0;
+    this.time = 0;
+    this.lastAlarm = -1e9;
+    this.lastNews = -1e9;
   }
 
   update(gameDt) {
@@ -62,7 +62,7 @@ export class Fires {
         const risk = BUILDINGS[b.type].fireRisk;
         if (!(risk > 0)) continue;
         const cover = Math.min(1, m.fire[sim.centre(b)]);
-        if (Math.random() < FIRE_RATE * risk * b.size * (1 - 0.85 * cover) * dt) this.ignite(b);
+        if (town.rng.fire() < FIRE_RATE * risk * b.size * (1 - 0.85 * cover) * dt) this.ignite(b);
       }
     }
     const treesChanged = this.tickTrees(dt);
@@ -90,8 +90,8 @@ export class Fires {
         const j = ny * n + nx;
         if (world.bld[j]) {
           const nb = world.buildings.get(world.bld[j]);
-          if (nb && nb.fire <= 0 && Math.random() < 0.006 * BUILDINGS[nb.type].fireRisk * damp * dt) this.ignite(nb);
-        } else if (isTreeDeco(world.deco[j]) && !this.trees.has(j) && Math.random() < 0.022 * damp * dt) lit.push(j);
+          if (nb && nb.fire <= 0 && this.town.rng.fire() < 0.006 * BUILDINGS[nb.type].fireRisk * damp * dt) this.ignite(nb);
+        } else if (isTreeDeco(world.deco[j]) && !this.trees.has(j) && this.town.rng.fire() < 0.022 * damp * dt) lit.push(j);
       }
     }
     for (const j of lit) if (this.trees.size < 80) this.trees.set(j, TREE_BURN);
@@ -110,8 +110,8 @@ export class Fires {
         const id = world.bld[i];
         if (id) {
           const nb = world.buildings.get(id);
-          if (nb && nb.fire <= 0 && Math.random() < 0.012 * b.fire * BUILDINGS[nb.type].fireRisk * damp * dt) this.ignite(nb);
-        } else if (isTreeDeco(world.deco[i]) && !this.trees.has(i) && this.trees.size < 80 && Math.random() < 0.03 * b.fire * damp * dt) {
+          if (nb && nb.fire <= 0 && this.town.rng.fire() < 0.012 * b.fire * BUILDINGS[nb.type].fireRisk * damp * dt) this.ignite(nb);
+        } else if (isTreeDeco(world.deco[i]) && !this.trees.has(i) && this.trees.size < 80 && this.town.rng.fire() < 0.03 * b.fire * damp * dt) {
           this.trees.set(i, TREE_BURN);
         }
       }
