@@ -5,6 +5,7 @@ import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NA
 import { buildingIcon } from '../view/sprites.js';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
 import { ENGINES_PER_STATION } from '../core/fire.js';
+import { buildingCard, demandInfo, landscapeHint, lockMessage, menuChoice, upkeepSuffix } from './build-info.ts';
 import { MUSIC_TRACKS } from './audio.js';
 
 const ICONS = {
@@ -53,16 +54,15 @@ function svgIcon(name) {
   return `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
 }
 
-const SHORT_NAMES = {
-  'Office Tower': 'Office', 'Plant Trees': 'Trees', 'Shopping Mall': 'Mall', 'Police Station': 'Police',
-  'Fire Station': 'Fire', 'Tower Block': 'Tower',
-};
+const BUILD_GROUPS = TOOL_GROUPS.filter(g => g.id !== 'land');
+const BAR_GROUPS = BUILD_GROUPS.filter(g => g.bar);
+const GROUPS = Object.fromEntries(TOOL_GROUPS.map(g => [g.id, g]));
 
 function toolName(t) { return t.name || BUILDINGS[t.building].name; }
-function toolLabel(t) { const name = toolName(t); return SHORT_NAMES[name] || name; }
+function toolLabel(t) { return t.building ? BUILDINGS[t.building].label : t.id === 'trees' ? 'Trees' : t.name; }
 
 function toolCostText(t) {
-  if (t.building) return fmtMoney(BUILDINGS[t.building].cost);
+  if (t.building) return fmtMoney(BUILDINGS[t.building].cost) + upkeepSuffix(BUILDINGS[t.building]);
   if (t.id === 'road') return `${fmtMoney(ROAD_COST)} per tile, ${fmtMoney(BRIDGE_COST)} on water, plus any groundwork`;
   if (t.id === 'raise' || t.id === 'lower' || t.id === 'level') return `${fmtMoney(t.cost)} per step of ground moved`;
   if (t.id === 'water') return `${fmtMoney(t.cost)} per tile, plus any groundwork`;
@@ -74,7 +74,30 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-// Ends of each data view's colour scale.
+function toolCardHtml(t, allUnlocked) {
+  const card = t.building && buildingCard(BUILDINGS[t.building]);
+  const lock = lockMessage(t.building, allUnlocked);
+  const cost = card ? `${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep}` : toolCostText(t);
+  return (lock ? `<div class="lock-line">${escapeHtml(lock)}</div>` : '') +
+    `<div class="card-title"><strong>${escapeHtml(toolName(t))}</strong>${t.key ? `<kbd>${t.key}</kbd>` : ''}</div>` +
+    `<div class="card-cost">${escapeHtml(cost)}</div>` +
+    (card ? `<div class="card-facts">${escapeHtml(card.facts)}</div>` : '') +
+    `<p>${escapeHtml(card ? card.does : landscapeHint(t.id, t.hint))}</p>` +
+    (card ? `<p class="card-build">${escapeHtml(card.build)}</p>` : '');
+}
+
+function demandHtml(group, info, tooltip) {
+  const advice = escapeHtml(info.advice);
+  const linked = tooltip ? advice : advice.replace(/Commerce|Industry/g,
+    name => `<button type="button" class="advice-link" data-open="${name.toLowerCase()}">${name}</button>`);
+  return `<div class="bar-head"><b>${group.bar.toUpperCase()} &nbsp;${group.name}</b><strong>${info.state}</strong></div>` +
+    `<div class="bar-numbers">${info.numbers}</div><div class="bar-meaning">${info.meaning}</div>` +
+    `<div class="bar-advice">${linked}</div>` +
+    (info.split ? `<div class="bar-split">${info.split}</div>` : '') +
+    (tooltip ? `<div class="tt-cost">Click to open ${group.name}.</div>` : '');
+}
+
+// Ends of each data view's color scale.
 const OVERLAY_ENDS = {
   traffic: ['Quiet', 'Jammed'],
   crime: ['Safe', 'High crime'],
@@ -83,7 +106,7 @@ const OVERLAY_ENDS = {
   happy: ['Unhappy', 'Happy'],
 };
 
-// A data view's colours as an opaque CSS gradient.
+// A data view's colors as an opaque CSS gradient.
 function overlayGradient(id) {
   const pal = OVERLAY_PALETTES[id] || OVERLAY_PALETTES.good;
   return `linear-gradient(90deg, ${pal.map(c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, 'rgb($1,$2,$3)')).join(', ')})`;
@@ -98,6 +121,9 @@ export class UI {
     this.game = game;
     this.toolButtons = new Map();
     this.catButtons = new Map();
+    this.barButtons = new Map();
+    this.compact = window.matchMedia('(max-width: 640px)');
+    this.buildGroup = BUILD_GROUPS[0].id;
     this.flyout = null;
     this.shown = {};
     this.inspected = null;
@@ -113,13 +139,17 @@ export class UI {
     this.applySettings();
     this.onOverlayChanged();
     document.addEventListener('pointerdown', (e) => this.onDocumentPointer(e));
+    this.$('flyout').addEventListener('keydown', e => this.onFlyoutKey(e));
+    this.compact.addEventListener('change', () => {
+      if (this.flyout && this.flyout !== 'data') this.openFlyout(this.flyout);
+    });
     window.addEventListener('resize', () => { if (this.flyout) this.positionFlyout(); });
   }
 
   $(id) { return document.getElementById(id); }
 
   thumb(type) {
-    if (!this.thumbs[type]) this.thumbs[type] = buildingIcon(type, 88).toDataURL();
+    if (!this.thumbs[type]) this.thumbs[type] = buildingIcon(BUILDINGS[type].art, 88).toDataURL();
     return this.thumbs[type];
   }
 
@@ -131,6 +161,46 @@ export class UI {
     set('stJobs', 'jobs');
     set('stHappy', 'happy');
     set('stFunds', 'money');
+    for (const g of BAR_GROUPS) {
+      const btn = document.createElement('button'), letter = g.bar.toUpperCase();
+      btn.type = 'button';
+      btn.className = 'rci';
+      btn.dataset.group = g.id;
+      btn.style.setProperty('--stripe', g.color);
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-controls', 'flyout');
+      btn.innerHTML = `<span class="bar"><i id="rci${letter}"></i></span><b>${letter}</b>`;
+      btn.addEventListener('click', e => this.onCategory(g.id, e));
+      btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.showDemand(g); });
+      btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) this.showDemand(g); });
+      btn.addEventListener('pointerleave', () => this.hideTooltip());
+      btn.addEventListener('blur', () => this.hideTooltip());
+      this.barButtons.set(g.id, btn);
+      this.$('rciPanel').appendChild(btn);
+    }
+  }
+
+  showDemand(g) {
+    this.showTip(demandHtml(g, demandInfo(g.bar, this.game.sim.figures), true), this.barButtons.get(g.id));
+    this.tipGroup = g;
+  }
+
+  updateDemand(figures) {
+    if (this.lastFigures === figures) return;
+    this.lastFigures = figures;
+    for (const g of BAR_GROUPS) {
+      const d = figures.demand[g.bar], btn = this.barButtons.get(g.id), el = btn.querySelector('i');
+      const pct = Math.round(Math.abs(d) * 50);
+      el.style.height = pct + '%';
+      el.style.top = d >= 0 ? (50 - pct) + '%' : '50%';
+      el.dataset.neg = d < 0 ? '1' : '';
+      const info = demandInfo(g.bar, figures);
+      const label = `${g.bar.toUpperCase()}, ${g.name}: ${info.state.slice(2)}. Opens ${g.name}.`;
+      btn.setAttribute('aria-label', label);
+      this.catButtons.get(g.id).setAttribute('aria-label', label);
+      if (this.flyout === g.id) this.updateMenuHeader(g, info);
+    }
+    if (this.tipGroup) this.showDemand(this.tipGroup);
   }
 
   setText(key, el, text) {
@@ -138,7 +208,7 @@ export class UI {
   }
 
   update() {
-    const game = this.game, s = game.sim.stats;
+    const game = this.game, s = game.sim.figures;
     this.setText('name', this.$('cityName'), game.cityName);
     this.setText('date', this.$('cityDateText'), `${MONTH_NAMES[game.month]} ${game.year}`);
     const clockEl = this.$('cityClock');
@@ -157,9 +227,9 @@ export class UI {
 
     this.setText('pop', this.$('stPop').querySelector('span'), fmtInt(s.pop));
     this.setText('jobs', this.$('stJobs').querySelector('span'), `${fmtInt(s.workers)} / ${fmtInt(s.jobs)}`);
-    const happyEl = this.$('stHappy');
-    this.setText('happy', happyEl.querySelector('span'), s.happy === null ? '\u2013' : `${Math.round(s.happy)}%`);
-    happyEl.dataset.level = s.happy === null ? '' : (s.happy >= 65 ? 'good' : s.happy >= 45 ? 'ok' : 'bad');
+    const happyEl = this.$('stHappy'), happy = game.sim.stats.happy;
+    this.setText('happy', happyEl.querySelector('span'), happy === null ? '\u2013' : `${Math.round(happy)}%`);
+    happyEl.dataset.level = happy === null ? '' : (happy >= 65 ? 'good' : happy >= 45 ? 'ok' : 'bad');
     const fundsEl = this.$('stFunds'), netEl = this.$('stNet');
     if (game.mode === 'sandbox') {
       this.setText('funds', fundsEl.querySelector('span'), '\u221e');
@@ -173,13 +243,7 @@ export class UI {
       netEl.dataset.sign = net >= 0 ? 'pos' : 'neg';
     }
     fundsEl.dataset.neg = game.mode === 'budget' && game.funds < 0 ? '1' : '';
-    for (const [k, id] of [['r', 'rciR'], ['c', 'rciC'], ['i', 'rciI']]) {
-      const d = s.demand[k], el = this.$(id);
-      const pct = Math.round(Math.abs(d) * 50);
-      el.style.height = pct + '%';
-      el.style.top = d >= 0 ? (50 - pct) + '%' : '50%';
-      el.dataset.neg = d < 0 ? '1' : '';
-    }
+    this.updateDemand(s);
     this.$('btnUndo').disabled = !game.undoStack.length;
     this.$('btnRedo').disabled = !game.redoStack.length;
     if (this.inspected) this.updateInspector();
@@ -208,9 +272,25 @@ export class UI {
       direct.appendChild(btn);
     }
     const cats = group('Build');
+    const build = this.makeCategoryButton('build', 'Build');
+    build.addEventListener('click', e => this.onCategory(this.buildGroup, e));
+    build.addEventListener('pointerenter', e => {
+      if (e.pointerType === 'mouse' && !this.flyout) {
+        this.showTip(`<div class="tt-head"><b>Build</b></div>${BUILD_GROUPS.map(g => g.name).join(', ')}`, build);
+      }
+    });
+    build.addEventListener('pointerleave', () => this.hideTooltip());
+    this.catButtons.set('build', build);
+    cats.appendChild(build);
     for (const g of TOOL_GROUPS) {
       const btn = this.makeCategoryButton(g.id, g.name);
-      btn.addEventListener('click', () => this.onCategory(g.id));
+      if (g.id !== 'land') btn.classList.add('building-group');
+      if (g.bar) {
+        btn.style.setProperty('--stripe', g.color);
+        btn.classList.add('striped');
+        btn.insertAdjacentHTML('beforeend', `<b class="letter">${g.bar.toUpperCase()}</b>`);
+      }
+      btn.addEventListener('click', e => this.onCategory(g.id, e));
       btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && this.flyout !== g.id) this.showGroupTooltip(g, btn); });
       btn.addEventListener('pointerleave', () => this.hideTooltip());
       this.catButtons.set(g.id, btn);
@@ -224,7 +304,7 @@ export class UI {
     db.addEventListener('click', () => { this.hideTooltip(); this.toggleFlyout('data'); this.game.sfx.play('click'); });
     db.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse' || this.flyout === 'data') return;
-      this.showTip('<div class="tt-head"><b>Data views</b><kbd>V</kbd></div><div>Colour the map by traffic, crime, police and fire cover, or happiness.</div>', db);
+      this.showTip('<div class="tt-head"><b>Data views</b><kbd>V</kbd></div><div>Color the map by traffic, crime, police and fire cover, or happiness.</div>', db);
     });
     db.addEventListener('pointerleave', () => this.hideTooltip());
     views.appendChild(db);
@@ -255,8 +335,10 @@ export class UI {
       k.textContent = t.key;
       btn.appendChild(k);
     }
-    btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.showTooltip(t, btn); });
-    btn.addEventListener('pointerleave', () => this.hideTooltip());
+    if (t.group === 'tools') {
+      btn.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.showTooltip(t, btn); });
+      btn.addEventListener('pointerleave', () => this.hideTooltip());
+    }
     return btn;
   }
 
@@ -266,6 +348,7 @@ export class UI {
     btn.className = 'tool cat';
     btn.dataset.group = id;
     btn.setAttribute('aria-haspopup', 'true');
+    btn.setAttribute('aria-controls', 'flyout');
     btn.setAttribute('aria-expanded', 'false');
     btn.innerHTML = `<span class="pic"></span><span class="label">${escapeHtml(name)}</span>`;
     return btn;
@@ -273,13 +356,25 @@ export class UI {
 
   // A category button picks the tool last used from it and opens its flyout; pressed again, it
   // closes the flyout.
-  onCategory(g) {
+  onCategory(g, event) {
     const game = this.game;
     this.hideTooltip();
-    if (this.flyout === g) { this.closeFlyout(); return; }
-    if (TOOL_BY_ID[game.tool].group !== g) game.setTool(game.groupTool[g]);
+    if (this.flyout === g && !event.currentTarget.matches('[role="tab"]')) { this.closeFlyout(); return; }
+    const choice = menuChoice(GROUPS[g].tools, game.groupTool[g], game.allUnlocked);
+    if (choice.id !== game.tool && !lockMessage(choice.building, game.allUnlocked)) game.setTool(choice.id);
+    this.touchMenu = this.isTouch(event);
     this.openFlyout(g);
+    if (event.detail === 0) {
+      const fly = this.$('flyout');
+      (fly.querySelector('[role="tab"][aria-selected="true"]') || fly.querySelector('.tool.active') || fly.querySelector('.tool')).focus();
+    }
     game.sfx.play('click');
+  }
+
+  isTouch(e) {
+    // Older browsers send a MouseEvent for a tap's click.
+    const type = e.pointerType || (e.detail && this.lastPointer);
+    return type === 'touch' || type === 'pen';
   }
 
   toggleFlyout(g) {
@@ -292,7 +387,13 @@ export class UI {
     this.closeFlyout();
     this.toggleMenu(false);
     fly.innerHTML = '';
+    fly.scrollTop = 0;
     fly.classList.toggle('list', g === 'data');
+    fly.classList.toggle('touch-menu', !!this.touchMenu);
+    fly.style.setProperty('--stripe', GROUPS[g]?.color || 'transparent');
+    fly.setAttribute('role', g === 'data' ? 'menu' : 'region');
+    fly.setAttribute('aria-label', g === 'data' ? 'Data views' : GROUPS[g].name);
+    this.flyout = g;
     if (g === 'data') {
       for (const o of OVERLAYS) {
         const b = document.createElement('button');
@@ -305,29 +406,148 @@ export class UI {
         fly.appendChild(b);
       }
     } else {
-      for (const t of TOOLS.filter(x => x.group === g)) {
-        const btn = this.makeToolButton(t);
-        btn.addEventListener('click', () => { this.hideTooltip(); this.game.setTool(t.id); this.closeFlyout(); this.game.sfx.play('click'); });
-        fly.appendChild(btn);
-      }
+      this.buildChoices(fly, GROUPS[g]);
     }
-    this.flyout = g;
     document.body.classList.add('flyout-open');
     fly.classList.remove('hidden');
-    const anchor = this.flyoutAnchor();
-    anchor.setAttribute('aria-expanded', 'true');
-    anchor.classList.add('open');
+    this.anchor = this.flyoutAnchor();
+    this.anchor.setAttribute('aria-expanded', 'true');
+    this.anchor.classList.add('open');
+    this.barButtons.get(g)?.setAttribute('aria-expanded', 'true');
     this.positionFlyout();
     this.refreshFlyout();
   }
 
-  flyoutAnchor() { return this.flyout === 'data' ? this.$('btnData') : this.catButtons.get(this.flyout); }
+  buildTabs(fly, group) {
+    const tabs = document.createElement('div');
+    tabs.className = 'build-tabs';
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Build');
+    for (const g of BUILD_GROUPS) {
+      const tab = document.createElement('button');
+      tab.type = 'button';
+      tab.id = `tab-${g.id}`;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(g.id === group.id));
+      tab.setAttribute('aria-controls', 'buildPanel');
+      tab.tabIndex = g.id === group.id ? 0 : -1;
+      if (g.bar) {
+        tab.style.setProperty('--stripe', g.color);
+        tab.innerHTML = `<b>${g.bar.toUpperCase()}</b> `;
+      }
+      tab.append(g.name);
+      tab.addEventListener('click', e => { if (this.flyout !== g.id) this.onCategory(g.id, e); });
+      tabs.appendChild(tab);
+    }
+    fly.appendChild(tabs);
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'icon-btn close-build';
+    close.setAttribute('aria-label', 'Close Build');
+    close.innerHTML = svgIcon('close');
+    close.addEventListener('click', () => this.closeFlyout());
+    fly.appendChild(close);
+  }
+
+  buildChoices(fly, group) {
+    const game = this.game, tabs = this.compact.matches && group.id !== 'land';
+    if (tabs) this.buildTabs(fly, group);
+    const panel = document.createElement('div');
+    panel.id = 'buildPanel';
+    if (tabs) {
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', `tab-${group.id}`);
+    }
+    panel.innerHTML = `<div id="menuHeader"></div><div class="choices" role="menu" aria-label="${group.name}"></div><div class="cards"></div>`;
+    fly.appendChild(panel);
+    this.updateMenuHeader(group, group.bar && demandInfo(group.bar, game.sim.figures));
+    const choices = panel.querySelector('.choices'), cards = panel.querySelector('.cards');
+    this.cardTool = menuChoice(group.tools, game.groupTool[group.id], game.allUnlocked).id;
+    this.tappedTool = null;
+    let safety = false;
+    for (const t of group.tools) {
+      const btn = this.makeToolButton(t), lock = lockMessage(t.building, game.allUnlocked);
+      btn.setAttribute('role', 'menuitemradio');
+      btn.setAttribute('aria-describedby', `card-${t.id}`);
+      if (t.building && BUILDINGS[t.building].needsStaff && !safety) {
+        btn.classList.add('safety');
+        safety = true;
+      }
+      if (lock) {
+        btn.setAttribute('aria-disabled', 'true');
+        btn.insertAdjacentHTML('beforeend', '<span class="lock" aria-hidden="true">&#128274;</span>');
+      }
+      const card = document.createElement('div');
+      card.id = `card-${t.id}`;
+      card.className = 'tool-card';
+      card.innerHTML = toolCardHtml(t, game.allUnlocked);
+      cards.appendChild(card);
+      btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.showCard(t.id); });
+      btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') this.showCard(this.cardTool); });
+      btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) this.showCard(t.id); });
+      btn.addEventListener('click', e => {
+        const repeat = this.tappedTool === t.id;
+        this.cardTool = t.id;
+        this.showCard(t.id);
+        if (lock) return;
+        game.setTool(t.id);
+        if (!this.isTouch(e) || repeat) this.closeFlyout();
+        else this.tappedTool = t.id;
+        game.sfx.play('click');
+      });
+      choices.appendChild(btn);
+    }
+    this.showCard(this.cardTool);
+  }
+
+  showCard(id) {
+    for (const card of this.$('flyout').querySelectorAll('.tool-card')) {
+      card.setAttribute('aria-hidden', String(card.id !== `card-${id}`));
+    }
+  }
+
+  updateMenuHeader(group, info) {
+    const header = this.$('menuHeader');
+    if (!info) { header.textContent = group.header; return; }
+    // Keep advice links under the pointer (and focused) while only the counts change.
+    if (header.dataset.advice === info.advice && header.dataset.state === info.state && header.dataset.split === info.split) {
+      const nums = header.querySelector('.bar-numbers');
+      if (nums.textContent !== info.numbers) nums.textContent = info.numbers;
+      return;
+    }
+    header.dataset.advice = info.advice;
+    header.dataset.state = info.state;
+    header.dataset.split = info.split;
+    header.innerHTML = demandHtml(group, info, false);
+    for (const btn of header.querySelectorAll('[data-open]')) {
+      btn.addEventListener('click', e => this.onCategory(btn.dataset.open, e));
+    }
+  }
+
+  onFlyoutKey(e) {
+    const target = e.target, row = target.closest('[role="menu"], [role="tablist"]');
+    if (!row || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const items = [...row.querySelectorAll('button')];
+    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+    const next = e.key === 'Home' ? items[0] : e.key === 'End' ? items.at(-1)
+      : items[(items.indexOf(target) + step + items.length) % items.length];
+    if (next.getAttribute('role') === 'tab') next.click();
+    else next.focus();
+  }
+
+  flyoutAnchor() {
+    if (this.flyout === 'data') return this.$('btnData');
+    return this.catButtons.get(this.compact.matches && this.flyout !== 'land' ? 'build' : this.flyout);
+  }
 
   closeFlyout() {
     if (!this.flyout) return false;
-    const anchor = this.flyoutAnchor();
+    const anchor = this.anchor;
     anchor.setAttribute('aria-expanded', 'false');
     anchor.classList.remove('open');
+    this.barButtons.get(this.flyout)?.setAttribute('aria-expanded', 'false');
+    if (this.$('flyout').contains(document.activeElement)) anchor.focus({ preventScroll: true });
     this.flyout = null;
     document.body.classList.remove('flyout-open');
     this.$('flyout').classList.add('hidden');
@@ -335,7 +555,7 @@ export class UI {
     return true;
   }
 
-  // Above the toolbar, centred on its button but kept on screen and clear of the minimap.
+  // Above the toolbar, centered on its button but kept on screen and clear of the minimap.
   positionFlyout() {
     const fly = this.$('flyout'), anchor = this.flyoutAnchor();
     const r = anchor.getBoundingClientRect(), bar = this.$('toolbar').getBoundingClientRect();
@@ -353,11 +573,11 @@ export class UI {
   refreshFlyout() {
     if (!this.flyout) return;
     const game = this.game;
-    for (const b of this.$('flyout').children) {
+    for (const b of this.$('flyout').querySelectorAll('[data-tool], [data-overlay]')) {
       const isTool = !!b.dataset.tool;
       const on = isTool ? b.dataset.tool === game.tool : b.dataset.overlay === game.overlay;
       b.classList.toggle('active', on);
-      b.setAttribute(isTool ? 'aria-pressed' : 'aria-checked', on ? 'true' : 'false');
+      b.setAttribute('aria-checked', String(on));
     }
   }
 
@@ -370,34 +590,37 @@ export class UI {
   }
 
   onDocumentPointer(e) {
+    this.lastPointer = e.pointerType;
     const t = e.target, menu = this.$('menu');
     if (!menu.classList.contains('hidden') && !menu.contains(t) && !this.$('btnMenu').contains(t)) this.toggleMenu(false);
-    if (this.flyout && !this.$('flyout').contains(t) && !(t.closest && t.closest('.cat'))) this.closeFlyout();
+    if (this.flyout && !this.$('flyout').contains(t) && !t.closest('.cat, .rci')) this.closeFlyout();
   }
 
   showTip(html, btn) {
+    this.tipGroup = null;
     const tip = this.$('tooltip');
+    const bar = btn.classList.contains('rci');
+    tip.classList.toggle('demand-tip', bar);
+    tip.style.setProperty('--stripe', btn.style.getPropertyValue('--stripe'));
     tip.innerHTML = html;
     tip.classList.remove('hidden');
     const r = btn.getBoundingClientRect(), tr = tip.getBoundingClientRect();
     tip.style.left = clamp(r.left + r.width / 2 - tr.width / 2, 8, window.innerWidth - tr.width - 8) + 'px';
-    tip.style.top = Math.max(8, r.top - tr.height - 10) + 'px';
+    tip.style.top = (bar ? Math.min(r.bottom + 8, Math.max(8, innerHeight - tr.height - 8)) : Math.max(8, r.top - tr.height - 10)) + 'px';
   }
 
   showTooltip(t, btn) {
-    const def = t.building ? BUILDINGS[t.building] : null;
-    const size = def && def.size > 1 ? ` <span class="muted">${def.size}\u00d7${def.size}</span>` : '';
     const cost = toolCostText(t);
-    this.showTip(`<div class="tt-head"><b>${escapeHtml(toolName(t))}</b>${size}${t.key ? `<kbd>${t.key}</kbd>` : ''}</div>` +
-      `<div>${escapeHtml(def ? def.desc : t.hint)}</div>` + (cost ? `<div class="tt-cost">${escapeHtml(cost)}</div>` : ''), btn);
+    this.showTip(`<div class="tt-head"><b>${escapeHtml(toolName(t))}</b>${t.key ? `<kbd>${t.key}</kbd>` : ''}</div>` +
+      `<div>${escapeHtml(t.hint)}</div>` + (cost ? `<div class="tt-cost">${escapeHtml(cost)}</div>` : ''), btn);
   }
 
   showGroupTooltip(g, btn) {
-    const names = TOOLS.filter(t => t.group === g.id).map(toolName).join(', ');
-    this.showTip(`<div class="tt-head"><b>${escapeHtml(g.name)}</b></div><div>${escapeHtml(names)}</div>`, btn);
+    const names = g.tools.map(toolName).join(', ');
+    this.showTip(`<div class="tt-head"><b>${escapeHtml(g.name)}</b></div><div>${escapeHtml(names)}</div><div class="muted">${escapeHtml(g.header)}</div>`, btn);
   }
 
-  hideTooltip() { this.$('tooltip').classList.add('hidden'); }
+  hideTooltip() { this.tipGroup = null; this.$('tooltip').classList.add('hidden'); }
 
   onToolChanged() {
     const game = this.game, tool = TOOL_BY_ID[game.tool];
@@ -406,13 +629,16 @@ export class UI {
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     }
-    for (const g of TOOL_GROUPS) {
-      const btn = this.catButtons.get(g.id), t = TOOL_BY_ID[game.groupTool[g.id]];
+    if (tool.building) this.buildGroup = tool.group;
+    for (const [id, btn] of this.catButtons) {
+      const g = GROUPS[id === 'build' ? this.buildGroup : id];
+      const t = menuChoice(g.tools, game.groupTool[g.id], game.allUnlocked);
+      game.groupTool[g.id] = t.id;
       btn.classList.toggle('active', tool.group === g.id);
       if (btn.dataset.shows !== t.id) {
         btn.dataset.shows = t.id;
         btn.querySelector('.pic').innerHTML = t.building ? `<img class="thumb" alt="" src="${this.thumb(t.building)}">` : svgIcon(t.icon);
-        btn.setAttribute('aria-label', `${g.name}: ${toolName(t)}`);
+        if (!g.bar || id === 'build') btn.setAttribute('aria-label', `${id === 'build' ? 'Build' : g.name}: ${toolName(t)}`);
       }
     }
     this.refreshFlyout();
@@ -426,7 +652,7 @@ export class UI {
     let text;
     if (def) {
       const how = def.size > 1 ? `${def.size}\u00d7${def.size}, click to place.` : 'click, or drag to place a row.';
-      text = `${def.name} (${fmtMoney(def.cost)}): ${how}${def.kind === 'park' ? '' : ' Needs a road alongside.'}`;
+      text = `${def.name} (${toolCostText(t)}): ${how} ${def.needsRoad ? 'Needs a road alongside.' : 'No road needed.'}`;
     } else text = `${toolName(t)}: ${t.hint}`;
     this.$('toolHint').textContent = text;
   }
@@ -435,7 +661,8 @@ export class UI {
   updateCursor(plan, screen) {
     const el = this.$('cursorLabel');
     if (!plan || !screen || !plan.label) { el.classList.add('hidden'); return; }
-    el.textContent = plan.label;
+    const upkeep = this.game.mode === 'budget' && plan.type && plan.count ? upkeepSuffix(BUILDINGS[plan.type], plan.count) : '';
+    el.textContent = plan.label + upkeep;
     el.dataset.bad = plan.bad ? '1' : '';
     el.classList.remove('hidden');
     el.style.left = (screen.x + 18) + 'px';
@@ -834,7 +1061,12 @@ export class UI {
   }
 
   helpHtml() {
-    const row = (t) => `<tr><td>${escapeHtml(toolName(t))}</td><td>${t.key ? `<kbd>${t.key}</kbd>` : ''}</td><td>${escapeHtml(t.building ? BUILDINGS[t.building].desc : t.hint)}</td></tr>`;
+    const row = (t) => {
+      const card = t.building && buildingCard(BUILDINGS[t.building]);
+      const detail = card ? `<b>${escapeHtml(card.facts)}</b><br>${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep}<br>${escapeHtml(card.does)}`
+        : escapeHtml(landscapeHint(t.id, t.hint));
+      return `<tr><td>${escapeHtml(toolName(t))}</td><td>${t.key ? `<kbd>${t.key}</kbd>` : ''}</td><td>${detail}</td></tr>`;
+    };
     const groups = [['tools', 'Tools']].concat(TOOL_GROUPS.map(g => [g.id, g.name]));
     const toolRows = groups.map(([id, title]) => `<tr class="grp"><td colspan="3">${escapeHtml(title)}</td></tr>` +
       TOOLS.filter(t => t.group === id).map(row).join('')).join('');

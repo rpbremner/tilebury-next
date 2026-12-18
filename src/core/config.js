@@ -1,5 +1,5 @@
 /* Game constants and the tool list. */
-import { BT, BUILDINGS } from './catalog.ts';
+import { BT, BUILDINGS, CATEGORIES } from './catalog.ts';
 export { BT, BUILDINGS };
 
 export const GAME_TITLE = 'Tilebury';
@@ -28,9 +28,22 @@ export const DECO_ROCK_MIN = 40, DECO_ROCK_MAX = 43;
 export function isTreeDeco(d) { return d >= DECO_TREE_MIN && d <= DECO_TREE_MAX; }
 export function isRockDeco(d) { return d >= DECO_ROCK_MIN && d <= DECO_ROCK_MAX; }
 
+// Within a menu, put safety services after amenities, then sort by footprint and price.
+const buildingTools = Object.values(BT).filter(type => BUILDINGS[type].group)
+  .sort((a, b) => {
+    const left = BUILDINGS[a], right = BUILDINGS[b];
+    return Number(left.needsStaff) - Number(right.needsStaff) || left.size - right.size || left.cost - right.cost;
+  })
+  .map(building => {
+    const def = BUILDINGS[building];
+    return { id: def.key, building, group: def.group, mode: def.size === 1 ? 'rect' : 'single', key: def.shortcut };
+  });
+
 // mode: pan = drag moves the camera, line = drag an L-shaped path,
 // rect = drag a rectangle, single = click to place one building larger than 1x1.
 // group: tools are shown directly; the others open from a toolbar category.
+/** @typedef {{id: string, name?: string, icon?: string, group: string, mode: string, key: string, hint?: string, cost?: number, building?: number}} Tool */
+/** @type {Tool[]} */
 export const TOOLS = [
   { id: 'inspect', name: 'Select', icon: 'cursor', group: 'tools', mode: 'pan', key: 'Esc',
     hint: 'Drag to move the map. Click a building to inspect it.' },
@@ -38,18 +51,7 @@ export const TOOLS = [
     hint: 'Drag to lay a road. It follows the slope and crosses water as a bridge.' },
   { id: 'bulldoze', name: 'Bulldoze', icon: 'bulldoze', group: 'tools', mode: 'rect', key: 'B',
     hint: 'Drag over an area to clear buildings, ruins, roads, trees and rocks.' },
-  { id: 'house', building: BT.HOUSE, group: 'homes', mode: 'rect', key: '1' },
-  { id: 'apartment', building: BT.APARTMENT, group: 'homes', mode: 'rect', key: '2' },
-  { id: 'tower', building: BT.TOWER, group: 'homes', mode: 'single', key: '' },
-  { id: 'shop', building: BT.SHOP, group: 'work', mode: 'rect', key: '3' },
-  { id: 'office', building: BT.OFFICE, group: 'work', mode: 'single', key: '4' },
-  { id: 'mall', building: BT.MALL, group: 'work', mode: 'single', key: '' },
-  { id: 'factory', building: BT.FACTORY, group: 'work', mode: 'single', key: '5' },
-  { id: 'park', building: BT.PARK, group: 'services', mode: 'rect', key: '6' },
-  { id: 'townhall', building: BT.TOWNHALL, group: 'services', mode: 'single', key: '7' },
-  { id: 'police', building: BT.POLICE, group: 'services', mode: 'single', key: '8' },
-  { id: 'fire', building: BT.FIRE, group: 'services', mode: 'single', key: '9' },
-  { id: 'stadium', building: BT.STADIUM, group: 'services', mode: 'single', key: '' },
+  ...buildingTools,
   { id: 'trees', name: 'Plant Trees', icon: 'trees', group: 'land', mode: 'rect', cost: 5, key: 'T',
     hint: 'Drag to plant trees on open land.' },
   { id: 'raise', name: 'Raise', icon: 'raise', group: 'land', mode: 'rect', cost: 20, key: '',
@@ -66,12 +68,9 @@ export const TOOLS = [
     hint: 'Drag to lay sandy beaches.' },
 ];
 export const TOOL_BY_ID = Object.fromEntries(TOOLS.map(t => [t.id, t]));
-export const TOOL_GROUPS = [
-  { id: 'homes', name: 'Homes', icon: 'home' },
-  { id: 'work', name: 'Work', icon: 'jobs' },
-  { id: 'services', name: 'Services', icon: 'shield' },
-  { id: 'land', name: 'Landscape', icon: 'land' },
-];
+export const TOOL_GROUPS = CATEGORIES
+  .map(g => ({ ...g, tools: TOOLS.filter(t => t.group === g.id) }))
+  .filter(g => g.tools.length);
 
 // Economy and pacing.
 export const ROAD_COST = 10;
@@ -89,7 +88,7 @@ export const SPEEDS = [0, 1, 2, 4];
 export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const POP_MILESTONES = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000];
 
-// Cars come in this many colours (CAR_COLORS in src/view/sprites.js); each car picks one at random.
+// Cars come in this many colors (CAR_COLORS in src/view/sprites.js); each car picks one at random.
 export const CAR_COLOR_COUNT = 8;
 
 export const MAP_SIZES = { small: 48, medium: 64, large: 96 };

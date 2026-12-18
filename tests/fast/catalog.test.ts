@@ -17,7 +17,8 @@ test('saved type numbers resolve to the same buildings through config and the ca
   keys.forEach((key, i) => {
     const def = config.BUILDINGS[i + 1];
     assert.equal(def.key, key);
-    assert.ok(def.name.trim() && def.desc.trim(), key);
+    assert.ok(def.name.trim() && def.label.trim() && def.does.trim(), key);
+    assert.equal(Boolean(def.build.trim()), def.kind !== 'ruins', key);
     assert.ok(Number.isInteger(def.variants) && def.variants > 0 && def.height > 0, key);
     if (def.kind === 'res') assert.ok(def.residents > 0, key);
     else if (def.kind !== 'park' && def.kind !== 'ruins') assert.ok(def.jobs > 0, key);

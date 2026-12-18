@@ -115,15 +115,24 @@ kbd {
 #stNet[data-sign="pos"] { color: var(--good); }
 #stNet[data-sign="neg"] { color: var(--bad); }
 
-#rciPanel { display: flex; align-items: flex-end; gap: 7px; padding: 6px 11px; cursor: help; }
-.rci { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.rci b { font-size: 10px; color: var(--muted); }
+#rciPanel { display: flex; align-items: center; padding: 4px; }
+.rci {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 26px;
+  padding: 2px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+}
+.rci:hover, .rci[aria-expanded="true"] { background: rgba(255, 255, 255, 0.12); }
+.rci b { font-size: 11px; line-height: 1.2; color: var(--stripe); }
 .rci .bar { position: relative; width: 10px; height: 30px; border-radius: 3px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .rci .bar::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: rgba(255, 255, 255, 0.35); }
 .rci .bar i { position: absolute; left: 0; right: 0; top: 50%; height: 0; transition: height 0.35s, top 0.35s; }
-#rciR { background: #6fd08c; }
-#rciC { background: #5aa9f0; }
-#rciI { background: #f0c94a; }
+.rci .bar i { background: var(--stripe); }
 .rci .bar i[data-neg="1"] { background: #e8796d; }
 
 /* ---- Controls & menu ---- */
@@ -257,18 +266,68 @@ kbd {
   opacity: 0.5;
 }
 .tool.cat.open { background: rgba(255, 255, 255, 0.14); }
+.tool.cat[data-group="build"] { display: none; }
+.tool.cat.striped { border-bottom: 3px solid var(--stripe); padding-bottom: 4px; }
+.tool .letter { position: absolute; top: 2px; right: 5px; font-size: 11px; color: var(--stripe); text-shadow: 0 1px 2px #101820; }
+.tool[aria-disabled="true"] .thumb { opacity: 0.42; }
+.tool .lock { position: absolute; top: 3px; left: 4px; font-size: 12px; }
 
 #flyout {
   position: fixed;
   z-index: 45;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px;
+  padding: 12px 14px;
+  background: rgba(19, 27, 39, 0.97);
   max-width: calc(100vw - 16px);
+  max-height: calc(100% - 172px - var(--safe-top) - var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  color-scheme: dark;
 }
-#flyout.list { flex-direction: column; flex-wrap: nowrap; gap: 2px; min-width: 190px; }
+#flyout.list { display: flex; flex-direction: column; gap: 2px; min-width: 190px; padding: 6px; }
+#flyout:not(.list) { width: 370px; font-size: 13px; box-shadow: inset 0 3px var(--stripe), 0 8px 28px rgba(8,14,24,0.28); }
+.choices { display: flex; flex-wrap: wrap; gap: 5px; padding: 12px 0; }
+.tool.safety { margin-left: 8px; }
+.tool.safety::before { content: ""; position: absolute; left: -8px; top: 6px; bottom: 6px; border-left: 1px solid rgba(255, 255, 255, 0.25); }
+.bar-head, .card-title { display: flex; align-items: center; gap: 8px; font-size: 15px; }
+.bar-head { justify-content: space-between; color: var(--stripe); }
+.bar-head strong { font-size: 12px; color: var(--text); }
+.bar-numbers, .bar-split { color: #b7c8d6; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.bar-advice, .bar-meaning { margin-top: 5px; }
+#flyout:not(.touch-menu) .bar-meaning { display: none; }
+.advice-link { padding: 0; border: 0; background: none; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+.advice-link:hover { color: var(--accent); }
+/* Stack cards in the same cell. The longest one sets the height so hovering
+   between choices never moves the buttons out from under the pointer. */
+.cards { display: grid; padding-top: 10px; border-top: 1px solid var(--line); }
+.tool-card { grid-area: 1 / 1; line-height: 1.45; }
+.tool-card[aria-hidden="true"] { visibility: hidden; }
+.card-cost { color: var(--ok); font-weight: 600; }
+.card-facts { color: var(--stripe, var(--muted)); color: #bbcede; }
+.card-cost, .card-facts { margin-top: 2px; font-size: 12.5px; }
+.tool-card p { margin: 7px 0 0; }
+.card-build { color: #cae0dd; }
+.lock-line { color: var(--ok); margin-bottom: 6px; }
+.build-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  margin: -3px 32px 10px -4px;
+}
+.build-tabs button {
+  flex: 1;
+  padding: 5px 2px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  border: 0;
+  border-bottom: 3px solid var(--stripe, transparent);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.build-tabs button:last-child { --stripe: transparent; }
+.build-tabs button[aria-selected="true"] { background: rgba(255, 255, 255, 0.18); font-weight: 700; }
+.build-tabs b { color: var(--stripe); }
+.close-build { position: absolute; top: 8px; right: 6px; }
 .ov-item {
   display: flex;
   align-items: center;
@@ -323,6 +382,7 @@ kbd {
   pointer-events: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+#tooltip.demand-tip { max-width: min(340px, 100vw - 16px); padding: 12px 14px; border-top: 3px solid var(--stripe); }
 .tt-head { display: flex; align-items: center; gap: 6px; margin-bottom: 3px; font-size: 13.5px; }
 .tt-head kbd { margin-left: auto; }
 .tt-cost { margin-top: 5px; color: var(--ok); font-weight: 600; }
@@ -490,8 +550,8 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
 
 /* ---- Small screens ---- */
 
-@media (max-width: 1000px) {
-  /* Keep the minimap clear of the centred toolbar, and the legend clear of the flyouts. */
+@media (max-width: 1150px) {
+  /* Keep the minimap clear of the centered toolbar, and the legend clear of the flyouts. */
   #minimapPanel { bottom: calc(96px + var(--safe-bottom)); }
   #legend { bottom: calc(184px + var(--safe-bottom)); }
 }
@@ -510,26 +570,50 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #inspector:not(.hidden) ~ #legend { display: none; }
   #toolbar { bottom: calc(8px + var(--safe-bottom)); max-width: calc(100% - 16px); }
   .tool { width: 54px; height: 60px; }
+  .tool .label { font-size: 10px; }
+  #flyout { max-height: calc(100% - 150px - var(--safe-top) - var(--safe-bottom)); }
   #toasts { top: calc(150px + var(--safe-top)); }
+}
+
+@media (max-width: 640px) {
+  .tool.cat[data-group="build"] { display: flex; }
+  .tool.cat.building-group { display: none; }
+  .build-tabs b { display: block; }
+  #flyout:not(.list) { padding: 12px; }
+  #flyout .choices { gap: 4px; }
 }
 
 @media (max-width: 480px) {
   #cityPanel { display: none; }
   .icon-btn { width: 33px; height: 33px; }
   #stNet { display: none; }
-  /* Icons only on the toolbar; the flyouts keep their labels. */
+  #statsPanel { gap: 8px; padding: 5px 8px; }
+  .stat { font-size: 12px; gap: 4px; }
+  .stat .icon { width: 15px; height: 15px; }
   #toolbar { gap: 4px; padding: 4px; }
   #toolbar .tool-group { gap: 3px; padding-right: 4px; }
-  #toolbar .tool { width: 40px; height: 42px; padding: 0; justify-content: center; }
-  #toolbar .tool .label, #toolbar .tool .key { display: none; }
+  #toolbar .tool { width: min(13vw, 54px); height: 50px; padding: 0 0 4px; gap: 2px; }
+  #toolbar .tool .label { font-size: clamp(8px, 2.4vw, 10px); }
+  #toolbar .tool .key, .tool-card kbd { display: none; }
   #toolbar .tool .icon { width: 24px; height: 24px; margin: 0; }
   #toolbar .tool .pic { height: auto; }
   #toolbar .tool .thumb { width: 34px; height: 30px; }
-  #inspector { bottom: calc(68px + var(--safe-bottom)); }
-  #legend { bottom: calc(68px + var(--safe-bottom)); }
+  #toolbar .tool:not(.cat) .icon, #btnData .icon { margin-bottom: 3px; }
+  #inspector, #legend { bottom: calc(76px + var(--safe-bottom)); }
+  #flyout { max-height: calc(100% - 136px - var(--safe-top) - var(--safe-bottom)); }
+  .dialog { padding: 16px; }
+  table.keys td:first-child { white-space: normal; }
+  table.keys td { padding: 5px 3px; font-size: 12px; }
 }
 
 @media (max-width: 380px) {
   #btnRotL { display: none; }
-  #toolbar .tool { width: 36px; }
+  .build-tabs button { font-size: 10.5px; }
+  #flyout .tool { width: min(54px, 15vw); }
+  #flyout .tool .label { font-size: 9px; }
+  .rci { min-width: 24px; }
+  #rciPanel { padding: 2px; }
+  #statsPanel { gap: 6px; padding: 5px 6px; }
+  #controls { gap: 0; }
+  .sep { margin: 0 2px; }
 }

@@ -25,9 +25,7 @@ const KERB_RUN = 0.5;           // tiles a vehicle takes to pull out from the ke
 const FADE_RUN = 0.25;          // tiles before its stop over which an arriving car fades out
 const JUMP_RUN = 0.8;           // tiles a vehicle that changes route takes to blend into its new path
 const HALF_LENGTH = { car: 0.17, police: 0.17, fire: 0.23 }; // of each kind of vehicle, as drawVehicle (sprites.js) draws it
-const PATROLS_PER_STATION = 2;
-
-// Direction (index into DIRS) of the step from tile index i to its neighbour j.
+// Direction (index into DIRS) of the step from tile index i to its neighbor j.
 function stepDir(i, j, n) {
   const d = j - i;
   return d === -n ? 0 : (d === 1 ? 1 : (d === n ? 2 : 3));
@@ -596,7 +594,8 @@ export class Cars {
     this.patrolTimer = 2;
     for (const st of this.town.sim.stations.police) {
       if (this.town.world.buildings.get(st.id) !== st) continue;
-      const max = Math.max(1, Math.round(PATROLS_PER_STATION * st.occ / BUILDINGS[st.type].jobs));
+      const def = BUILDINGS[st.type];
+      const max = Math.max(1, Math.round(def.vehicles * st.occ / def.jobs));
       if (this.outFrom(st.id) >= max) continue;
       const target = this.patrolTarget(st, null);
       if (!target) continue;

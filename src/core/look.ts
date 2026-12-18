@@ -91,7 +91,7 @@ export function spriteLight(key: number): number { return key & 3; }
 export function buildingLook(b: { type: number; variant: number; size?: number }): number {
   const def = BUILDINGS[b.type];
   const variant = b.type === BT.RUINS ? b.variant & 3 : b.variant % def.variants;
-  return makeLook(LOOK_BUILDING, b.type, variant, b.size || def.size, 1, 0, 0);
+  return makeLook(LOOK_BUILDING, def.art, variant, b.size || def.size, 1, 0, 0);
 }
 
 // Trees and rocks: the tile's decoration value is the type. They look the same from every side.
