@@ -1,4 +1,4 @@
-/* Canvas renderer. The camera looks at the map from one of four sides. "View" coordinates (a, b)
+/* Canvas and opt-in WebGL2 renderer. The camera looks at the map from one of four sides. "View" coordinates (a, b)
    are world coordinates turned by the view rotation, so the screen always shows +a toward the
    lower right and +b toward the lower left. Under the isometric canvas transform a point at
    height z is drawn at view position (a - K2 z, b - K2 z).
@@ -15,7 +15,8 @@ import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
 import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, buildingShadowShapes, buildingTop, buildingViewBoxes, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
 import { SpriteCache, pickBucket } from './sprite-cache.ts';
 import { CanvasBackend, FrameList, GLOW } from './frame.ts';
-import { WebGLSprites } from './webgl-sprites.ts';
+import { WebGLScene } from './webgl-sprites.ts';
+import { GROUND_TILE } from './webgl-layers.ts';
 import { Scene } from './scene.ts';
 import { LIGHT_DAY, buildingLook, spriteKey } from '../core/look.ts';
 
@@ -60,7 +61,6 @@ const MIN_ZOOM = 10, MAX_ZOOM = 150;
 const SUN_DIR = [-0.5 / 1.1874, 0.4 / 1.1874, 1 / 1.1874];
 const SHADE_LEVELS = 16;   // shading steps per land colour; index 8 is flat ground
 const GROUND_CHUNK = 32;  // view tiles per side of a block of cached ground outlines
-const GROUND_TILE = 512;  // device pixels per side of a cached image tile of the ground
 const GROUND_BUDGET = 2;  // ground tiles drawn ahead of need per frame (new zoom, night, panning)
 const OVERLAY_BUDGET = 4; // data-view tiles brought up to date per frame
 const NIGHT_FULL = Math.round(NIGHT_MIX * 64) / 64;  // night tint at full night, as render() rounds it
@@ -73,12 +73,14 @@ export class Renderer {
     this.sprites = new SpriteCache();
     this.scene = new Scene();
     this.frameList = new FrameList();
-    const flame = makeFlameSprite();
-    this.backend = new CanvasBackend(makeGlowSprite(), flame);
-    this.webgl = new URLSearchParams(window.location.search).get('renderer') === 'webgl2'
-      ? WebGLSprites.create(this.sprites, flame) : null;
+    const glow = makeGlowSprite(), flame = makeFlameSprite();
+    this.backend = new CanvasBackend(glow, flame);
     this.noRoadIcon = makeNoRoadIcon();
     this.fireIcon = makeFireIcon();
+    this.webgl = new URLSearchParams(window.location.search).get('renderer') === 'webgl2'
+      ? WebGLScene.create(this.sprites, { glow, flame, fireIcon: this.fireIcon, noRoadIcon: this.noRoadIcon }) : null;
+    this.toolImage = null;
+    this.toolVersion = 0;
     this.dpr = 1; this.w = 1; this.h = 1;
     this.rot = 0;
     this.camU = 0; this.camV = 0;
@@ -336,27 +338,15 @@ export class Renderer {
     this.setScreen();
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
-    this.drawSky(night);
     this.frameList.clear();
     const r = this.visibleRange();
-    if (r) {
-      this.drawGround(r);
-      if (!this.hideOverlays) this.drawOverlay(r);
-      if (night > 0.05) this.drawStreetLights(night);
-      this.drawObjects(r, night);
-    }
-    this.setScreen();
-    if (!this.hideOverlays && r) {
-      this.drawStatusIcons(r);
-      this.drawPreview();
-      this.drawSelection();
-    }
-    this.setScreen();
-    const dusk = Math.sin(Math.PI * clamp(night, 0, 1));
-    if (dusk > 0.02) {
-      ctx.fillStyle = `rgba(255,140,70,${(0.12 * dusk).toFixed(3)})`;
-      ctx.fillRect(0, 0, this.w, this.h);
-    }
+    if (r && night > 0.05) this.drawStreetLights(night);
+    this.drawObjects(r, night);
+    // Nothing is consumed until the entire GL frame is ready. Canvas can
+    // therefore replay the same list, even after a loss during submission.
+    if (this.webgl && this.webgl.draw(this.frameList, this.backend, ctx, gpu => this.compose(r, night, gpu))) {
+      this.backend.drawn = this.frameList.count;
+    } else this.compose(r, night, null);
     const now = performance.now();
     if (now - this.lastEvict > 2000) {
       if (this.webgl) this.webgl.evict(now);
@@ -365,23 +355,63 @@ export class Renderer {
     }
   }
 
-  drawSky(night) {
+  compose(r, night, gpu) {
     const ctx = this.ctx;
-    const top = rgbCss(mixRgb(hexRgb(SKY_DAY[0]), hexRgb(SKY_NIGHT[0]), night));
-    const bottom = rgbCss(mixRgb(hexRgb(SKY_DAY[1]), hexRgb(SKY_NIGHT[1]), night));
-    const grad = ctx.createLinearGradient(0, 0, 0, this.h);
-    grad.addColorStop(0, top);
-    grad.addColorStop(1, bottom);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, this.w, this.h);
+    this.drawSky(night, gpu);
+    if (r) {
+      this.drawGround(r, gpu);
+      if (!this.hideOverlays) this.drawOverlay(gpu);
+      if (gpu) gpu.objects = gpu.end;
+      else {
+        this.setScreen();
+        this.backend.flush(this.frameList);
+      }
+      if (!this.hideOverlays) {
+        this.drawStatusIcons(r, gpu);
+        const preview = this.game.getPreview(), selected = this.game.selectedBuilding();
+        if (gpu) this.toolTexture(gpu, preview, selected);
+        else {
+          this.drawPreview(preview);
+          this.drawSelection(selected);
+        }
+      }
+    }
+    if (!gpu) this.setScreen();
+    const dusk = Math.sin(Math.PI * clamp(night, 0, 1));
+    if (dusk > 0.02) {
+      const alpha = (0.12 * dusk).toFixed(3);
+      if (gpu) gpu.tint(this.w, this.h, +alpha);
+      else {
+        ctx.fillStyle = `rgba(255,140,70,${alpha})`;
+        ctx.fillRect(0, 0, this.w, this.h);
+      }
+    }
+  }
+
+  drawSky(night, gpu) {
+    const ctx = this.ctx;
+    const top = mixRgb(hexRgb(SKY_DAY[0]), hexRgb(SKY_NIGHT[0]), night);
+    const bottom = mixRgb(hexRgb(SKY_DAY[1]), hexRgb(SKY_NIGHT[1]), night);
+    if (gpu) gpu.sky(this.w, this.h, top, bottom);
+    else {
+      const grad = ctx.createLinearGradient(0, 0, 0, this.h);
+      grad.addColorStop(0, rgbCss(top));
+      grad.addColorStop(1, rgbCss(bottom));
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, this.w, this.h);
+    }
     if (night > 0.3) {
       const t = this.game.clock, a = (night - 0.3) / 0.7;
-      ctx.fillStyle = '#ffffff';
+      if (!gpu) ctx.fillStyle = '#ffffff';
       for (const [sx, sy, ph, s] of this.stars) {
-        ctx.globalAlpha = a * (0.45 + 0.35 * Math.sin(t * 1.7 + ph));
-        ctx.fillRect(sx * this.w, sy * this.h, s * 1.3, s * 1.3);
+        const alpha = a * (0.45 + 0.35 * Math.sin(t * 1.7 + ph));
+        if (gpu) gpu.star(sx * this.w, sy * this.h, s * 1.3, alpha);
+        else {
+          ctx.globalAlpha = alpha;
+          ctx.fillRect(sx * this.w, sy * this.h, s * 1.3, s * 1.3);
+        }
       }
-      ctx.globalAlpha = 1;
+      if (!gpu) ctx.globalAlpha = 1;
     }
   }
 
@@ -395,7 +425,7 @@ export class Renderer {
   // without shadows), and the two are blended at dusk. After a map change only the tiles around
   // the change are drawn again. While the zoom changes, the tiles of the zoom before are shown
   // scaled, and tiles for the new zoom are drawn a few a frame.
-  drawGround(r) {
+  drawGround(r, gpu) {
     const g = this.groundTiles(), prev = g.temp ? null : this.groundPrev, ctx = this.ctx, v = this.v;
     const look = Math.min(1, this.nightMix / NIGHT_FULL), want = [look < 1, look > 0];
     const vis = this.tilesInView(g, true), holes = [], later = [];
@@ -411,9 +441,15 @@ export class Renderer {
       }
       if (!t.looks[0] && !t.looks[1]) holes.push(t);
     }
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (!gpu) ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (let layer = 0; layer < 2; layer++) {
-      if (holes.length) {
+      if (holes.length && gpu) {
+        const old = this.tilesInView(prev, false);
+        for (const hole of holes) {
+          const clip = this.tileRect(g, hole);
+          for (const t of old) this.blitTile(prev, t, layer, want, look, gpu, clip);
+        }
+      } else if (holes.length) {
         ctx.save();
         ctx.beginPath();
         for (const t of holes) { const q = this.tileRect(g, t); ctx.rect(q.x, q.y, q.w, q.h); }
@@ -421,11 +457,11 @@ export class Renderer {
         for (const t of this.tilesInView(prev, false)) this.blitTile(prev, t, layer, want, look);
         ctx.restore();
       }
-      for (const t of vis) this.blitTile(g, t, layer, want, look);
+      for (const t of vis) this.blitTile(g, t, layer, want, look, gpu);
       if (layer === 0) {
-        this.drawRipples(r);
-        this.drawShore(r, 'foam');
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        this.drawRipples(r, gpu);
+        this.drawShore(r, 'foam', gpu);
+        if (!gpu) ctx.setTransform(1, 0, 0, 1, 0, 0);
       }
     }
     if (g.temp) { this.freeTiles(g); return; }
@@ -553,16 +589,20 @@ export class Renderer {
 
   // Copies one layer of tile t to the screen: by day, at night, or the two blended at dusk. A
   // tile drawn in only one light stands in for the other until that is drawn too.
-  blitTile(c, t, layer, want, look) {
+  blitTile(c, t, layer, want, look, gpu, clip) {
     const l0 = t.looks[0], l1 = t.looks[1];
     if (!l0 && !l1) return;
     const ctx = this.ctx, q = this.tileRect(c, t), day = l0 && (want[0] || !l1);
     if (day) {
-      if (l0[layer]) ctx.drawImage(l0[layer], q.x, q.y, q.w, q.h);
+      if (l0[layer]) {
+        if (gpu) gpu.tile(l0, layer, q, 1, clip);
+        else ctx.drawImage(l0[layer], q.x, q.y, q.w, q.h);
+      }
       t.seen[0] = this.frameNo;
     }
     if (l1 && (want[1] || !day)) {
-      if (l1[layer]) {
+      if (gpu && l1[layer]) gpu.tile(l1, layer, q, day ? look : 1, clip);
+      else if (l1[layer]) {
         ctx.globalAlpha = day ? look : 1;
         ctx.drawImage(l1[layer], q.x, q.y, q.w, q.h);
         ctx.globalAlpha = 1;
@@ -776,13 +816,16 @@ export class Renderer {
   }
 
   // Drifting ripples on the water, drawn every frame over the cached ground's water.
-  drawRipples(r) {
+  drawRipples(r, gpu) {
     const world = this.game.world, ctx = this.ctx, v = this.v;
     if (v.T < 16) return;
     const t = this.game.clock;
     let any = false;
-    this.setIso(WATER_Z);
-    ctx.beginPath();
+    const alpha = (0.28 * (1 - this.nightMix)).toFixed(3);
+    if (!gpu) {
+      this.setIso(WATER_Z);
+      ctx.beginPath();
+    }
     for (let b = r.b0; b <= r.b1; b++) {
       for (let a = r.a0; a <= r.a1; a++) {
         if (world.terrain[this.wtile(a, b)] !== TERRAIN.WATER || !this.onScreen(a, b, 0)) continue;
@@ -792,21 +835,29 @@ export class Renderer {
           const ph = (t * 0.06 + h) % 1;
           const len = 0.24 * Math.sin(ph * Math.PI);
           const wa = a + 0.12 + ((h * 13.7) % 0.62), wb = b + ph;
-          ctx.moveTo(wa, wb);
-          ctx.lineTo(wa + len, wb - len * 0.25);
+          if (gpu) this.waterStroke(gpu, wa, wb, len, -len * 0.25, 2.8 / v.T, +alpha, j === 1);
+          else {
+            ctx.moveTo(wa, wb);
+            ctx.lineTo(wa + len, wb - len * 0.25);
+          }
         }
       }
     }
-    if (!any) return;
+    if (!any || gpu) return;
     ctx.lineWidth = 2.8 / v.T;
     ctx.lineCap = 'round';
-    ctx.strokeStyle = `rgba(255,255,255,${(0.28 * (1 - this.nightMix)).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
     ctx.stroke();
+  }
+
+  waterStroke(gpu, a, b, da, db, width, alpha, second = false) {
+    const v = this.v;
+    gpu.stroke(v.ox + (a - b) * v.hw, v.oy + (a + b) * v.hq - WATER_Z * v.zk, v.T, da, db, width, alpha, second);
   }
 
   // Low banks where land meets water in front of it ('banks', in the cached ground), or the foam
   // along their base ('foam', drawn every frame, under the banks).
-  drawShore(r, part) {
+  drawShore(r, part, gpu) {
     const world = this.game.world, ctx = this.ctx, N = this.N, terrain = world.terrain, banks = part === 'banks';
     const paths = {};
     const foam = [];
@@ -847,12 +898,20 @@ export class Renderer {
     }
     if (!foam.length) return;
     if (!banks) {
+      const alpha = ((0.35 + 0.12 * Math.sin(this.game.clock * 1.6)) * (1 - this.nightMix)).toFixed(3);
+      if (gpu) {
+        for (let k = 0; k < foam.length; k += 4) {
+          const a = foam[k], b = foam[k + 1];
+          this.waterStroke(gpu, a, b, foam[k + 2] - a, foam[k + 3] - b, 0.07, +alpha);
+        }
+        return;
+      }
       this.setIso(WATER_Z);
       ctx.beginPath();
       for (let k = 0; k < foam.length; k += 4) { ctx.moveTo(foam[k], foam[k + 1]); ctx.lineTo(foam[k + 2], foam[k + 3]); }
       ctx.lineWidth = 0.07;
       ctx.lineCap = 'round';
-      ctx.strokeStyle = `rgba(255,255,255,${((0.35 + 0.12 * Math.sin(this.game.clock * 1.6)) * (1 - this.nightMix)).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(255,255,255,${alpha})`;
       ctx.stroke();
       return;
     }
@@ -1271,7 +1330,7 @@ export class Renderer {
   // is kept in image tiles (see drawGround), which are drawn again a few a frame when the values
   // change: police and fire cover change every 8 ticks and crime every 4, and no tile is drawn
   // more than four times a second. While the zoom changes, the tiles are shown scaled.
-  drawOverlay() {
+  drawOverlay(gpu) {
     const game = this.game, mode = game.overlay, sim = game.sim, world = game.world;
     let c = this.overlayTiles;
     if (!mode || mode === 'none' || !sim.maps) {
@@ -1298,12 +1357,13 @@ export class Renderer {
       for (let k = 0; k < Math.min(OVERLAY_BUDGET, stale.length); k++) this.renderOverlayTile(c, stale[k], stamp, now);
     }
     const ctx = this.ctx;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (!gpu) ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (const t of vis) {
       const img = t.looks[0][0];
       if (!img) continue;
       const q = this.tileRect(c, t);
-      ctx.drawImage(img, q.x, q.y, q.w, q.h);
+      if (gpu) gpu.tile(t.looks[0], 0, q, 1);
+      else ctx.drawImage(img, q.x, q.y, q.w, q.h);
     }
     if ((this.frameNo & 15) === 0) this.evictTiles(c, vis, null);
   }
@@ -1354,19 +1414,70 @@ export class Renderer {
 
   drawObjects(r, night) {
     const v = this.v, bucket = pickBucket(v.T * this.dpr);
-    this.scene.emit(this, r, this.frameList);
-    this.setScreen();
+    if (r) this.scene.emit(this, r, this.frameList);
     this.backend.begin(this.ctx, this.sprites, v, this.w, this.h, bucket, v.T / bucket, night, this.dpr);
-    if (this.webgl) {
-      this.backend.flushGlows(this.frameList);
-      if (this.webgl.draw(this.frameList, this.backend, this.ctx)) return;
-    }
-    this.backend.flush(this.frameList);
   }
 
   // ---- Status icons, previews, selection -------------------------------------------
 
-  drawStatusIcons(r) {
+  // Like a building, the tool artwork is a texture. Keep the exact original
+  // path joins and day ghosts, but upload only its bounds, only on a change.
+  toolTexture(gpu, pv, selected) {
+    if (!pv && !selected) return;
+    const v = this.v, d = this.dpr, world = this.game.world, old = this.toolImage;
+    const sameHover = pv?.kind === 'hover' && old?.pv?.kind === 'hover' && pv.x === old.pv.x && pv.y === old.pv.y &&
+      pv.size === old.pv.size && pv.type === old.pv.type && pv.ok === old.pv.ok && pv.variant === old.pv.variant;
+    if (old && (old.pv === pv || sameHover) && old.selected === selected && old.world === world &&
+        old.version === world.version && old.rot === this.rot && old.T === v.T && old.d === d &&
+        old.ox === v.ox && old.oy === v.oy && old.w === this.w && old.h === this.h) {
+      if (old.visible) gpu.tools(old.canvas, old.x, old.y, this.toolVersion);
+      return;
+    }
+    let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+    const include = (x, y, size, height) => {
+      const a = rotRectX(this.rot, this.N, x, y, size), b = rotRectY(this.rot, this.N, x, y, size);
+      const px = v.ox + (a - b) * v.hw, py = v.oy + (a + b) * v.hq;
+      left = Math.min(left, px - size * v.hw);
+      right = Math.max(right, px + size * v.hw);
+      top = Math.min(top, py - this.liftPx - height * v.zk);
+      bottom = Math.max(bottom, py + size * v.hw);
+    };
+    if (selected) include(selected.x, selected.y, selected.size, BUILDINGS[selected.type].height);
+    if (pv?.kind === 'road') {
+      for (const [x, y] of pv.path) include(x, y, 1, 0);
+    } else if (pv?.kind === 'rect') {
+      const height = pv.type ? BUILDINGS[pv.type].height : 0;
+      for (const x of [pv.x0, pv.x1]) for (const y of [pv.y0, pv.y1]) include(x, y, 1, height);
+      // Terraforming can also change tiles beyond the drag rectangle.
+      for (const [x, y] of pv.tiles) include(x, y, 1, height);
+    } else if (pv) {
+      include(clamp(pv.x, 0, this.N - 1), clamp(pv.y, 0, this.N - 1), pv.size, pv.type ? BUILDINGS[pv.type].height : 0);
+    }
+    const pad = v.T * 0.25 + 5;
+    const x = Math.max(0, Math.floor((left - pad) * d)), y = Math.max(0, Math.floor((top - pad) * d));
+    const width = Math.min(this.canvas.width, Math.ceil((right + pad) * d)) - x;
+    const height = Math.min(this.canvas.height, Math.ceil((bottom + pad) * d)) - y;
+    const visible = width > 0 && height > 0, canvas = old?.canvas || makeCanvas(1, 1);
+    const { ox, oy, T } = v;
+    this.toolImage = { pv, selected, world, version: world.version, rot: this.rot, T, d, ox, oy,
+      w: this.w, h: this.h, canvas, visible, x, y };
+    if (!visible) return;
+    const ctx = this.ctx, paint = canvas.getContext('2d');
+    if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+    else { paint.resetTransform(); paint.clearRect(0, 0, width, height); }
+    try {
+      this.ctx = this.backend.ctx = paint;
+      v.ox -= x / d; v.oy -= y / d;
+      this.drawPreview(pv);
+      this.drawSelection(selected);
+    } finally {
+      this.ctx = this.backend.ctx = ctx;
+      v.ox = ox; v.oy = oy;
+    }
+    gpu.tools(canvas, x, y, ++this.toolVersion);
+  }
+
+  drawStatusIcons(r, gpu) {
     const world = this.game.world, ctx = this.ctx, v = this.v;
     if (v.T < 14) return;
     const size = clamp(v.T * 0.38, 12, 30);
@@ -1379,10 +1490,13 @@ export class Renderer {
       if (va > r.a1 + 1 || vb > r.b1 + 1 || va + s < r.a0 || vb + s < r.b0) continue;
       const top = buildingTop(buildingLook(b));
       const p = this.P(va + s / 2, vb + s / 2, LAND_Z + b.base * HEIGHT_STEP + top + 0.3 + bob);
-      ctx.globalAlpha = pulse;
-      ctx.drawImage(burning ? this.fireIcon : this.noRoadIcon, p[0] - size / 2, p[1] - size / 2, size, size);
+      if (gpu) gpu.icon(burning, p[0] - size / 2, p[1] - size / 2, size, pulse);
+      else {
+        ctx.globalAlpha = pulse;
+        ctx.drawImage(burning ? this.fireIcon : this.noRoadIcon, p[0] - size / 2, p[1] - size / 2, size, size);
+      }
     }
-    ctx.globalAlpha = 1;
+    if (!gpu) ctx.globalAlpha = 1;
   }
 
   // Adds world tile (x, y) at its ground height to path p, or to the current path (iso transform
@@ -1423,8 +1537,7 @@ export class Renderer {
     this.backend.blit(this.sprites.get(key, this.backend.bucket), a, b, LAND_Z + base * HEIGHT_STEP, alpha);
   }
 
-  drawPreview() {
-    const pv = this.game.getPreview();
+  drawPreview(pv) {
     if (!pv) return;
     const ctx = this.ctx, world = this.game.world, N = this.N;
     const ok = 'rgba(80,220,130,0.38)', bad = 'rgba(235,70,60,0.45)';
@@ -1532,8 +1645,7 @@ export class Renderer {
     return best;
   }
 
-  drawSelection() {
-    const b = this.game.selectedBuilding();
+  drawSelection(b) {
     if (!b) return;
     const ctx = this.ctx;
     this.setScreen();
