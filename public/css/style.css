@@ -296,7 +296,8 @@ kbd {
 .bar-numbers, .bar-split { color: #b7c8d6; margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .bar-advice, .bar-meaning { margin-top: 5px; }
 #flyout:not(.touch-menu) .bar-meaning { display: none; }
-.advice-link { padding: 0; border: 0; background: none; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+.build-tabs ~ #buildPanel .job-links { display: none; }
+.advice-link { padding: 3px 8px 3px 0; border: 0; background: none; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
 .advice-link:hover { color: var(--accent); }
 /* Stack cards in the same cell. The longest one sets the height so hovering
    between choices never moves the buttons out from under the pointer. */

@@ -42,7 +42,7 @@ export function localNote(b: MarketBuilding, net: NetworkFigures | null, split: 
 
 const FACTORS = [
   ['park', 'Park nearby'], ['shop', 'Shops nearby'], ['civic', 'Civic pride'], ['nature', 'Nice views'],
-  ['police', 'Police cover'], ['fire', 'Fire cover'], ['poll', 'Pollution'], ['crime', 'Crime'], ['traffic', 'Traffic'],
+  ['police', 'Police cover'], ['fire', 'Fire cover'], ['poll', 'Pollution exposure'], ['crime', 'Crime'], ['traffic', 'Traffic'],
 ] as const;
 type Factors = Record<(typeof FACTORS)[number][0], number>;
 

@@ -11,7 +11,8 @@ test('the bars use town totals but inspector advice and points follow each disco
   const f = town.sim.figures, r = demandInfo('r', f);
   assert.match(r.state, /Wants homes/);
   assert.equal(r.numbers, 'Jobs 32 \u00b7 Job seekers 43');
-  assert.match(r.advice, /Add Commerce or Industry/);
+  assert.ok(r.shortOfJobs);
+  assert.match(r.advice, /Residents need more jobs/);
   assert.match(r.split, /2 separate road networks/);
   assert.match(demandInfo('c', f).numbers, /jobs 32 .*Wanted about 28 \(for 79 residents\)/);
   const first = networkOf(f, home)!, second = networkOf(f, shop)!;
@@ -36,7 +37,7 @@ test('an empty town, a small town and a large town get advice consistent with th
   add(BT.APARTMENT, 36);
   const small = figuresNow(street, 1, 1, 0);
   assert.match(demandInfo('r', small).state, /Wants homes/);
-  assert.match(demandInfo('r', small).advice, /Add Commerce or Industry/);
+  assert.ok(demandInfo('r', small).shortOfJobs);
   assert.equal(demandInfo('r', figuresNow(street, 2, 2, 0)).split, '', 'a disconnected, empty road is not a second job market');
   for (let i = 0; i < 6; i++) add(BT.TOWER, 330);
   const large = figuresNow(street, 1, 12, 0);
@@ -51,6 +52,15 @@ test('an empty town, a small town and a large town get advice consistent with th
       assert.ok(demandInfo(bar, { ...large, demand: { ...large.demand, [bar]: value } }).state.includes(status));
     }
   }
+});
+
+test('excess factory jobs do not trigger a recommendation for a different building', () => {
+  const factory = { type: BT.FACTORY, occ: 0, comp: 0, road: true, fire: 0 };
+  const f = figuresNow(new Map([[1, factory]]), 1, 1, 0);
+  const industry = demandInfo('i', f);
+  assert.match(industry.state, /More than needed/);
+  assert.match(industry.numbers, /Factory jobs 80 .* 8 \(for 0 residents\)/);
+  assert.doesNotMatch(JSON.stringify(industry), /office|commerce|shop/i);
 });
 
 test('a station still hiring is not told to add homes unless its own roads are short of workers', () => {

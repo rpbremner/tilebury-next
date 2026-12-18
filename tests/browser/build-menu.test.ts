@@ -32,7 +32,7 @@ test('demand bars and cards explain the paused town without changing it', async 
     await r.hover();
     assert.match(await page.locator('#tooltip').innerText(), /Jobs 32 .*Job seekers.*2 separate road networks/s);
     await r.click();
-    assert.match(await card.innerText(), /6 residents/);
+    assert.match(await card.innerText(), /6 residents.*Pollution output: 0/s);
     assert.doesNotMatch(await card.innerText(), /Homes \(R\)|R bar/);
     await r.click();
     assert.ok(await menu.isHidden());
@@ -56,7 +56,7 @@ test('demand bars and cards explain the paused town without changing it', async 
     await page.keyboard.press('Escape');
     await page.evaluate(id => (window as GameWindow).tilebury.select(id), home.id);
     const inspector = page.locator('#inspector');
-    assert.match(await inspector.innerText(), /0 jobs.*\u2212 25 Unemployment.*Add workplaces/s);
+    assert.match(await inspector.innerText(), /Pollution output: 0.*0 jobs.*\u2212 25 Unemployment.*Add workplaces/s);
     await page.evaluate(id => (window as GameWindow).tilebury.select(id), shop.id);
     assert.match(await inspector.innerText(), /Taxes.*\$1\.50\/mo.*3 job seekers .* 32 jobs.*Short of workers/s);
     await c.click();
@@ -97,7 +97,7 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
     const menu = page.locator('#flyout'), build = page.locator('.cat[data-group="build"]');
     const balance = () => page.evaluate(() => (window as GameWindow).tilebury.town.funds);
     await page.locator('.rci[data-group="industry"]').tap();
-    assert.match(await menu.innerText(), /Guide only.*Factory.*80 jobs.*46 happiness points/s);
+    assert.match(await menu.innerText(), /Guide only.*Factory.*80 jobs.*Pollution output: 1\.2.*46 happiness points/s);
     await menu.getByRole('tab', { name: 'Services' }).tap();
     await menu.locator('[data-tool="park"]').tap();
     assert.match(await menu.innerText(), /No road needed.*\$150.*\$10\/mo/s);

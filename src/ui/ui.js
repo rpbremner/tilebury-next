@@ -80,7 +80,7 @@ function escapeHtml(s) {
 function toolCardHtml(t, allUnlocked) {
   const card = t.building && buildingCard(BUILDINGS[t.building]);
   const lock = lockMessage(t.building, allUnlocked);
-  const cost = card ? `${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep}` : toolCostText(t);
+  const cost = card ? `${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep} \u00b7 ${card.pollution}` : toolCostText(t);
   const text = card ? `${card.does} ${card.build}` : landscapeHint(t.id, t.hint);
   return (lock ? `<div class="lock-line">${escapeHtml(lock)}</div>` : '') +
     `<div class="card-title"><strong>${escapeHtml(toolName(t))}</strong><span>${escapeHtml(card?.facts || '')}</span></div>` +
@@ -89,12 +89,12 @@ function toolCardHtml(t, allUnlocked) {
 }
 
 function demandHtml(group, info, tooltip) {
-  const advice = escapeHtml(info.advice);
-  const linked = tooltip ? advice : advice.replace(/Commerce|Industry/g,
-    name => `<button type="button" class="advice-link" data-open="${name.toLowerCase()}">${name}</button>`);
+  const shortcuts = !tooltip && info.shortOfJobs ? ['commerce', 'industry'].map(id =>
+    `<button type="button" class="advice-link" data-open="${id}">${GROUPS[id].name}</button>`).join(' ') : '';
   return `<div class="bar-head"><b>${tooltip ? group.bar.toUpperCase() + ' &nbsp;' : ''}${group.name}</b><strong>${info.state}</strong></div>` +
     `<div class="bar-numbers">${info.numbers}</div><div class="bar-meaning">${info.meaning}</div>` +
-    (linked ? `<div class="bar-advice">${linked}</div>` : '') +
+    (info.advice ? `<div class="bar-advice">${escapeHtml(info.advice)}</div>` : '') +
+    (shortcuts ? `<div class="job-links" role="group" aria-label="Add jobs">${shortcuts}</div>` : '') +
     (info.split ? `<div class="bar-split">${info.split}</div>` : '') +
     (tooltip ? `<div class="tt-cost">Click to open ${group.name}.</div>` : '');
 }
@@ -842,7 +842,7 @@ export class UI {
     const panel = this.$('inspector');
     if (!b) { panel.classList.add('hidden'); this.inspected = null; return; }
     const def = BUILDINGS[b.type], card = buildingCard(def), ruins = b.type === BT.RUINS;
-    const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}` : card.category;
+    const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}` : `${card.category} \u00b7 ${card.pollution}`;
     this.inspected = b.id;
     this.inspectedType = b.type;
     panel.innerHTML = `
@@ -1062,7 +1062,7 @@ export class UI {
   helpHtml() {
     const row = (t) => {
       const card = t.building && buildingCard(BUILDINGS[t.building]);
-      const detail = card ? `<b>${escapeHtml(card.facts)}</b><br>${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep}<br>${escapeHtml(card.does)}`
+      const detail = card ? `<b>${escapeHtml(card.facts)}</b><br>${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep} \u00b7 ${card.pollution}<br>${escapeHtml(card.does)}`
         : escapeHtml(landscapeHint(t.id, t.hint));
       return `<tr><td>${escapeHtml(toolName(t))}</td><td>${t.key ? `<kbd>${t.key}</kbd>` : ''}</td><td>${detail}</td></tr>`;
     };
@@ -1093,7 +1093,8 @@ export class UI {
       <table class="keys tools">${toolRows}</table>
       <h3>How the town grows</h3>
       <p><b>Jobs.</b> People can only work on their own road network. Select a building to check its local jobs and job seekers.</p>
-      <p><b>Happiness.</b> Select a home to see what helps or hurts it. The meter takes a few moments to catch up. Shops, offices and malls together can add up to ${POINTS.shop} points per home.</p>
+      <p><b>Happiness.</b> Select a home to see what helps or hurts it. The meter takes a few moments to catch up. Nearby shopping adds up to ${POINTS.shop} points and civic pride up to ${POINTS.civic}.</p>
+      <p><b>Pollution.</b> Output is measured at the source. Exposure drops with distance and adds up at each home. An exposure of 1 or more costs the maximum ${Math.abs(POINTS.poll)} happiness points.</p>
       <p><b>Traffic.</b> Residents drive to work, shops and parks by the quickest route, busiest at the morning and evening rush. Busy roads back up, and homes on jammed streets are less happy, so give traffic more than one way through.</p>
       <p><b>Crime</b> rises with crowding, joblessness and unhappiness. A police station cuts it nearby and sends patrols where it is worst.</p>
       <p><b>Fires</b> break out now and then, far less often near a fire station. Engines drive from the nearest station; a fire left burning brings the building down. You can turn fires off in the menu.</p>

@@ -12,6 +12,7 @@ export function buildingCard(def: BuildingDef) {
   const requirement = def.needsStaff ? 'Needs a road and staff' : group && !def.needsRoad ? 'No road needed' : '';
   const price = fmtMoney(def.cost);
   const upkeep = def.upkeep ? `${fmtMoney(def.upkeep)}/mo` : 'free to run';
+  const output = def.effects?.map === 'poll' ? def.effects.strength : 0;
   const tokens: Record<string, string | number | undefined> = {
     ...effectNumbers(def), residents: def.residents, jobs: def.jobs,
     vehicles: def.kind === 'service' ? def.vehicles : undefined, price, upkeep,
@@ -24,13 +25,14 @@ export function buildingCard(def: BuildingDef) {
   return {
     name: def.name, category: group?.name, facts: [capacity, requirement].filter(Boolean).join(' \u00b7 '),
     size: `${def.size}\u00d7${def.size}`,
+    pollution: group ? `Pollution output: ${output}` : '',
     does: fill(def.does), build: fill(def.build), price, upkeep,
   };
 }
 
 export function landscapeHint(id: string, hint: string) {
   return id === 'trees' || id === 'water'
-    ? `${hint} Trees and water within ${VIEW_REACH} tiles of a home add up to ${POINTS.nature} happiness points.`
+    ? `${hint} Homes within ${VIEW_REACH} tiles gain up to ${POINTS.nature} happiness points from the view.`
     : hint;
 }
 
@@ -86,14 +88,15 @@ export function demandInfo(bar: keyof Demand, f: TownFigures) {
   const up = value >= 0.05, down = value <= -0.05;
   if (bar === 'r') {
     const seekers = Math.round(f.labor), networks = activeNetworks(f);
+    const shortOfJobs = f.jobs < seekers;
     const advice = !f.jobs && !seekers ? 'Start with a road and a few homes.'
-      : f.jobs < seekers ? 'Add Commerce or Industry on roads that serve homes.'
+      : shortOfJobs ? 'Residents need more jobs on their roads.'
       : up ? 'Build on streets with jobs.' : '';
     return {
       state: up ? '\u25b2 Wants homes' : down ? '\u25bc Needs jobs' : '\u2248 Balanced',
       numbers: `Jobs ${fmtInt(f.jobs)} \u00b7 Job seekers ${fmtInt(seekers)}`,
       meaning: 'A higher bar helps homes fill up. Small towns get a head start.',
-      advice,
+      advice, shortOfJobs,
       split: networks > 1
         ? `${fmtInt(networks)} separate road networks. People can\u2019t commute between them.` : '',
     };
@@ -106,8 +109,8 @@ export function demandInfo(bar: keyof Demand, f: TownFigures) {
     meaning: commerce
       ? 'Guide only: about 1 job per 4 residents.'
       : 'Guide only: about 3 jobs per 10 residents.',
-    advice: up ? (commerce ? 'Mix shops and offices with homes.' : 'Build only if people need jobs.')
-      : down && !commerce ? 'Office Towers add jobs without pollution.' : '',
+    advice: up ? (commerce ? 'Build near homes.' : 'Build only if people need jobs.') : '',
+    shortOfJobs: false,
     split: '',
   };
 }

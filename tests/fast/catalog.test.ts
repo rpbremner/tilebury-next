@@ -52,8 +52,8 @@ test('the cards agree with the influence of each building on a neighboring House
   for (const type of Object.values(BT)) {
     const def: BuildingDef = BUILDINGS[type], card = buildingCard(def);
     assert.doesNotMatch(JSON.stringify(card), /\{\w+\}|undefined|\u2014|colour|centre|neighbour|flats|tower block/i);
+    if (!def.group) continue;
     const numbers = effectNumbers(def);
-    if (!numbers) continue;
     const { town } = budgetTown();
     // Bare, flat land isolates one source, with a road for the house and one for the station.
     const w = town.world = new World(48, 4242, 'river');
@@ -67,6 +67,12 @@ test('the cards agree with the influence of each building on a neighboring House
     if (def.kind === 'park' || def.kind === 'ind') assert.match(placementHint(plan, w), /^1 home in /);
     w.addBuilding(type, 20, 20, 0, def.jobs ?? 0);
     sim.recompute();
+    const exposure = sim.factorsFor(home).poll;
+    if (exposure > 0) {
+      assert.ok(def.effects?.map === 'poll');
+      assert.equal(card.pollution, `Pollution output: ${def.effects.strength}`);
+    } else assert.equal(card.pollution, 'Pollution output: 0', def.name);
+    if (!numbers) continue;
     const factor = def.kind === 'service' ? def.cover : def.effects!.map;
     const delta = sim.factorsFor(home)[factor] * POINTS[factor];
     assert.equal(Math.round(Math.abs(delta)), numbers.closest, def.name);
@@ -98,19 +104,11 @@ test('a station preview counts multi-tile workplaces once and fire cover skips f
   assert.match(hint('factory'), /^0 homes/);
 });
 
-test('comparisons made on the cards are still true of the buildable choices', () => {
-  const defs: BuildingDef[] = Object.values(BUILDINGS);
-  function best(type: number, score: (b: BuildingDef) => number) {
-    const target = BUILDINGS[type];
-    for (const other of defs) {
-      if (other !== target && other.group) assert.ok(score(target) > score(other), `${target.name} versus ${other.name}`);
+test('building descriptions stand on their own without naming another catalog item', () => {
+  for (const def of Object.values(BUILDINGS)) {
+    const { does, build } = buildingCard(def);
+    for (const other of Object.values(BUILDINGS)) {
+      if (def !== other) assert.ok(!`${does} ${build}`.includes(other.name), `${def.name} mentions ${other.name}`);
     }
   }
-  best(BT.HOUSE, b => b.residents ? 1 / b.cost : 0);
-  best(BT.APARTMENT, b => (b.residents ?? 0) / b.cost);
-  best(BT.APARTMENT, b => (b.residents ?? 0) / (b.size * b.size));
-  best(BT.OFFICE, b => (b.jobs ?? 0) / b.cost);
-  best(BT.MALL, b => b.effects?.map === 'shop' ? b.effects.radius : 0);
-  best(BT.STADIUM, b => effectNumbers(b)?.reach ?? 0);
-  best(BT.FACTORY, b => b.fireRisk * b.size);
 });
