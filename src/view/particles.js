@@ -1,10 +1,19 @@
-/* Particles: factory smoke, dust, flames and soot. Cosmetic only: the simulation never reads them. */
+/* Particles: dust where things are built or cleared, factory smoke, and the flames and soot of
+   fires. Nothing in the town reads them, but they draw from Math.random as the simulation does,
+   so until seeded streams (round F6) they must be made at the same points in each frame: bursts
+   as the town reports them, then fire effects after the town's update, then the update here. */
 import { BT, HEIGHT_STEP, LAND_Z } from '../core/config.js';
 import { groundZ } from '../core/terrain.js';
-import { FACTORY_SMOKE } from './sprites.js';
+import { FACTORY_SMOKE, buildingLook, buildingTop } from './sprites.js';
 
 const PARTICLE_CAP = 800;
 const SMOKE_CAP = 450;          // factory smoke stops being added past this many particles, leaving room for fires
+
+// A whole number that averages `expected`.
+function randomCount(expected) {
+  const f = Math.floor(expected);
+  return f + (Math.random() < expected - f ? 1 : 0);
+}
 
 // Particles. Those with an anchor building (bx, by, bs) are drawn just in front of it.
 export class Particles {
@@ -44,6 +53,39 @@ export class Particles {
       const ang = Math.random() * Math.PI * 2, sp = 0.3 + Math.random() * 0.5;
       this.add('dust', x + Math.random(), y + Math.random(), z, Math.cos(ang) * sp, Math.sin(ang) * sp,
         0.4 + Math.random() * 0.4, 0.06 + Math.random() * 0.06, 0.25, 0.7, 0.6 + Math.random() * 0.4, null);
+    }
+  }
+
+  // Flames and smoke over the buildings and trees on fire (see Fires), made in real time so that
+  // fires still flicker while the game is paused.
+  fireEffects(dt) {
+    if (dt <= 0) return;
+    const world = this.game.world, fires = this.game.fires;
+    for (const b of fires.burning) {
+      if (!(b.fire > 0) || world.buildings.get(b.id) !== b) continue;
+      const look = buildingLook(b), top = buildingTop(b.type, look.vc, look.size), s = b.size;
+      const z0 = LAND_Z + b.base * HEIGHT_STEP;
+      for (let k = randomCount(dt * (4 + 9 * b.fire) * s); k > 0; k--) {
+        this.add('flame', b.x + 0.12 + Math.random() * (s - 0.24), b.y + 0.12 + Math.random() * (s - 0.24),
+          z0 + Math.random() * top * 0.85, (Math.random() - 0.5) * 0.1, (Math.random() - 0.5) * 0.1, 0.5 + Math.random() * 0.4,
+          0.1 + Math.random() * 0.1 + 0.05 * Math.sqrt(s), 0.06, 0.95 * Math.min(1, 0.4 + b.fire), 0.45 + Math.random() * 0.35, b);
+      }
+      for (let k = randomCount(dt * (1 + 2.5 * b.fire) * s); k > 0; k--) {
+        this.add('soot', b.x + 0.2 + Math.random() * (s - 0.4), b.y + 0.2 + Math.random() * (s - 0.4),
+          z0 + top * (0.6 + 0.4 * Math.random()), 0.08 + Math.random() * 0.06, -0.1 - Math.random() * 0.08,
+          0.35 + Math.random() * 0.2, 0.1 + 0.04 * s, 0.22, 0.55, 2.8 + Math.random(), b);
+      }
+    }
+    const n = world.n;
+    for (const i of fires.trees.keys()) {
+      const x = i % n, y = (i / n) | 0, z0 = groundZ(world, x + 0.5, y + 0.5);
+      for (let k = randomCount(dt * 6); k > 0; k--) {
+        this.add('flame', x + 0.2 + Math.random() * 0.6, y + 0.2 + Math.random() * 0.6, z0 + Math.random() * 0.6,
+          0, 0, 0.5 + Math.random() * 0.3, 0.1 + Math.random() * 0.08, 0.05, 0.9, 0.4 + Math.random() * 0.3, null);
+      }
+      if (Math.random() < dt * 1.5) {
+        this.add('soot', x + 0.5, y + 0.5, z0 + 0.7, 0.08, -0.12, 0.35, 0.1, 0.2, 0.45, 2.5, null);
+      }
     }
   }
 

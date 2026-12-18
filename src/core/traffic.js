@@ -6,10 +6,9 @@
    driveways back up. Police cars patrol from their stations, heading for crime; fire engines
    answer fires (see fire.js). */
 import { clamp, smoothstep } from './util.js';
-import { BUILDINGS, LAND_Z } from './config.js';
+import { BUILDINGS, CAR_COLOR_COUNT, LAND_Z } from './config.js';
 import { DIRS } from './world.js';
 import { groundZ } from './terrain.js';
-import { CAR_COLORS } from '../view/sprites.js';
 import { TRAFFIC_HEAVY } from './sim.js';
 
 const CAR_LANE = 0.15;          // distance from a road's centre line to the middle of a lane
@@ -185,8 +184,8 @@ class RoadRouter {
 // are also listed in the tile they are in (occupants), with their movement through it in `box`,
 // so that crossing traffic waits. Emergency vehicles take no cells and give way to nobody.
 export class Cars {
-  constructor(game) {
-    this.game = game;
+  constructor(town) {
+    this.town = town;
     this.list = [];
     this.router = new RoadRouter();
     this.cells = [];
@@ -205,7 +204,7 @@ export class Cars {
   }
 
   clear() {
-    const world = this.game.world, len = world ? world.n * world.n : 0;
+    const world = this.town.world, len = world ? world.n * world.n : 0;
     this.list.length = 0;
     this.civilians = 0;
     this.spawnAcc = 0;
@@ -218,15 +217,15 @@ export class Cars {
   }
 
   trafficMap() {
-    const m = this.game.sim.maps;
-    return m && m.n === this.game.world.n ? m.traffic : null;
+    const m = this.town.sim.maps;
+    return m && m.n === this.town.world.n ? m.traffic : null;
   }
 
   // Trips by the clock: quiet at night, busiest around 8:00 (to work) and 17:30 (home again).
   updateMood() {
-    const game = this.game, m = this.mood;
-    if (!game.settings.dayNight) { m.level = 0.8; m.work = 0.5; m.back = 0.5; return m; }
-    const t = game.timeOfDay;
+    const town = this.town, m = this.mood;
+    if (!town.settings.dayNight) { m.level = 0.8; m.work = 0.5; m.back = 0.5; return m; }
+    const t = town.timeOfDay;
     const am = Math.exp(-Math.pow((t - 0.33) / 0.045, 2)), pm = Math.exp(-Math.pow((t - 0.73) / 0.05, 2));
     const day = smoothstep(0.22, 0.3, t) * (1 - smoothstep(0.86, 0.96, t));
     m.level = 0.2 + 0.5 * day + 0.6 * Math.max(am, pm);
@@ -237,7 +236,7 @@ export class Cars {
 
   // True when some road beside building a is on the same network as some road beside b.
   connected(a, b) {
-    const comp = this.game.sim.comp;
+    const comp = this.town.sim.comp;
     if (!comp || !a.roads || !b.roads) return false;
     for (const r of a.roads) {
       const c = comp[r];
@@ -274,7 +273,7 @@ export class Cars {
   // Where the route starts or ends, the missing side is straight across from the other, so trips
   // begin and end along the road.
   movement(c, k) {
-    const n = this.game.world.n, path = c.path, cur = path[k];
+    const n = this.town.world.n, path = c.path, cur = path[k];
     const prev = k > 0 ? path[k - 1] : c.from, next = k + 1 < path.length ? path[k + 1] : -1;
     let din = prev >= 0 ? stepDir(prev, cur, n) : -1;
     let dout = next >= 0 ? stepDir(cur, next, n) : din;
@@ -286,14 +285,14 @@ export class Cars {
   // Direction along the road at a tile that is a whole route: north-south only where the road
   // runs no other way.
   roadAxis(tile) {
-    const world = this.game.world, n = world.n, m = world.roadMask(tile % n, (tile / n) | 0);
+    const world = this.town.world, n = world.n, m = world.roadMask(tile % n, (tile / n) | 0);
     return (m & 5) && !(m & 10) ? 2 : 1;
   }
 
   // Whether a vehicle can stop at the kerb of road tile `tile`: on a straight stretch or at a dead
   // end. At junctions and bends the kerb is where other traffic turns.
   kerbside(tile) {
-    const world = this.game.world, n = world.n, m = world.roadMask(tile % n, (tile / n) | 0);
+    const world = this.town.world, n = world.n, m = world.roadMask(tile % n, (tile / n) | 0);
     return m === 5 || m === 10 || m === 0 || m === 1 || m === 2 || m === 4 || m === 8;
   }
 
@@ -374,7 +373,7 @@ export class Cars {
   }
 
   isJunction(tile) {
-    const world = this.game.world, n = world.n, m = world.roadMask(tile % n, (tile / n) | 0);
+    const world = this.town.world, n = world.n, m = world.roadMask(tile % n, (tile / n) | 0);
     return (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1) >= 3;
   }
 
@@ -442,7 +441,7 @@ export class Cars {
 
   make(kind, path, dest) {
     return {
-      id: this.nextId++, kind, color: kind === 'car' ? Math.floor(Math.random() * CAR_COLORS.length) : 0,
+      id: this.nextId++, kind, color: kind === 'car' ? Math.floor(Math.random() * CAR_COLOR_COUNT) : 0,
       path, k: 0, t: STOP_AT, from: -1, dest: dest.id,
       speed: 0.95 + Math.random() * 0.35, emergency: false, siren: false, park: false, holdTime: 0,
       state: 'drive', hold: 0, wait: 0, cell: -1, box: -1, ahead: -1, waitBox: -1, waitM: 0, task: null,
@@ -455,7 +454,7 @@ export class Cars {
   // Starts a vehicle at building `from`, bound for building `to`. Returns it, or null when there is
   // no route or (for ordinary traffic) the way onto the road is not clear.
   launch(kind, from, to, emergency) {
-    const world = this.game.world, traffic = this.trafficMap();
+    const world = this.town.world, traffic = this.trafficMap();
     if (!this.connected(from, to)) return null;
     const path = this.router.find(world, this.stopTiles(from), to, traffic, this.stopTiles(to)) || this.router.find(world, from.roads, to, traffic);
     // A trip that starts and ends on the same road tile would not be seen to go anywhere.
@@ -477,7 +476,7 @@ export class Cars {
   // pulls out along the road; otherwise it turns off here or, at a dead end, turns round. Any jump
   // to the new path is blended out over JUMP_RUN.
   redirect(c, goal) {
-    const world = this.game.world, n = world.n, comp = this.game.sim.comp, cur = c.path[c.k];
+    const world = this.town.world, n = world.n, comp = this.town.sim.comp, cur = c.path[c.k];
     if (!goal.roads || !world.road[cur] || !comp || comp[cur] < 0 || !goal.roads.some(r => comp[r] === comp[cur])) return false;
     const traffic = this.trafficMap(), ends = this.stopTiles(goal), back = c.k > 0 ? c.path[c.k - 1] : c.from;
     const before = this.movement(c, c.k), ax = cur % n + DIRS[before & 3][0], ay = ((cur / n) | 0) + DIRS[before & 3][1];
@@ -546,7 +545,7 @@ export class Cars {
   // ---- Trips -------------------------------------------------------------------
 
   spawnCivilians(dt) {
-    const trips = this.game.sim.trips, mood = this.updateMood();
+    const trips = this.town.sim.trips, mood = this.updateMood();
     const want = Math.min(CAR_CAP, Math.round(trips.total * CARS_PER_RESIDENT * mood.level));
     if (this.civilians >= want) { this.spawnAcc = 0; return; }
     this.spawnAcc = Math.min(4, this.spawnAcc + dt * Math.max(3, want / 6));
@@ -559,7 +558,7 @@ export class Cars {
   // One trip between a home (picked by how many live there) and a workplace, shop or park on the
   // same network. In the morning most trips head to work; in the evening most head home.
   spawnTrip(mood) {
-    const world = this.game.world, trips = this.game.sim.trips, w = trips.weights;
+    const world = this.town.world, trips = this.town.sim.trips, w = trips.weights;
     if (!trips.total || !w.length) return;
     const r = Math.random() * trips.total;
     let lo = 0, hi = w.length - 1;
@@ -591,8 +590,8 @@ export class Cars {
     this.patrolTimer -= dt;
     if (this.patrolTimer > 0) return;
     this.patrolTimer = 2;
-    for (const st of this.game.sim.stations.police) {
-      if (this.game.world.buildings.get(st.id) !== st) continue;
+    for (const st of this.town.sim.stations.police) {
+      if (this.town.world.buildings.get(st.id) !== st) continue;
       const max = Math.max(1, Math.round(PATROLS_PER_STATION * st.occ / BUILDINGS[st.type].jobs));
       if (this.outFrom(st.id) >= max) continue;
       const target = this.patrolTarget(st, null);
@@ -615,7 +614,7 @@ export class Cars {
 
   // A building within the station's reach, chosen with a strong bias toward crime.
   patrolTarget(st, not) {
-    const world = this.game.world, r = BUILDINGS[st.type].radius || 12;
+    const world = this.town.world, r = BUILDINGS[st.type].radius || 12;
     const cx = st.x + st.size / 2, cy = st.y + st.size / 2;
     let total = 0, pick = null;
     for (const b of world.buildings.values()) {
@@ -631,9 +630,9 @@ export class Cars {
 
   // After a stop: up to three calls, then back to the station.
   nextPatrolLeg(c) {
-    const game = this.game, world = game.world, task = c.task;
+    const town = this.town, world = town.world, task = c.task;
     const st = world.buildings.get(task.station);
-    const live = !!st && game.sim.stations.police.indexOf(st) >= 0;
+    const live = !!st && town.sim.stations.police.indexOf(st) >= 0;
     const here = world.buildings.get(c.dest) || null;
     task.legs++;
     let goal = live && task.legs < 3 ? this.patrolTarget(st, here) : null;
@@ -680,7 +679,7 @@ export class Cars {
 
   // Sends a service vehicle back to its station; it vanishes if there is no way back.
   recall(c) {
-    const world = this.game.world, task = c.task;
+    const world = this.town.world, task = c.task;
     if (!task || task.back) return;
     task.back = true;
     c.siren = false;
@@ -702,7 +701,7 @@ export class Cars {
   arrived(c) {
     const task = c.task;
     if (task && task.kind === 'patrol') {
-      const b = this.game.world.buildings.get(c.dest);
+      const b = this.town.world.buildings.get(c.dest);
       if (b) b.crime *= 0.5;
       c.siren = false;
     }
@@ -759,7 +758,7 @@ export class Cars {
   // Position, lane offset and heading of vehicle c at tile k of its route, t of the way across,
   // keeping to the right-hand lane or the kerb (see laneAt). Writes x, y, ox, oy and dir into out.
   curvePoint(c, k, t, out) {
-    const n = this.game.world.n, cur = c.path[k], m = this.movement(c, k), din = m >> 2, dout = m & 3;
+    const n = this.town.world.n, cur = c.path[k], m = this.movement(c, k), din = m >> 2, dout = m & 3;
     const mx = cur % n + 0.5, my = ((cur / n) | 0) + 0.5;
     const ex = mx - DIRS[din][0] / 2, ey = my - DIRS[din][1] / 2, xx = mx + DIRS[dout][0] / 2, xy = my + DIRS[dout][1] / 2;
     const u = 1 - t;
@@ -788,7 +787,7 @@ export class Cars {
     this.blend(c, e, p);
     const dx = p.x - c.x, dy = p.y - c.y;
     if (dx * dx + dy * dy > 1e-10) c.dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
-    c.z = groundZ(this.game.world, c.x, c.y);
+    c.z = groundZ(this.town.world, c.x, c.y);
   }
 
   // Adds what is left of a jump to a new route to point `out` of vehicle c at s along its route.
@@ -869,7 +868,7 @@ export class Cars {
 
   // After the map changes: vehicles whose road vanished go, and broken routes are planned again.
   validate() {
-    const world = this.game.world;
+    const world = this.town.world;
     for (let i = this.list.length - 1; i >= 0; i--) {
       const c = this.list[i];
       if (!world.road[c.path[c.k]]) { this.removeAt(i); continue; }
@@ -891,7 +890,7 @@ export class Cars {
   }
 
   update(dt) {
-    const world = this.game.world;
+    const world = this.town.world;
     if (this.cellN !== world.n) this.clear();
     if (this.version !== world.version) {
       this.version = world.version;

@@ -1,11 +1,6 @@
 /* Game constants, the building catalogue and the tool list. */
 
 export const GAME_TITLE = 'Tilebury';
-// Storage keys of this version. The original Tilebury keeps its city under 'tilebury.save.v1'.
-// The two are published on different sites, but these keys never touch the original's, so that
-// no change of address can read or overwrite its city.
-export const SAVE_KEY = 'tilebury-next.save.v1';
-export const SETTINGS_KEY = 'tilebury-next.settings.v1';
 
 // 2:1 dimetric projection (camera 30 degrees above the ground): one world unit of
 // height is ZK x the tile width on screen.
@@ -157,6 +152,9 @@ export const SPEEDS = [0, 1, 2, 4];
 export const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const POP_MILESTONES = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000];
 
+// Cars come in this many colours (CAR_COLORS in src/view/sprites.js); each car picks one at random.
+export const CAR_COLOR_COUNT = 8;
+
 export const MAP_SIZES = { small: 48, medium: 64, large: 96 };
 export const LANDSCAPES = {
   river: 'River valley',
@@ -174,12 +172,3 @@ export const OVERLAYS = [
   { id: 'fire', name: 'Fire cover' },
   { id: 'happy', name: 'Happiness' },
 ];
-
-// Background music, played in this order. The files are as mastered (about -15 LUFS, close to the
-// level Spotify plays at), which is the music at 100% volume; the default is 50%, 10 dB lower.
-export const MUSIC_TRACKS = [
-  { name: 'Meditative Drift', src: 'music/meditative-drift.mp3' },
-  { name: 'Liminal Drift', src: 'music/liminal-drift.mp3' },
-  { name: 'Gentle Drift', src: 'music/gentle-drift.mp3' },
-];
-export const MUSIC_GAP = 4;          // seconds of silence between songs

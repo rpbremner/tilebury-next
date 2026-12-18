@@ -31,6 +31,18 @@ const WALL_COLORS = {
   sand: ['#dac68e', '#bea875'],
 };
 const FOUNDATION_COLOR = '#a49a8d';
+// Tiles a rectangle tool changes, by tool ('build' for any building).
+const PREVIEW_COLORS = {
+  bulldoze: 'rgba(235,80,60,0.38)',
+  trees: 'rgba(70,170,80,0.42)',
+  water: 'rgba(70,150,230,0.45)',
+  grass: 'rgba(130,200,90,0.45)',
+  sand: 'rgba(240,210,120,0.5)',
+  raise: 'rgba(250,200,90,0.45)',
+  lower: 'rgba(170,120,80,0.45)',
+  level: 'rgba(120,170,240,0.45)',
+  build: 'rgba(80,220,130,0.3)',
+};
 // Data view colours from low to high values: "bad" views go green to red, "good" ones red to blue.
 export const OVERLAY_PALETTES = {
   bad: ['rgba(90,200,120,0.4)', 'rgba(170,215,90,0.45)', 'rgba(240,215,80,0.48)', 'rgba(245,160,60,0.52)', 'rgba(235,90,60,0.56)', 'rgba(200,40,50,0.6)'],
@@ -1603,7 +1615,7 @@ export class Renderer {
     if (pv.kind === 'rect') {
       ctx.beginPath();
       for (const t of pv.tiles) if (t[2]) this.tilePath(t[0], t[1], 0.01);
-      ctx.fillStyle = pv.color;
+      ctx.fillStyle = PREVIEW_COLORS[pv.type ? 'build' : pv.tool];
       ctx.fill();
       ctx.beginPath();
       for (const t of pv.tiles) if (!t[2]) this.tilePath(t[0], t[1], 0.01);

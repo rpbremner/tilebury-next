@@ -10,8 +10,8 @@ const LABOR_SHARE = 0.55;   // share of residents who look for work
 export const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that counts as jammed
 
 export class Sim {
-  constructor(game) {
-    this.game = game;
+  constructor(town) {
+    this.town = town;
     this.dirty = true;
     this.tick = 0;
     this.maps = null;
@@ -42,7 +42,7 @@ export class Sim {
   markDirty() { this.dirty = true; }
 
   ensureMaps() {
-    const n = this.game.world.n, len = n * n;
+    const n = this.town.world.n, len = n * n;
     if (!this.maps || this.maps.n !== n) {
       const f = () => new Float32Array(len);
       this.maps = { n, park: f(), shop: f(), civic: f(), poll: f(), nature: f(), police: f(), fire: f(), crime: f(), traffic: f() };
@@ -53,7 +53,7 @@ export class Sim {
 
   // Connected road networks: a component id per road tile, -1 elsewhere.
   buildNetwork() {
-    const world = this.game.world, n = world.n, len = n * n, comp = this.comp;
+    const world = this.town.world, n = world.n, len = n * n, comp = this.comp;
     comp.fill(-1);
     const stack = new Int32Array(len), sizes = [];
     let id = 0;
@@ -80,7 +80,7 @@ export class Sim {
   }
 
   recompute() {
-    const world = this.game.world, n = world.n, m = this.ensureMaps();
+    const world = this.town.world, n = world.n, m = this.ensureMaps();
     m.park.fill(0); m.shop.fill(0); m.civic.fill(0); m.poll.fill(0);
     this.buildNetwork();
     for (const b of world.buildings.values()) {
@@ -115,7 +115,7 @@ export class Sim {
 
   // Police and fire cover around staffed stations that have a road.
   computeCover() {
-    const world = this.game.world, n = world.n, m = this.maps;
+    const world = this.town.world, n = world.n, m = this.maps;
     m.police.fill(0);
     m.fire.fill(0);
     this.stations.police.length = 0;
@@ -132,7 +132,7 @@ export class Sim {
 
   // Neighbourhood crime from each building's own crime level.
   computeCrimeMap() {
-    const world = this.game.world, n = world.n, map = this.maps.crime;
+    const world = this.town.world, n = world.n, map = this.maps.crime;
     map.fill(0);
     for (const b of world.buildings.values()) {
       if (b.crime > 0.03) stampInfluence(map, n, b.x + b.size / 2, b.y + b.size / 2, 4, b.crime * 0.6);
@@ -140,7 +140,7 @@ export class Sim {
     for (let i = 0; i < map.length; i++) if (map[i] > 1) map[i] = 1;
   }
 
-  centre(b) { return (b.y + (b.size >> 1)) * this.game.world.n + b.x + (b.size >> 1); }
+  centre(b) { return (b.y + (b.size >> 1)) * this.town.world.n + b.x + (b.size >> 1); }
 
   // Influence factors at a building's central tile (each 0..1).
   factorsFor(b) {
@@ -157,7 +157,7 @@ export class Sim {
   }
 
   step() {
-    const game = this.game, world = game.world;
+    const town = this.town, world = town.world;
     if (this.dirty || !this.maps) this.recompute();
     const m = this.maps;
     if (this.tick % 8 === 0) this.computeCover();
@@ -268,12 +268,12 @@ export class Sim {
     s.upkeep = Math.round(upkeep + s.roads * ROAD_UPKEEP + s.bridges * (BRIDGE_UPKEEP - ROAD_UPKEEP));
 
     this.tick++;
-    if (this.tick % TICKS_PER_MONTH === 0) game.endMonth(s.income - s.upkeep);
+    if (this.tick % TICKS_PER_MONTH === 0) town.endMonth(s.income - s.upkeep);
   }
 
   // Value 0..1 shown by a data view on tile i, or -1 to leave the tile untinted.
   overlayValue(mode, i) {
-    const m = this.maps, world = this.game.world;
+    const m = this.maps, world = this.town.world;
     if (!m) return -1;
     switch (mode) {
       case 'traffic': return world.road[i] ? clamp(m.traffic[i] / TRAFFIC_HEAVY, 0, 0.999) : -1;

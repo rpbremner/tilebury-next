@@ -1,6 +1,14 @@
 /* Sound: tiny synthesised sound effects (Web Audio; no audio files needed) and background music. */
 import { clamp } from '../core/util.js';
-import { MUSIC_GAP, MUSIC_TRACKS } from '../core/config.js';
+
+// Background music, played in this order. The files are as mastered (about -15 LUFS, close to the
+// level Spotify plays at), which is the music at 100% volume; the default is 50%, 10 dB lower.
+export const MUSIC_TRACKS = [
+  { name: 'Meditative Drift', src: 'music/meditative-drift.mp3' },
+  { name: 'Liminal Drift', src: 'music/liminal-drift.mp3' },
+  { name: 'Gentle Drift', src: 'music/gentle-drift.mp3' },
+];
+export const MUSIC_GAP = 4;          // seconds of silence between songs
 
 // Volume slider position (0 to 100%) to gain. 100% is the loudest: the songs as mastered, and the
 // sound effects at full strength. Halving the slider lowers the level by about 10 dB, which sounds

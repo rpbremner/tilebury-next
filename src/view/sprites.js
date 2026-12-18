@@ -13,6 +13,7 @@ export const FACE_TOP = 1.04, FACE_LEFT = 0.9, FACE_RIGHT = 0.7;   // sun from t
 const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
 const SHADOW_DX = 0.3, SHADOW_DY = -0.45;                   // view-space shadow offset per unit of height
 const WINDOW_LIGHTS = ['#ffd77a', '#ffe7a3', '#ffc65c', '#fff0c2'];
+// As many as CAR_COLOR_COUNT (src/core/config.js).
 export const CAR_COLORS = ['#d64545', '#3f7fd6', '#f0f0ec', '#2e3238', '#e8b23a', '#4aa36c', '#8c5bb8', '#9aa3ad'];
 // World side shown on the left (view +b) and right (view +a) faces of a box, per view rotation.
 const VIEW_LEFT_SIDE = ['s', 'e', 'n', 'w'];
