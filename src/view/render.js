@@ -356,7 +356,10 @@ export class Renderer {
     ctx.globalCompositeOperation = 'source-over';
     this.frameList.clear();
     const r = this.visibleRange();
-    if (r && night > 0.05) this.drawStreetLights(night);
+    if (r) {
+      this.syncGround();
+      if (night > 0.05) this.drawStreetLights(night);
+    }
     this.drawObjects(r, night);
     // Nothing is consumed until the entire GL frame is ready. Canvas can
     // therefore replay the same list, even after a loss during submission.
@@ -522,18 +525,32 @@ export class Renderer {
     }
   }
 
-  // The current set of ground tiles, kept up to date with the map, the view and the zoom.
+  // Update once before street lights can request the road outlines. Both
+  // renderers (including a replay after context loss) see the same change.
+  syncGround() {
+    const world = this.game.world, snap = this.groundSnap;
+    if (!snap || snap.world !== world) {
+      this.groundSnap = this.snapGround(world);
+      return;
+    }
+    if (snap.version === world.version) return;
+    const previous = snap.version, box = this.diffGround(snap, world);
+    if (!box) return;
+    if (this.ground) this.dropTiles(this.ground, box);
+    if (this.groundPrev) this.dropTiles(this.groundPrev, box);
+
+    const land = this.landCache, paths = this.staticCache;
+    if (!box.landChanged && land?.world === world && land.version === previous) land.version = world.version;
+    if (box.added && paths?.world === world && paths.version === previous && paths.rot === this.rot) {
+      if (box.added.length) this.addBuildingPaths(paths, box.added);
+      paths.version = world.version;
+    }
+  }
+
+  // The current set of ground tiles, kept up to date with the view and the zoom.
   groundTiles() {
     const world = this.game.world, T = this.rasterZoom, grid = !!this.game.settings.grid && !this.hideOverlays;
     let g = this.ground;
-    if (!this.groundSnap || this.groundSnap.world !== world) this.groundSnap = this.snapGround(world);
-    else if (this.groundSnap.version !== world.version) {
-      const box = this.diffGround(this.groundSnap, world);
-      if (box && g) {
-        this.dropTiles(g, box);
-        if (this.groundPrev) this.dropTiles(this.groundPrev, box);
-      }
-    }
     // A screenshot without the grid lines gets tiles of its own, so the cache is kept.
     if (g && this.hideOverlays && (grid !== g.grid || g.T !== T)) return Object.assign(this.newTileSet(world, T, grid), { temp: true });
     if (!g || g.world !== world || g.rot !== this.rot || g.dpr !== this.dpr || g.grid !== grid) {
@@ -738,24 +755,35 @@ export class Renderer {
   diffGround(s, world) {
     const n = world.n, m = n + 1;
     let x0 = n, y0 = n, x1 = -1, y1 = -1;
+    let landChanged = false, added = [];
     for (const key of ['terrain', 'deco', 'road', 'bld', 'waterDist', 'shade']) {
       const was = s[key], now = world[key];
       for (let i = 0; i < was.length; i++) {
         if (was[i] === now[i]) continue;
-        was[i] = now[i];
         const x = i % n, y = (i / n) | 0;
+        if (key === 'terrain' || key === 'shade' || (key === 'deco' && isTreeDeco(was[i]) !== isTreeDeco(now[i]))) landChanged = true;
+        // Only additions can extend existing paths. Changed road connections,
+        // removals, replacements and terraforming need a full retrace.
+        if (key === 'terrain' || key === 'road' || (key === 'bld' && was[i])) added = null;
+        if (key === 'bld' && added) {
+          const b = world.buildings.get(now[i]);
+          if (b.x === x && b.y === y) added.push(b);
+        }
+        was[i] = now[i];
         if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
       }
     }
     for (let i = 0; i < s.h.length; i++) {
       if (s.h[i] === world.h[i]) continue;
+      landChanged = true;
+      added = null;
       s.h[i] = world.h[i];
       const x = i % m, y = (i / m) | 0;
       x0 = Math.min(x0, Math.max(0, x - 1)); x1 = Math.max(x1, Math.min(n - 1, x));
       y0 = Math.min(y0, Math.max(0, y - 1)); y1 = Math.max(y1, Math.min(n - 1, y));
     }
     s.version = world.version;
-    return x1 < 0 ? null : { x0, y0, x1, y1 };
+    return x1 < 0 ? null : { x0, y0, x1, y1, landChanged, added };
   }
 
   // Forgets the tiles of set c that can show world tiles in box (plus room for shadows, banks,
@@ -1152,14 +1180,19 @@ export class Renderer {
       }
     }
 
-    // Shadows on the ground, and stone plinths under buildings that stand on a slope, on the
-    // sides facing the camera.
+    this.addBuildingPaths(g, world.buildings.values());
+    this.staticCache = g;
+    return g;
+  }
+
+  // Shadows and the two visible sides of foundations on sloping ground.
+  addBuildingPaths(g, buildings) {
     const gz = (a, b) => K2 * (LAND_Z + this.vh(a, b) * HEIGHT_STEP);
-    for (const bl of world.buildings.values()) {
+    for (const bl of buildings) {
       const s = bl.size, va = this.bva(bl), vb = this.bvb(bl), c = this.chunkAt(g, va, vb);
       const top = K2 * (LAND_Z + bl.base * HEIGHT_STEP);
-      for (const hull of buildingShadowShapes(buildingLook(bl), rot)) {
-        const p = P(c, 'shadow');
+      for (const hull of buildingShadowShapes(buildingLook(bl), g.rot)) {
+        const p = c.shadow ||= new Path2D();
         p.moveTo(va + hull[0][0] - top, vb + hull[0][1] - top);
         for (let i = 1; i < hull.length; i++) p.lineTo(va + hull[i][0] - top, vb + hull[i][1] - top);
         p.closePath();
@@ -1167,7 +1200,7 @@ export class Renderer {
       let low = false;
       for (let j = 0; j <= s && !low; j++) if (this.vh(va + s, vb + j) < bl.base || this.vh(va + j, vb + s) < bl.base) low = true;
       if (!low) continue;
-      const right = P(c, 'foundRight'), left = P(c, 'foundLeft');
+      const right = c.foundRight ||= new Path2D(), left = c.foundLeft ||= new Path2D();
       right.moveTo(va + s - top, vb - top);
       right.lineTo(va + s - top, vb + s - top);
       for (let j = s; j >= 0; j--) right.lineTo(va + s - gz(va + s, vb + j), vb + j - gz(va + s, vb + j));
@@ -1177,8 +1210,6 @@ export class Renderer {
       for (let i = s; i >= 0; i--) left.lineTo(va + i - gz(va + i, vb + s), vb + s - gz(va + i, vb + s));
       left.closePath();
     }
-    this.staticCache = g;
-    return g;
   }
 
   // Dashes of 0.125 iso units with equal gaps along a segment, starting with a dash at its start
@@ -1266,6 +1297,7 @@ export class Renderer {
       for (let b = r.b0 + 1; b <= r.b1 + 1; b++) ctx.lineTo(a - z(a, b), b - z(a, b));
     }
     ctx.lineWidth = 2.2 / this.v.T;
+    ctx.lineCap = 'butt'; // a pooled tile may have drawn round-ended roads
     ctx.strokeStyle = 'rgba(20,40,20,0.14)';
     ctx.stroke();
   }

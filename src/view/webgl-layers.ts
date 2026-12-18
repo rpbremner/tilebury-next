@@ -125,6 +125,8 @@ export class WebGLLayers {
   private toolHeight = 1;
   private frame = 0;
   private dpr = 1;
+  private used = 0;
+  private warming: WebGLSync | null = null;
   private allocated = false;
   full = false;
   data = new Float32Array(STRIDE * 512);
@@ -153,11 +155,47 @@ export class WebGLLayers {
 
   get bytes(): number { return this.pages.length * PAGE * PAGE * 4; }
 
+  private addPage(): void {
+    const gl = this.gl;
+    this.pages.push(bindImage(gl, FIRST_PAGE + this.pages.length));
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, PAGE, PAGE);
+  }
+
+  // Leave up to one page of headroom for the next light or a moving view.
+  private targetPages(): number {
+    return Math.min(PAGES, Math.ceil((this.used + Math.min(this.used, PER_PAGE)) / PER_PAGE));
+  }
+
+  // Queue storage after presentation, not between uploads. The fence covers
+  // the preceding copies too, so checking the page needn't drain that queue.
+  warmPage(): void {
+    if (this.warming || this.pages.length >= this.targetPages()) return;
+    const gl = this.gl;
+    this.addPage();
+    gl.activeTexture(gl.TEXTURE0);
+    this.warming = required(gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0));
+  }
+
+  pollPage(): void {
+    if (!this.warming) return;
+    const gl = this.gl, status = gl.clientWaitSync(this.warming, 0, 0);
+    if (status === gl.TIMEOUT_EXPIRED) return;
+    if (status === gl.WAIT_FAILED) throw new GLFailure('Could not check ground storage');
+    this.checkPage();
+  }
+
+  private checkPage(): void {
+    const gl = this.gl;
+    gl.deleteSync(this.warming);
+    this.warming = null;
+    check(gl);
+  }
+
   begin(dpr: number): void {
     this.frame++;
     if (dpr !== this.dpr) this.stars = null;
     this.dpr = dpr;
-    this.end = this.objects = 0;
+    this.end = this.objects = this.used = 0;
     this.allocated = this.full = false;
   }
 
@@ -177,8 +215,9 @@ export class WebGLLayers {
   }
 
   evict(): void {
-    const gl = this.gl;
-    while (this.pages.length) {
+    if (this.warming) return;
+    const gl = this.gl, keep = this.targetPages();
+    while (this.pages.length > keep) {
       const page = this.pages.length - 1, first = page * PER_PAGE;
       for (let i = first; i < this.slots.length; i++) {
         const s = this.slots[i];
@@ -188,7 +227,7 @@ export class WebGLLayers {
         const s = this.slots[i];
         s.owner[s.layer] = null;
       }
-      this.slots.length = first;
+      this.slots.length = Math.min(this.slots.length, first);
       gl.deleteTexture(this.pages.pop()!);
       gl.activeTexture(gl.TEXTURE0 + FIRST_PAGE + page);
       gl.bindTexture(gl.TEXTURE_2D, this.empty);
@@ -214,7 +253,11 @@ export class WebGLLayers {
     let owner = this.images.get(look);
     if (!owner) { owner = []; this.images.set(look, owner); }
     let s = owner[layer];
-    if (s) { s.used = this.frame; return s.index; }
+    if (s) {
+      if (s.used !== this.frame) this.used++;
+      s.used = this.frame;
+      return s.index;
+    }
     // Never overwrite an address already emitted for this frame. Prefer
     // slots not used last frame, including those from an old zoom or map.
     let oldest: Slot | null = null;
@@ -234,14 +277,16 @@ export class WebGLLayers {
       this.slots.push(s);
     }
     const gl = this.gl, page = Math.floor(s.index / PER_PAGE);
+    // A sudden jump can outrun warming. Never use unchecked storage.
+    if (this.warming && page === this.pages.length - 1) this.checkPage();
     if (!this.pages[page]) {
-      this.pages.push(bindImage(gl, FIRST_PAGE + page));
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, PAGE, PAGE);
+      this.addPage();
       this.allocated = true;
     } else gl.activeTexture(gl.TEXTURE0 + FIRST_PAGE + page);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, (s.index % SIDE) * GROUND_TILE, (Math.floor(s.index / SIDE) % SIDE) * GROUND_TILE,
       gl.RGBA, gl.UNSIGNED_BYTE, look[layer]!);
     owner[layer] = s;
+    this.used++;
     return s.index;
   }
 

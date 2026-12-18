@@ -514,6 +514,65 @@ test('a lost context never presents a partial frame, then restores the edited to
   }
 });
 
+test('dusk and placement reuse checked ground storage without synchronizing after tile uploads', async t => {
+  const site = await serveGame();
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1.5 });
+    const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
+    const run = await page.evaluateHandle(() => {
+      const w = window as any, g = w.tilebury, r = g.renderer, stats = w.__gl;
+      w.__harness.start();
+      const { site: [x, y] } = w.__harness.sandboxTown();
+      g.setSpeed(0);
+      g.particles.clear();
+      r.setZoomNow(29);
+      r.centerOn(x + 8, y + 5);
+      g.nightFactor = () => 0;
+      for (let i = 0; i < 48; i++) r.render(0);
+      const gl: WebGL2RenderingContext = r.webgl.gl;
+      const getError = gl.getError, storage = gl.texStorage2D;
+      let checks = 0, lateChecks = 0, allocations = 0;
+      gl.getError = function () {
+        // Count application checks only, not the monitor's post-draw assertion.
+        if (!stats.calls) {
+          checks++;
+          if (stats.tiles) lateChecks++;
+        }
+        return getError.call(this);
+      };
+      gl.texStorage2D = function (...args) {
+        allocations++;
+        return storage.apply(this, args);
+      };
+      return (edit: boolean) => {
+        if (edit && !g.town.commit({ tool: 'house', sx: x + 6, sy: y + 5, ex: x + 6, ey: y + 5 })) throw new Error('house not placed');
+        g.nightFactor = () => 0.5;
+        stats.calls = stats.tiles = 0;
+        r.render(0);
+        return { draws: stats.calls, tiles: stats.tiles, checks, lateChecks, allocations, software: stats.software };
+      };
+    });
+    let uploads = 0;
+    for (let i = 0; i < 20; i++) {
+      const frame = await run.evaluate(render => render(false));
+      assert.equal(frame.draws, 1, 'dusk must not fall back to Canvas');
+      assert.equal(frame.lateChecks, 0, JSON.stringify(frame));
+      uploads += frame.tiles;
+    }
+    const edit = await run.evaluate(render => render(true));
+    assert.ok(uploads > 0 && edit.tiles > 0, 'both the light change and the house refreshed visible tiles');
+    assert.ok(edit.allocations > 0 && edit.checks > 0, `no checked growth: ${JSON.stringify(edit)}`);
+    assert.equal(edit.draws, 1);
+    assert.equal(edit.lateChecks, 0);
+    checkMessages(t, errors, edit.software);
+    await context.close();
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
 test('road and house edits at dawn and dusk show the settled ground immediately in both renderers', async t => {
   const site = await serveGame();
   const browser = await launch();
@@ -528,6 +587,12 @@ test('road and house edits at dawn and dusk show the settled ground immediately 
       for (const gpu of [false, true]) for (const time of [0.23, 0.76]) {
         r.webgl = gpu ? scene : null;
         const { site: [x, y] } = w.__harness.sandboxTown();
+        let roads = 0;
+        const mask = g.world.roadMask;
+        g.world.roadMask = function (x: number, y: number) {
+          roads++;
+          return mask.call(this, x, y);
+        };
         g.setSpeed(0);
         g.particles.clear();
         g.settings.dayNight = true;
@@ -543,13 +608,17 @@ test('road and house edits at dawn and dusk show the settled ground immediately 
           const before = r.canvas.toDataURL(), ring = prefetched();
           const ty = y + (tool === 'road' ? 4 : 5);
           if (!g.town.commit({ tool, sx: x + 6, sy: ty, ex: x + 7, ey: ty })) throw new Error(`could not place ${tool}`);
-          stats.calls = 0;
+          stats.calls = roads = 0;
           r.render(0);
-          const first = r.canvas.toDataURL(), draws = stats.calls, extra = prefetched() - ring;
+          const first = r.canvas.toDataURL(), draws = stats.calls, extra = prefetched() - ring, retraced = roads;
           stats.tiles = 0;
           for (let i = 0; i < 8; i++) r.render(0);
-          edits.push({ tool, time, gpu, draws, extra, lateUploads: stats.tiles,
-            changed: first !== before, steady: first === r.canvas.toDataURL() });
+          const lateUploads = stats.tiles, steady = first === r.canvas.toDataURL();
+          r.freeTiles(r.ground);
+          r.landCache = r.staticCache = null;
+          r.render(0);
+          edits.push({ tool, time, gpu, draws, extra, lateUploads, retraced,
+            changed: first !== before, steady, fresh: first === r.canvas.toDataURL() });
         }
         // Extend the road while the previous zoom is still covering the edges.
         r.setZoomNow(28);
@@ -565,7 +634,8 @@ test('road and house edits at dawn and dusk show the settled ground immediately 
     });
     for (const edit of result.edits) {
       assert.equal(edit.draws, edit.gpu ? 1 : 0, JSON.stringify(edit));
-      assert.ok(edit.changed && edit.steady, JSON.stringify(edit));
+      assert.ok(edit.changed && edit.steady && edit.fresh, JSON.stringify(edit));
+      assert.equal(edit.retraced > 0, edit.tool === 'road', `road outlines: ${JSON.stringify(edit)}`);
       assert.ok(edit.extra <= 0, `unrelated offscreen paint on edit: ${JSON.stringify(edit)}`);
       assert.equal(edit.lateUploads, 0, `unfinished ground on edit: ${JSON.stringify(edit)}`);
     }

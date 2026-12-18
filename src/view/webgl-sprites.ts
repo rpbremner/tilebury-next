@@ -210,6 +210,7 @@ class Batch {
 
   draw(list: FrameList, frame: CanvasBackend, ctx: CanvasRenderingContext2D, compose: Compose): boolean {
     const gl = this.gl, c = gl.canvas, { width, height } = ctx.canvas, d = frame.dpr;
+    this.layers.pollPage();
     if (this.width !== width || this.height !== height) {
       c.width = width; c.height = height;
       if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
@@ -330,6 +331,8 @@ class Batch {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(c, 0, 0);
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    return !gl.isContextLost();
+    if (gl.isContextLost()) return false;
+    layers.warmPage();
+    return true;
   }
 }

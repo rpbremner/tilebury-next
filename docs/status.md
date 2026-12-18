@@ -49,8 +49,8 @@ Updated at the end of every round, so that a new session can pick up the work.
   - G2, opt-in WebGL2 sprites and effects. Canvas remains the default and fallback.
   - F8, shared town figures, paused refresh and version 2 saves. The catalog and interface work
     (3.1 and 3.2) can use the figures now.
-- Next for the renderer: G3, the rest of the frame and recovery after losing the WebGL context.
-  Turning and zooming can still hitch. Changing the default is a separate decision at G4.
+- G3 is on the renderer branch. Canvas remains the default and fallback until the G4 decision.
+  Turning and zooming can still hitch. See the comparison and outstanding timing work below.
 - Next for the core: F9, undoing one action without rewinding the rest of the town.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
@@ -112,6 +112,22 @@ Updated at the end of every round, so that a new session can pick up the work.
     buildings are fully opaque; trees and cars still use the night factor for the dark pass.
   - `src/view/sprite-cache.ts` chooses the size bucket and paints a sprite from its key with
     the original artwork in `sprites.js`. The placement preview always uses the day image.
+
+## Full scene in WebGL2 (G3 branch, December 18, 2026)
+
+- In the four `coord3f8f` large-city WebGL2 profiles (G2, G3, G3, G2), G3 `84888d4` used
+  less script time than G2 `bd364f2` in all nine steady views in both orders. The peak script
+  time at dusk rose from 30.2 to 43.3 ms and from 28.9 to 43.1 ms. Placement rose from 46.4
+  to 53.4 ms and from 40.5 to 44.7 ms. The worst placement frame went in opposite directions.
+- On those G3 frames, `getError` took 39.5 and 40.3 ms at dusk, 18.3 and 15.0 ms at placement.
+  The follow-up queues at most one spare ground texture page after presentation and polls its
+  fence before new uploads. Cold growth still checks storage before display. Building additions
+  extend existing shadow and foundation paths instead of rebuilding the road network. Both
+  renderers still paint both required lights before showing an edited tile.
+- Timing request for Tilebury Coordination: reserve the next exclusive comparison of `84888d4`
+  and the updated branch, in both orders, using the same updated profiler for both. It places a
+  house and undoes it through the town tools, compatible with F9. Keep the same city and viewport;
+  compare peak script and frame intervals separately. No post-change timings yet.
 
 ## G1 comparison with S (December 17, 2026)
 
