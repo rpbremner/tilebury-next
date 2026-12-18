@@ -83,7 +83,8 @@ src/main.js            The browser shell and entry point: settings and saves in 
 src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
                        and the events it reports
 src/core/util.js       Seeded random numbers, noise, colour, geometry and view-rotation helpers
-src/core/config.js     Constants, building catalogue, tools, economy and pacing
+src/core/catalog.ts    Building type IDs and definitions
+src/core/config.js     Constants, tools, economy and pacing
 src/core/world.js      Map data, landscape generation, placement rules, save format
 src/core/terrain.js    Ground heights: hill generation, landscaping tools and road grading
 src/core/sim.js        Road networks, population, jobs, happiness, crime, services, demand and budget
@@ -102,6 +103,6 @@ bench/                 Performance benchmarks
 docs/                  The development plan and the status of the work
 ```
 
-Tuning lives in `src/core/config.js`: building costs, capacities and sizes, tool costs, starting funds, taxes, upkeep and game speed. Traffic and fire settings are at the top of `src/core/traffic.js` and `src/core/fire.js`; the crime and happiness weights are in `Sim.step` in `src/core/sim.js`; the music's song list and the pause between songs are at the top of `src/ui/audio.js`.
+Building costs, capacities, sizes and upkeep are in `src/core/catalog.ts`. Tool costs, starting funds, taxes, road and bridge upkeep and game speed are in `src/core/config.js`. Traffic and fire settings are at the top of `src/core/traffic.js` and `src/core/fire.js`; the crime and happiness weights are in `Sim.step` in `src/core/sim.js`; the music's song list and the pause between songs are at the top of `src/ui/audio.js`.
 
 The music files are as mastered, about as loud as Spotify plays music; that is 100% on the music slider, and the default is 50%. The sound effects start at 75%. Safari on iPhone ignores the volume of audio elements, so there the music plays at 100% and the menu leaves out its slider.
