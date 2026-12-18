@@ -4,10 +4,10 @@
    city starts in when none is given. So tests run it in Node.
 
    It reports what happens as events (see TownEvent), and listeners hear each one at once, where it
-   happens. The shell (src/main.js) turns them into toasts, sounds and particles. Particles draw
-   from Math.random, as the simulation does, so until seeded streams (round F6) a burst must come
-   at exactly the point it always has: in the middle of a commit, say, not after it. */
+   happens. The shell (src/main.js) turns them into toasts, sounds and particles without drawing
+   from the town's random streams. */
 import { clamp, fmtInt, fmtMoney, hashInt } from './util.js';
+import { TownRng, type RandomState } from './rng.ts';
 import { BRIDGE_COST, BUILDINGS, DAY_LENGTH, GAME_TITLE, MAP_SIZES, POP_MILESTONES, RELIEF, ROAD_COST, SIM_STEP, START_FUNDS, TERRAFORM_COST, TERRAIN, TOOL_BY_ID, isTreeDeco } from './config.js';
 import { World, treeDecoValue } from './world.js';
 import { planRoadGrades, planTerraform, planWaterTerrain, tileMax, tileMin } from './terrain.js';
@@ -134,6 +134,7 @@ export interface SavedTown {
   timeOfDay: number;
   milestone: number;
   tick: number;
+  rng?: RandomState;  // absent in saves from before the town had seeded streams
   world: ReturnType<World['serialize']>;
 }
 
@@ -147,6 +148,7 @@ const UNDO_STEPS = 60;
 export class Town {
   readonly settings: TownSettings;
   world!: World;
+  rng!: TownRng;
   readonly sim: Sim;
   readonly cars: Cars;
   readonly fires: Fires;
@@ -186,11 +188,23 @@ export class Town {
 
   // ---- City lifecycle ---------------------------------------------------
 
-  // A new city on a newly generated map. Traffic, fires and the undo history go.
+  private resetWorld(world: World, rng?: RandomState): void {
+    this.rng = new TownRng(world.seed, rng);
+    this.world = world;
+    this.clock = 0;
+    this.variantSalt = 0;
+    this.simAcc = 0;
+    this.sim.reset();
+    this.cars.clear();
+    this.fires.reset();
+    this.undoStack.length = 0;
+    this.redoStack.length = 0;
+  }
+
   newCity(opts: CityOptions): void {
     const n = (MAP_SIZES as Record<string, number>)[opts.size] || 64;
     const relief = (RELIEF as Record<string, string>)[opts.relief] ? opts.relief : 'rolling';
-    this.world = World.generate(n, opts.seed >>> 0, opts.style, relief);
+    this.resetWorld(World.generate(n, opts.seed >>> 0, opts.style, relief));
     this.name = opts.name;
     this.mode = opts.mode === 'budget' ? 'budget' : 'sandbox';
     this.funds = this.mode === 'budget' ? START_FUNDS : 0;
@@ -198,13 +212,7 @@ export class Town {
     this.year = opts.year ?? new Date().getFullYear();
     this.timeOfDay = 0.33;
     this.milestone = 0;
-    this.simAcc = 0;
-    this.sim.reset();
     this.sim.recompute();
-    this.cars.clear();
-    this.fires.reset();
-    this.undoStack.length = 0;
-    this.redoStack.length = 0;
   }
 
   // What it takes to carry on later. Traffic, fires, the simulation's maps and the undo history
@@ -212,7 +220,8 @@ export class Town {
   toSave(): SavedTown {
     return {
       v: 1, name: this.name, mode: this.mode, funds: this.funds, month: this.month, year: this.year,
-      timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick, world: this.world.serialize(),
+      timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick,
+      rng: this.rng.toSave(), world: this.world.serialize(),
     };
   }
 
@@ -220,9 +229,7 @@ export class Town {
   // was saved. Returns false for a save in another format; throws on a damaged one.
   fromSave(d: any): boolean {
     if (d.v !== 1) return false;
-    this.world = World.deserialize(d.world);
-    this.cars.clear();
-    this.fires.reset();
+    this.resetWorld(World.deserialize(d.world), d.rng);
     this.name = d.name || GAME_TITLE;
     this.mode = d.mode === 'budget' ? 'budget' : 'sandbox';
     this.funds = +d.funds || 0;
@@ -230,10 +237,6 @@ export class Town {
     this.year = d.year | 0 || new Date().getFullYear();
     this.timeOfDay = +d.timeOfDay || 0.33;
     this.milestone = d.milestone | 0;
-    this.simAcc = 0;
-    this.undoStack.length = 0;
-    this.redoStack.length = 0;
-    this.sim.reset();
     this.sim.tick = d.tick | 0;
     this.sim.recompute();
     return true;
@@ -488,7 +491,7 @@ export class Town {
       for (const [x, y, ok] of p.tiles!) {
         if (!ok) continue;
         const k = y * n + x;
-        if (t.id === 'trees') w.deco[k] = randomTreeDeco();
+        if (t.id === 'trees') w.deco[k] = randomTreeDeco(this.rng.trees);
         else if (t.id === 'grass') { w.terrain[k] = TERRAIN.GRASS; terrainChanged = true; }
         else if (t.id === 'sand') { w.terrain[k] = TERRAIN.SAND; if (isTreeDeco(w.deco[k])) w.deco[k] = 0; terrainChanged = true; }
       }
@@ -581,10 +584,10 @@ function lPath(sx: number, sy: number, ex: number, ey: number): Tile[] {
   return pts;
 }
 
-function randomTreeDeco(): number {
-  const r = Math.random();
+function randomTreeDeco(random: () => number): number {
+  const r = random();
   const species = r < 0.35 ? 0 : r < 0.8 ? 1 : r < 0.92 ? 2 : 3;
-  return treeDecoValue(1 + Math.floor(Math.random() * 3), species, Math.random() < 0.5 ? 0 : 1);
+  return treeDecoValue(1 + Math.floor(random() * 3), species, random() < 0.5 ? 0 : 1);
 }
 
 // Steps of ground moved by a list of corner changes [x, y, height, ...].

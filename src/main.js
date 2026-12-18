@@ -97,8 +97,7 @@ class Game {
   undo() { this.town.undo(); }
   redo() { this.town.redo(); }
 
-  // What the town reports, shown and played at once: a burst of dust has to come exactly where it
-  // happens, since particles and the simulation share Math.random (until round F6).
+  // What the town reports, shown and played at once.
   onTownEvent(e) {
     switch (e.type) {
       case 'toast': if (this.ui) this.ui.toast(e.text, e.kind); break;
@@ -378,8 +377,6 @@ class Game {
 
   // ---- Loop ----------------------------------------------------------------
 
-  // Particles come last, after the town's traffic and fires, as they always have: they share
-  // Math.random with the simulation (until round F6).
   update(dt) {
     this.input.update(dt);
     this.music.update(dt);

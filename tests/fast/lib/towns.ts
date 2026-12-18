@@ -1,21 +1,8 @@
-// Shared by the fast tests: seeded random numbers, a ledger of the town's money kept from its
-// events, the rules that must hold after every step, and a small town built with the town's own
-// tools.
+// Shared by the fast tests: a ledger of the town's money kept from its events, the rules
+// that must hold after every step, and a small town built with the town's own tools.
 import assert from 'node:assert/strict';
 import { Town, type TownEvent } from '../../../src/core/town.ts';
 import { BUILDINGS, MAX_HEIGHT, TERRAIN } from '../../../src/core/config.js';
-
-// Replaces Math.random with a seeded generator (mulberry32, as the browser tests do), so that a
-// run repeats exactly. The game gets seeded streams of its own in round F6.
-export function seedRandom(seed: number): void {
-  let a = seed >>> 0;
-  Math.random = function () {
-    a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 export interface MonthClosed {
   month: number;
@@ -127,8 +114,7 @@ export function findSite(town: Town, wd: number, ht: number): { x: number; y: nu
 export const START_YEAR = 2026;
 
 // A new Budget town on a small map, with a fixed seed and start year, and its ledger.
-export function budgetTown(seed = 4242): { town: Town; ledger: Ledger } {
-  const town = new Town();
+export function budgetTown(seed = 4242, town = new Town()): { town: Town; ledger: Ledger } {
   town.newCity({ name: 'Fast Budget', size: 'small', style: 'river', relief: 'rolling', mode: 'budget', seed, year: START_YEAR });
   return { town, ledger: new Ledger(town) };
 }

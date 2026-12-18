@@ -92,6 +92,17 @@ Updated at the end of every round, so that a new session can pick up the work.
 - Undo and redo put back the whole map and the funds as they were before the action, so undoing
   also takes back the net of any month closed since (fix in F9, which undoes only the action).
 
+## Seeded randomness (F6)
+
+- Each town has separate streams for occupancy, traffic, fires, events and planted trees. The same
+  city options, actions and time steps repeat in Node without seeding `Math.random`. The browser
+  baseline changes because the town no longer shares a sequence with sounds and particles. Run
+  `npm run golden` on the F6 revision for its local pictures.
+- Saves carry the stream positions in `rng`; a save without them starts from the map seed.
+  Undo doesn't rewind the streams. The load tick and missing active fires still belong to F8.
+- `town.rng.sheepTrade(tile, tradeNumber)` returns a fresh generator for that trade. Use the
+  farm's origin tile, not its building ID. No trading rules or artwork are included.
+
 ## Decisions
 
 - December 17, 2026: Rob approved the tech rebuild approach in `docs/plan/tech-rebuild.md`. Old

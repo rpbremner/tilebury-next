@@ -5,12 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Town } from '../../src/core/town.ts';
+import type { RandomState } from '../../src/core/rng.ts';
 import { TICKS_PER_MONTH } from '../../src/core/config.js';
-import { START_YEAR, assertRules, budgetTown, buildTown, findSite, run, seedRandom, use, type Ledger } from './lib/towns.ts';
+import { START_YEAR, assertRules, budgetTown, buildTown, findSite, run, use, type Ledger } from './lib/towns.ts';
 
 // Builds a Budget town and runs it from January until it is a few ticks into the next year.
 function crossDecember(): { town: Town; ledger: Ledger } {
-  seedRandom(1);
   const { town, ledger } = budgetTown();
   assertRules(town, ledger, 'new city');
   buildTown(town, ledger);
@@ -83,8 +83,77 @@ test('a save round trip keeps the map, the buildings and the money', () => {
   assert.equal(new Town().fromSave({ ...saved, v: 2 }), false);
 });
 
+test('a seeded town replays exactly, even after New City, without drawing from Math.random', (t) => {
+  t.mock.method(Math, 'random', () => { throw new Error('unseeded draw'); });
+  function replay(town: Town) {
+    const { ledger } = budgetTown(4242, town);
+    const { x, y } = buildTown(town, ledger);
+    assert.ok(use(town, 'trees', x + 2, y + 3, x + 9, y + 3));
+    town.fires.ignite(town.world.buildingAt(x + 2, y + 2));
+    run(town, ledger, 0.1, 4, () => town.sim.tick >= 32);
+    ledger.stop();
+    assert.ok(town.sim.stats.pop && town.cars.list.length && town.fires.burning.length);
+    return structuredClone({
+      saved: town.toSave(), stats: town.sim.stats, buildings: town.world.buildings,
+      cars: town.cars.list, trees: town.fires.trees, events: ledger.events,
+    });
+  }
+  const town = new Town(), first = replay(town);
+  assert.deepEqual(replay(town), first);
+  assert.deepEqual(replay(new Town()), first);
+});
+
+test('planting, occupancy, traffic and fires advance only their own random streams', () => {
+  const { town, ledger } = budgetTown();
+  const { x, y } = buildTown(town, ledger);
+  function only(name: keyof RandomState, act: () => void) {
+    const before = town.rng.toSave();
+    act();
+    const after = town.rng.toSave();
+    assert.notEqual(after[name], before[name], name);
+    assert.deepEqual({ ...after, [name]: before[name] }, before);
+    assertRules(town, ledger, name);
+  }
+  only('trees', () => assert.ok(use(town, 'trees', x + 2, y + 3, x + 9, y + 3)));
+  only('occupancy', () => town.sim.step());
+  only('traffic', () => town.cars.update(0.5));
+  only('fire', () => town.fires.update(0.5));
+});
+
+test('reopening resumes each stream; pre-stream saves start from the map seed', () => {
+  const { town } = budgetTown(0);
+  const draw = (t: Town) => [t.rng.occupancy(), t.rng.traffic(), t.rng.fire(), t.rng.events(), t.rng.trees()];
+  const first = draw(town);
+  assert.equal(new Set(first).size, first.length);
+  town.rng.traffic();
+  const saved = town.toSave(), copy = new Town();
+  assert.ok(copy.fromSave(JSON.parse(JSON.stringify(saved))));
+  assert.deepEqual(draw(copy), draw(town));
+  assert.ok(copy.fromSave({ ...saved, rng: undefined }));
+  assert.deepEqual(draw(copy), first);
+  assert.throws(() => copy.fromSave({ ...saved, rng: { ...saved.rng, traffic: -1 } }), /Corrupt save/);
+});
+
+test('a sheep trade repeats by map seed, tile and trade number, regardless of order or reload', () => {
+  const { town } = budgetTown();
+  const trade = (t: Town, tile: number, tradeNumber: number) => {
+    const next = t.rng.sheepTrade(tile, tradeNumber);
+    return [next(), next(), next()];
+  };
+  const saved = town.toSave(), result = trade(town, 123, 3);
+  assert.notDeepEqual(trade(town, 124, 3), result);
+  assert.notDeepEqual(trade(town, 123, 4), result);
+  assert.notDeepEqual(trade(budgetTown(7).town, 123, 3), result);
+  assert.deepEqual(town.toSave(), saved);
+  town.rng.traffic();
+  town.rng.events();
+  assert.deepEqual(trade(town, 123, 3), result);
+  const copy = new Town();
+  assert.ok(copy.fromSave(town.toSave()));
+  assert.deepEqual(trade(copy, 123, 3), result);
+});
+
 test('tools report what they do as events, in the order it happens', () => {
-  seedRandom(2);
   const { town, ledger } = budgetTown();
   const { x, y } = findSite(town, 6, 2);
   use(town, 'level', x, y, x + 5, y + 1);
@@ -107,7 +176,6 @@ test('tools report what they do as events, in the order it happens', () => {
 });
 
 test('Bulldoze is free, so it works in debt', () => {
-  seedRandom(3);
   const { town, ledger } = budgetTown();
   const { x, y } = findSite(town, 6, 3), n = town.world.n;
   use(town, 'level', x, y, x + 5, y + 2);

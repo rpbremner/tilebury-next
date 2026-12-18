@@ -222,10 +222,10 @@ export class Sim {
         const share = clamp(0.15 + 0.85 * h / 100 + 0.25 * demand.r, 0, 1);
         const want = b.road ? Math.round(def.residents * share) : 0;
         if (want > b.occ) {
-          if (Math.random() < 0.6) {
-            b.occ = Math.min(want, b.occ + Math.max(1, Math.round(def.residents * 0.07 * (0.5 + Math.random()))));
+          if (town.rng.occupancy() < 0.6) {
+            b.occ = Math.min(want, b.occ + Math.max(1, Math.round(def.residents * 0.07 * (0.5 + town.rng.occupancy()))));
           }
-        } else if (want < b.occ && Math.random() < 0.35) {
+        } else if (want < b.occ && town.rng.occupancy() < 0.35) {
           b.occ = Math.max(want, b.occ - Math.max(1, Math.round(def.residents * 0.05)));
         }
         const wgt = Math.max(1, b.occ);

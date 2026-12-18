@@ -82,6 +82,7 @@ src/main.js            The browser shell and entry point: settings and saves in 
                        storage, the frame loop, and the town wired to the view, interface and sound
 src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
                        and the events it reports
+src/core/rng.ts        Independent random streams for each town, seeded by its map
 src/core/util.js       Seeded random numbers, noise, colour, geometry and view-rotation helpers
 src/core/config.js     Constants, building catalogue, tools, economy and pacing
 src/core/world.js      Map data, landscape generation, placement rules, save format
