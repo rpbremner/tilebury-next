@@ -15,6 +15,7 @@ import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
 import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, buildingShadowShapes, buildingTop, buildingViewBoxes, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
 import { SpriteCache, pickBucket } from './sprite-cache.ts';
 import { CanvasBackend, FrameList, GLOW } from './frame.ts';
+import { WebGLSprites } from './webgl-sprites.ts';
 import { Scene } from './scene.ts';
 import { LIGHT_DAY, buildingLook, spriteKey } from '../core/look.ts';
 
@@ -72,7 +73,10 @@ export class Renderer {
     this.sprites = new SpriteCache();
     this.scene = new Scene();
     this.frameList = new FrameList();
-    this.backend = new CanvasBackend(makeGlowSprite(), makeFlameSprite());
+    const flame = makeFlameSprite();
+    this.backend = new CanvasBackend(makeGlowSprite(), flame);
+    this.webgl = new URLSearchParams(window.location.search).get('renderer') === 'webgl2'
+      ? WebGLSprites.create(this.sprites, flame) : null;
     this.noRoadIcon = makeNoRoadIcon();
     this.fireIcon = makeFireIcon();
     this.dpr = 1; this.w = 1; this.h = 1;
@@ -1349,6 +1353,10 @@ export class Renderer {
     this.scene.emit(this, r, this.frameList);
     this.setScreen();
     this.backend.begin(this.ctx, this.sprites, v, this.w, this.h, bucket, v.T / bucket, night, this.dpr);
+    if (this.webgl) {
+      this.backend.flushGlows(this.frameList);
+      if (this.webgl.draw(this.frameList, this.backend, this.ctx)) return;
+    }
     this.backend.flush(this.frameList);
   }
 
