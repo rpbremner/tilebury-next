@@ -295,7 +295,7 @@ export class Town {
       else if (p.count > 0) p.label = p.summary;
       else p.label = hover ? '' : p.reason || '';
       if (p.count > 0 && p.note) p.label += ` \u00b7 ${p.note}`;
-      if (budget && p.cost > this.funds) { p.label = `${fmtMoney(p.cost)}: not enough money`; p.bad = true; }
+      if (!this.affords(p.cost)) { p.label = `${fmtMoney(p.cost)}: not enough money`; p.bad = true; }
       if (!p.count && p.reason) p.bad = true;
       if (hover) {
         // While hovering, only building tools get a label: their price, or why they can't go here.
@@ -414,6 +414,12 @@ export class Town {
     for (let i = 0; i < changes.length; i += 3) w.h[changes[i + 1] * m + changes[i]] = changes[i + 2];
   }
 
+  // Whether the town can pay for an action: always in Sandbox mode, and in Budget mode when it has
+  // the money. Free actions, such as Bulldoze, go ahead even in debt.
+  private affords(cost: number): boolean {
+    return this.mode !== 'budget' || cost <= 0 || cost <= this.funds;
+  }
+
   private refuse(text: string, kind: 'warn' | 'bad'): void {
     this.emit({ type: 'toast', text, kind });
     this.emit({ type: 'sound', name: 'error' });
@@ -428,7 +434,7 @@ export class Town {
       if (p.reason && p.reason !== 'Road already here') this.refuse(p.reason, 'warn');
       return false;
     }
-    if (this.mode === 'budget' && p.cost > this.funds) {
+    if (!this.affords(p.cost)) {
       this.refuse(`Not enough money: that costs ${fmtMoney(p.cost)}`, 'bad');
       return false;
     }

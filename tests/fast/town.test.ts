@@ -105,3 +105,26 @@ test('tools report what they do as events, in the order it happens', () => {
   assert.deepEqual(heard(), ['burst', 'sound bulldoze', 'commit', 'changed']);
   assertRules(town, ledger, 'after the tools');
 });
+
+test('Bulldoze is free, so it works in debt', () => {
+  seedRandom(3);
+  const { town, ledger } = budgetTown();
+  const { x, y } = findSite(town, 6, 3), n = town.world.n;
+  use(town, 'level', x, y, x + 5, y + 2);
+  assert.ok(use(town, 'road', x, y + 1, x + 5, y + 1));
+  assert.ok(use(town, 'trees', x, y + 2, x + 5, y + 2));
+  town.funds = ledger.expected = -500;
+  assertRules(town, ledger, 'in debt');
+  // Paid tools wait for money.
+  assert.match(town.plan({ tool: 'house', sx: x, sy: y, ex: x, ey: y })?.label ?? '', /not enough money/);
+  assert.equal(use(town, 'house', x, y), false);
+  // Bulldoze clears a road tile and a tree tile, and charges nothing.
+  for (const [tx, ty] of [[x + 2, y + 1], [x + 3, y + 2]]) {
+    const p = town.plan({ tool: 'bulldoze', sx: tx, sy: ty, ex: tx, ey: ty });
+    assert.ok(p && p.count === 1 && p.cost === 0 && !p.bad, `plan at ${tx},${ty}: ${p?.label}`);
+    assert.ok(use(town, 'bulldoze', tx, ty), `bulldoze at ${tx},${ty}`);
+    assert.equal(town.world.road[ty * n + tx] + town.world.deco[ty * n + tx], 0, `cleared ${tx},${ty}`);
+    assertRules(town, ledger, `bulldozed ${tx},${ty}`);
+  }
+  assert.equal(town.funds, -500);
+});
