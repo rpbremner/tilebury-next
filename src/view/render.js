@@ -12,9 +12,10 @@ import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgb
 import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from '../core/config.js';
 import { DIRS } from '../core/world.js';
 import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
-import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket, vehicleSprite } from './sprites.js';
-import { CanvasBackend, FrameList } from './frame.ts';
-import { LIGHT_DARK, buildingLook, decoLook, viewKey } from '../core/look.ts';
+import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket } from './sprites.js';
+import { CanvasBackend, FrameList, GLOW } from './frame.ts';
+import { Scene } from './scene.ts';
+import { buildingLook } from '../core/look.ts';
 
 const K2 = 2 * ZK;
 export const GRASS_COLORS = ['#9dd068', '#95cb62', '#8dc55d', '#86bf58', '#7eb853', '#77b14f'];
@@ -62,21 +63,15 @@ const GROUND_BUDGET = 2;  // ground tiles drawn ahead of need per frame (new zoo
 const OVERLAY_BUDGET = 4; // data-view tiles brought up to date per frame
 const NIGHT_FULL = Math.round(NIGHT_MIX * 64) / 64;  // night tint at full night, as render() rounds it
 
-function easeOutBack(t) {
-  const c1 = 1.70158, c3 = c1 + 1;
-  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-}
-
 export class Renderer {
   constructor(canvas, game) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.game = game;
     this.sprites = new SpriteCache();
-    this.frameList = new FrameList();     // what the scene walk draws in a frame (see frame.ts)
-    this.backend = new CanvasBackend();   // draws it
-    this.glow = makeGlowSprite();
-    this.flame = makeFlameSprite();
+    this.scene = new Scene();
+    this.frameList = new FrameList();
+    this.backend = new CanvasBackend(makeGlowSprite(), makeFlameSprite());
     this.noRoadIcon = makeNoRoadIcon();
     this.fireIcon = makeFireIcon();
     this.dpr = 1; this.w = 1; this.h = 1;
@@ -87,7 +82,6 @@ export class Renderer {
     this.N = 1;
     this.lists = [];
     this.landStyles = [];         // land fill colours by colour and shading key, for the current tint
-    this.partStyle = { mix: -1, dust: '', soot: '', smoke: '' };
     this.landCache = null;
     this.landOrder = null;        // shape slots of the land being drawn, sorted by key
     this.staticCache = null;
@@ -100,9 +94,6 @@ export class Renderer {
     this.frameNo = 0;
     this.viewNo = 0;              // changes with each frame and each ground tile drawn, for culling
     this.roadList = [];
-    this.sliceBuckets = new Map();
-    this.carBuckets = new Map();
-    this.partBuckets = new Map();
     this.tints = new Map();
     this.nightMix = -1;
     this.rp = { a: 0, b: 0, h0: 0, h1: 0, h2: 0, h3: 0, dz: 0, oa: 0, ob: 0 };
@@ -341,6 +332,7 @@ export class Renderer {
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
     this.drawSky(night);
+    this.frameList.clear();
     const r = this.visibleRange();
     if (r) {
       this.drawGround(r);
@@ -1256,20 +1248,14 @@ export class Renderer {
   }
 
   drawStreetLights(night) {
-    const L = this.staticCacheFor().lights, ctx = this.ctx, v = this.v;
-    if (!L.length) return;
-    this.setScreen();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = Math.min(1, night) * 0.55;
-    const w = v.T * 0.95;
+    const L = this.staticCacheFor().lights, v = this.v;
+    const alpha = Math.min(1, night) * 0.55, radius = 0.475, w = v.T * (2 * radius);
     for (let k = 0; k < L.length; k += 3) {
       const a = L[k] + 0.5, b = L[k + 1] + 0.5;
       const x = v.ox + (a - b) * v.hw, y = v.oy + (a + b) * v.hq - L[k + 2] * v.zk;
       if (x < -w || x > this.w + w || y < -w || y > this.h + w) continue;
-      ctx.drawImage(this.glow, x - w / 2, y - w / 4, w, w / 2);
+      this.frameList.effect(GLOW, a, b, L[k + 2], -1, alpha, radius);
     }
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = 1;
   }
 
   // Data views (traffic, crime, services) tint the ground under the city. Like the ground, the tint
@@ -1357,179 +1343,12 @@ export class Renderer {
 
   // ---- Objects ---------------------------------------------------------------
 
-  blit(s, a, b, z, k, alpha, scaleY) {
-    const v = this.v, ctx = this.ctx;
-    const px = v.ox + (a - b) * v.hw, py = v.oy + (a + b) * v.hq - z * v.zk;
-    const dw = s.canvas.width * k, dh = s.canvas.height * k * scaleY;
-    const dx = px - s.ax * k, dy = py - s.ay * k * scaleY;
-    if (dx > this.w || dy > this.h || dx + dw < 0 || dy + dh < 0) return;
-    if (alpha !== 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(s.canvas, dx, dy, dw, dh);
-    if (alpha !== 1) ctx.globalAlpha = 1;
-  }
-
-  // Draws screen columns c0 to c1 (each half a tile wide, column c starting at view a - b = c) of a
-  // sprite anchored at view (a, b). Column edges snap to device pixels so neighbouring slices
-  // meet without seams.
-  blitSlice(s, a, b, z, k, alpha, scaleY, c0, c1, first, last) {
-    const v = this.v, ctx = this.ctx, dpr = this.dpr;
-    const px = v.ox + (a - b) * v.hw, py = v.oy + (a + b) * v.hq - z * v.zk;
-    const dw = s.canvas.width * k, dh = s.canvas.height * k * scaleY;
-    const dx = px - s.ax * k, dy = py - s.ay * k * scaleY;
-    if (dy > this.h || dy + dh < 0) return;
-    let x0 = first ? dx : Math.round((v.ox + c0 * v.hw) * dpr) / dpr;
-    let x1 = last ? dx + dw : Math.round((v.ox + (c1 + 1) * v.hw) * dpr) / dpr;
-    x0 = Math.max(x0, dx, 0);
-    x1 = Math.min(x1, dx + dw, this.w);
-    if (x1 - x0 < 0.01) return;
-    const sx = (x0 - dx) / k, sw = Math.min((x1 - x0) / k, s.canvas.width - sx);
-    if (sw <= 0) return;
-    if (alpha !== 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(s.canvas, sx, 0, sw, s.canvas.height, x0, dy, sw * k, dh);
-    if (alpha !== 1) ctx.globalAlpha = 1;
-  }
-
-  // A whole building (c0 null), or its screen columns c0 to c1; flags 1 and 2 mark the first and
-  // last columns, which run out to the sprite's edges.
-  drawBuilding(bl, a, b, k, bucket, night, c0, c1, flags) {
-    const clock = this.game.clock, cache = this.sprites, rot = this.rot;
-    const z = LAND_Z + bl.base * HEIGHT_STEP;
-    const age = clock - bl.born;
-    const grow = age < 0.45 ? Math.max(0.05, easeOutBack(clamp(age / 0.45, 0, 1))) : 1;
-    const passes = night < 0.999 ? (night > 0.001 ? 2 : 1) : 1;
-    for (let pass = 0; pass < passes; pass++) {
-      const dark = night >= 0.999 || pass === 1;
-      const s = buildingSprite(cache, bl, bucket, dark, rot), alpha = pass === 1 ? Math.min(1, night) : 1;
-      if (c0 === null) this.blit(s, a, b, z, k, alpha, grow);
-      else this.blitSlice(s, a, b, z, k, alpha, grow, c0, c1, flags & 1, flags & 2);
-    }
-  }
-
   drawObjects(r, night) {
-    const game = this.game, world = game.world, N = this.N, v = this.v, rot = this.rot;
-    const bucket = pickBucket(v.T * this.dpr), k = v.T / bucket;
-    const cache = this.sprites, frameList = this.frameList, out = this.backend;
-    const day = night < 0.999, dark = night > 0.001, nightA = Math.min(1, night);
+    const v = this.v, bucket = pickBucket(v.T * this.dpr);
+    this.scene.emit(this, r, this.frameList);
     this.setScreen();
-    frameList.clear();
-    out.begin(this.ctx, cache, v, this.w, this.h, bucket, k, night);
-    const slices = this.sliceBuckets, cars = this.carBuckets, parts = this.partBuckets;
-    for (const arr of slices.values()) arr.length = 0;
-    for (const arr of cars.values()) arr.length = 0;
-    for (const arr of parts.values()) arr.length = 0;
-    const put = (map, d, item) => {
-      let arr = map.get(d);
-      if (!arr) { arr = []; map.set(d, arr); }
-      arr.push(item);
-    };
-    let dMin = r.a0 + r.b0, dMax = r.a1 + r.b1;
-    for (const b of world.buildings.values()) {
-      const s = b.size;
-      if (s < 2) continue;
-      const va = this.bva(b), vb = this.bvb(b);
-      if (va + s <= r.a0 || va > r.a1 || vb + s <= r.b0 || vb > r.b1) continue;
-      const base = va - vb;
-      for (let c = base - s; c < base + s; c++) {
-        let d = -1;
-        for (let kk = c; kk <= c + 1; kk++) {
-          const a = Math.min(va + s - 1, vb + s - 1 + kk);
-          if (a >= va && a - kk >= vb && 2 * a - kk > d) d = 2 * a - kk;
-        }
-        if (d < 0) continue;
-        let arr = slices.get(d);
-        if (!arr) { arr = []; slices.set(d, arr); }
-        arr.push(b, c, (c === base - s ? 1 : 0) | (c === base + s - 1 ? 2 : 0));
-        if (d < dMin) dMin = d;
-        if (d > dMax) dMax = d;
-      }
-    }
-    for (const c of game.cars.list) put(cars, Math.floor(rotX(rot, N, c.x, c.y)) + Math.floor(rotY(rot, N, c.x, c.y)), c);
-    for (const p of game.particles.list) {
-      let d;
-      if (p.bs) {
-        const va = rotRectX(rot, N, p.bx, p.by, p.bs), vb = rotRectY(rot, N, p.bx, p.by, p.bs);
-        d = va + vb + 2 * (p.bs - 1);
-      } else d = Math.floor(rotX(rot, N, p.x, p.y)) + Math.floor(rotY(rot, N, p.x, p.y));
-      put(parts, d, p);
-    }
-    const blink = Math.floor(game.clock * 4) % 2 === 0;
-    this.setParticleStyles(night);
-    for (let d = dMin; d <= dMax; d++) {
-      const aLo = Math.max(r.a0, d - r.b1), aHi = Math.min(r.a1, d - r.b0);
-      for (let a = aLo; a <= aHi; a++) {
-        const b = d - a, i = this.wtile(a, b), id = world.bld[i];
-        if (id) {
-          const bl = world.buildings.get(id);
-          if (bl.size === 1 && this.onScreen(a, b, 7 * v.zk + v.T)) {
-            out.flush(frameList);
-            this.drawBuilding(bl, a, b, k, bucket, night, null, null, 0);
-          }
-        }
-        const dv = world.deco[i];
-        if (dv && this.onScreen(a, b, v.T)) {
-          const z = LAND_Z + HEIGHT_STEP * (this.vh(a, b) + this.vh(a + 1, b) + this.vh(a + 1, b + 1) + this.vh(a, b + 1)) / 4;
-          frameList.sprite(viewKey(decoLook(dv), 0), LIGHT_DARK, a, b, z, d, 1);
-        }
-      }
-      // Trees and rocks go through the frame list, but buildings, vehicles and particles are still
-      // drawn here, so the records before each of them are drawn first (see frame.ts).
-      out.flush(frameList);
-      const sl = slices.get(d);
-      if (sl) {
-        // A building's columns at the same depth come one after another: draw them in one go.
-        for (let j = 0; j < sl.length; j += 3) {
-          const bl = sl[j], c0 = sl[j + 1];
-          let c1 = c0, flags = sl[j + 2];
-          while (j + 3 < sl.length && sl[j + 3] === bl && sl[j + 4] === c1 + 1) { j += 3; c1++; flags |= sl[j + 2]; }
-          this.drawBuilding(bl, this.bva(bl), this.bvb(bl), k, bucket, night, c0, c1, flags);
-        }
-      }
-      const cs = cars.get(d);
-      if (cs) {
-        for (const c of cs) {
-          const a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
-          const kind = c.kind || 'car', flash = !!c.siren && blink;
-          if (day) this.blit(vehicleSprite(cache, kind, c.color, c.dir, rot, bucket, false, flash), a - 0.5, b - 0.5, c.z, k, c.alpha, 1);
-          if (dark) this.blit(vehicleSprite(cache, kind, c.color, c.dir, rot, bucket, true, flash), a - 0.5, b - 0.5, c.z, k, c.alpha * nightA, 1);
-        }
-      }
-      const ps = parts.get(d);
-      if (ps) for (const p of ps) this.drawParticle(p);
-    }
-  }
-
-  drawParticle(p) {
-    const ctx = this.ctx, v = this.v, N = this.N, rot = this.rot;
-    const a = rotX(rot, N, p.x, p.y), b = rotY(rot, N, p.x, p.y);
-    const sx = v.ox + (a - b) * v.hw, sy = v.oy + (a + b) * v.hq - p.z * v.zk;
-    const rad = p.r * v.T * 0.7;
-    if (sx + rad * 2 < 0 || sx - rad * 2 > this.w || sy + rad * 3 < 0 || sy - rad * 3 > this.h) return;
-    if (p.kind === 'flame') {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = p.a;
-      const w = rad * 2.2, h = rad * 3;
-      ctx.drawImage(this.flame, sx - w / 2, sy - h * 0.85, w, h);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-      return;
-    }
-    const st = this.partStyle;
-    ctx.globalAlpha = p.a;
-    ctx.fillStyle = p.kind === 'dust' ? st.dust : (p.kind === 'soot' ? st.soot : st.smoke);
-    ctx.beginPath();
-    ctx.arc(sx, sy, rad, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalAlpha = 1;
-  }
-
-  // Particle colours for the time of day, worked out once a frame.
-  setParticleStyles(night) {
-    const st = this.partStyle, mix = night * 0.6;
-    if (st.mix === mix) return;
-    st.mix = mix;
-    st.dust = rgbCss(mixRgb([196, 172, 130], NIGHT_RGB, mix));
-    st.soot = rgbCss(mixRgb([70, 66, 64], NIGHT_RGB, mix));
-    st.smoke = rgbCss(mixRgb([236, 236, 232], NIGHT_RGB, mix));
+    this.backend.begin(this.ctx, this.sprites, v, this.w, this.h, bucket, v.T / bucket, night, this.dpr);
+    this.backend.flush(this.frameList);
   }
 
   // ---- Status icons, previews, selection -------------------------------------------
@@ -1583,13 +1402,12 @@ export class Renderer {
   }
 
   drawGhost(type, x, y, variant, alpha) {
-    const v = this.v, world = this.game.world, def = BUILDINGS[type];
-    const bucket = pickBucket(v.T * this.dpr);
+    const world = this.game.world, def = BUILDINGS[type];
     const base = footprintRange(world, x, y, def.size)[1];
     this.setScreen();
     const ghost = { type, variant, occ: 0, size: def.size };
     const a = rotRectX(this.rot, this.N, x, y, def.size), b = rotRectY(this.rot, this.N, x, y, def.size);
-    this.blit(buildingSprite(this.sprites, ghost, bucket, false, this.rot), a, b, LAND_Z + base * HEIGHT_STEP, v.T / bucket, alpha, 1);
+    this.backend.blit(buildingSprite(this.sprites, ghost, this.backend.bucket, false, this.rot), a, b, LAND_Z + base * HEIGHT_STEP, alpha);
   }
 
   drawPreview() {
