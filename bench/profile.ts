@@ -1,6 +1,8 @@
 // Frame rate, where the frame time goes, and the hitches that remain, in a developed city on the
 // real GPU. Writes a JSON result to bench/results/ for bench/compare.ts.
 //   node bench/profile.ts [--size large|medium] [--label name] [--renderer canvas|webgl2]
+// Use the same profiler for both builds in a reserved A/B, B/A window. For
+// TILEBURY_SITE, serve a fresh dist from the checkout being measured.
 import { execSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
@@ -14,12 +16,16 @@ const SIZE = arg('size', 'large'), LABEL = arg('label', 'run');
 const RENDERER = arg('renderer', 'canvas');
 if (RENDERER !== 'canvas' && RENDERER !== 'webgl2') throw new Error('Expected --renderer canvas or webgl2');
 
+const started = new Date().toISOString();
+const checkout = process.env.TILEBURY_SITE || REPO;
+let commit = 'unknown';
+try { commit = execSync('git rev-parse --short HEAD', { cwd: checkout }).toString().trim(); } catch { /* not a checkout */ }
 const site = await serveGame();
 const { browser, page, errors, city } = await openBench(site.url + (RENDERER === 'webgl2' ? '?renderer=webgl2' : ''), SIZE);
 if (RENDERER === 'webgl2' && !await page.evaluate(() => Boolean((window as any).tilebury.renderer.webgl))) {
   await browser.close();
   await site.close();
-  throw new Error('Requested WebGL2 sprites did not start; not profiling the Canvas fallback');
+  throw new Error('Requested WebGL2 did not start; not profiling the Canvas fallback');
 }
 console.log(`${SIZE} map ${city.n}x${city.n}: ${city.buildings} buildings, ${city.roads} road tiles, ${city.trees} tree tiles; viewport ${VIEW.width}x${VIEW.height} at ${VIEW.dpr}x`);
 
@@ -27,14 +33,16 @@ console.log(`${SIZE} map ${city.n}x${city.n}: ${city.buildings} buildings, ${cit
 await page.evaluate(() => {
   const g = (window as any).tilebury, r = g.renderer;
   const P: any = (window as any).__p = { cur: {}, frames: [], on: false, count: false, calls: {}, countFrames: 0, pan: 0 };
-  const wrap = (obj: any, name: string, label: string) => {
+  const wrap = (obj: any, name: string, label: string, count = false) => {
     const f = obj[name];
     obj[name] = function (...a: unknown[]) {
+      if (count && P.on) P.calls[label] = (P.calls[label] || 0) + 1;
       const t0 = performance.now();
       try { return f.apply(this, a); } finally { P.cur[label] = (P.cur[label] || 0) + performance.now() - t0; }
     };
   };
-  for (const n of ['drawSky', 'drawGround', 'drawOverlay', 'drawStreetLights', 'drawObjects', 'drawStatusIcons', 'renderTile']) wrap(r, n, n);
+  for (const n of ['drawSky', 'drawGround', 'drawOverlay', 'drawStreetLights', 'drawObjects', 'drawStatusIcons']) wrap(r, n, n);
+  wrap(r, 'renderTile', 'renderTile', true);
   wrap(g.sim, 'step', 'sim.step');
   wrap(g.sim, 'recompute', 'sim.recompute');
   wrap(g.cars, 'update', 'cars.update');
@@ -101,6 +109,24 @@ await page.evaluate(() => {
     for (const k in P.calls) out[k] = Math.round(P.calls[k] / Math.max(1, P.countFrames));
     return out;
   };
+  // Split stalls at the API boundary from time spent painting tiles. These
+  // are nested script times, not GPU timings. Only trace the action runs.
+  P.trace = () => {
+    if (!r.webgl) return;
+    for (const method of ['texImage2D', 'texSubImage2D', 'texStorage3D', 'texSubImage3D', 'getError']) {
+      wrap(WebGL2RenderingContext.prototype, method, method, true);
+    }
+    // G2 copies the sprite layer after drawing the ground; G3 copies the
+    // completed frame. Never count individual Canvas fallback sprites here.
+    const draw = r.ctx.drawImage;
+    r.ctx.drawImage = function (source: CanvasImageSource, ...args: number[]) {
+      if (!P.on || source !== r.webgl.gl.canvas) return draw.call(this, source, ...args);
+      const t = performance.now();
+      draw.call(this, source, ...args);
+      P.cur.present = (P.cur.present || 0) + performance.now() - t;
+      P.calls.present = (P.calls.present || 0) + 1;
+    };
+  };
 });
 
 console.log('warming up for 20 s at top speed so that traffic builds...');
@@ -134,11 +160,12 @@ await measure('whole-dusk', 'whole map, dusk', { zoom: 'fit', night: 0.5 });
 await measure('whole-night', 'whole map, night', { zoom: 'fit', night: 1 });
 
 // Hitches: the frames just after an action.
+await page.evaluate(() => (window as any).__p.trace());
 const hitches: Record<string, unknown> = {};
 const hitch = async (key: string, label: string, o: { zoom: string | number; night: number }, action: () => unknown, settle = 2500) => {
   await setView(page, o);
   await page.waitForTimeout(settle);
-  await page.evaluate(() => { const P = (window as any).__p; P.frames.length = 0; P.on = true; });
+  await page.evaluate(() => { const P = (window as any).__p; P.frames.length = 0; P.calls = {}; P.on = true; });
   await page.evaluate(action);
   await page.waitForTimeout(1500);
   const s = await page.evaluate(() => {
@@ -149,7 +176,8 @@ const hitch = async (key: string, label: string, o: { zoom: string | number; nig
     const slow = F.reduce((m: any, f: any) => (f.js > m.js ? f : m), F[0]);
     const parts: Record<string, number> = {};
     for (const k in slow.parts) parts[k] = +slow.parts[k].toFixed(1);
-    return { worstInterval: Math.max(...iv), over33: iv.filter((v) => v > 33).length, frames: F.length,
+    if (F.length < 2) throw new Error('Not enough frames to measure an action');
+    return { worstInterval: Math.max(...iv), over33: iv.filter((v) => v > 33).length, frames: F.length, calls: P.calls,
       batched: F.filter((f: { batches: number }) => f.batches === 1).length, maxJs: Math.max(...js), slowestParts: parts };
   });
   hitches[key] = s;
@@ -210,10 +238,8 @@ const gpu = await page.evaluate(() => {
   const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
   return gl ? String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : 'none';
 });
-let commit = 'unknown';
-try { commit = execSync('git rev-parse --short HEAD', { cwd: REPO }).toString().trim(); } catch { /* not a checkout */ }
 const result = {
-  label: LABEL, date: new Date().toISOString(), commit, size: SIZE, city, renderer: RENDERER,
+  label: LABEL, started, date: new Date().toISOString(), commit, size: SIZE, city, renderer: RENDERER,
   machine: { cpu: cpus()[0]?.model ?? 'unknown', gpu, browser: browser.version(), viewport: VIEW },
   views, hitches, costs, errors,
 };
