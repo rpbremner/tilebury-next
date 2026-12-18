@@ -4,7 +4,7 @@
 import { readFile, writeFile, mkdir, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { type Page } from 'playwright';
-import { launch, openGame, watch, REPO } from './browser.ts';
+import { launch, openGame, watch, REPO, SAVE_KEY } from './browser.ts';
 import { installHarness, diffPngs } from './page-lib.ts';
 
 export const GOLDEN_FILE = join(REPO, 'tests', 'browser', 'golden', 'digests.json');
@@ -20,6 +20,8 @@ export interface Run {
   errors: string[];
   problems: string[];
   logs: Record<string, unknown>;
+  // The budget town as the page showed it on reopening, with the save it loaded.
+  reopened?: { save: string | null; shown: Record<string, unknown> };
 }
 
 const LIGHTS: Array<[string, number]> = [['day', 0.5], ['dusk', 0.25], ['night', 0.05]];
@@ -53,6 +55,13 @@ export async function characterize(url: string, opts: { screens: boolean }): Pro
     await page.close();
     ({ page, errors } = await openGame(context, url, 1002, [installHarness]));
     await checkpoint(page, 'budget', 'reopened');
+    run.reopened = await page.evaluate((key) => {
+      const g = (window as any).tilebury;
+      return {
+        save: localStorage.getItem(key),
+        shown: { figures: g.sim.figures, stats: g.sim.stats, funds: g.funds, month: g.month, year: g.year, tick: g.sim.tick },
+      };
+    }, SAVE_KEY);
     await page.evaluate(() => (window as any).tilebury.setSpeed(3));
     await page.clock.runFor(20_000);
     await checkpoint(page, 'budget', 'ran-after-reopening');

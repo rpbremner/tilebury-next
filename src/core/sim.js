@@ -18,7 +18,7 @@ export class Sim {
     this.comp = null;
     this.compCount = 0;
     // The town's economy, in total and by road network (economy.ts). The HUD reads stats, which
-    // repeats the totals at each tick and adds happiness, crime and the road counts.
+    // repeats the totals and adds happiness, crime and the road counts.
     this.figures = figuresNow(new Map(), 0, 0, 0);
     this.stats = this.emptyStats();
     this.trips = { homes: [], weights: [], total: 0, byComp: new Map() };
@@ -115,8 +115,33 @@ export class Sim {
     this.stats.bridges = rc.bridges;
     this.stats.networks = this.compCount;
     // The networks may be numbered afresh, so the figures follow them at once.
-    this.figures = figuresNow(world.buildings, this.compCount, rc.roads, rc.bridges);
+    this.refresh();
     this.dirty = false;
+  }
+
+  // The figures and the HUD's stats for the town as it stands, without advancing time: after any
+  // rebuild of the road networks (an edit, undo or redo, a building burning down, a load or a new
+  // city). Nobody moves, no random number is drawn and nothing is paid, so it can run any number
+  // of times. Happiness and crime are weighted by residents, as a tick weighs them.
+  refresh() {
+    const buildings = this.town.world.buildings, s = this.stats;
+    const f = figuresNow(buildings, this.compCount, s.roads, s.bridges);
+    this.figures = f;
+    s.pop = f.pop; s.cap = f.cap; s.jobs = f.jobs; s.workers = f.workers; s.labor = f.labor; s.unemp = f.unemp;
+    s.demand = f.demand;
+    s.income = f.income;
+    s.upkeep = f.upkeep;
+    let happySum = 0, happyWeight = 0, crimeSum = 0, crimeWeight = 0;
+    for (const b of buildings.values()) {
+      if (BUILDINGS[b.type].kind !== 'res') continue;
+      const wgt = Math.max(1, b.occ);
+      happySum += b.happy * wgt;
+      happyWeight += wgt;
+      crimeSum += b.crime * wgt;
+      crimeWeight += wgt;
+    }
+    s.happy = happyWeight > 0 ? happySum / happyWeight : null;
+    s.crime = crimeWeight > 0 ? crimeSum / crimeWeight : 0;
   }
 
   // Police and fire cover around staffed stations that have a road.

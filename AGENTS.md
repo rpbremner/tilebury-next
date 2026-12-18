@@ -33,6 +33,10 @@ never touch the original's city.
 - **Town figures (F8):** read `game.sim.figures` at `changed` or later. Use the town totals for
   demand bars and `networkOf` and `staffTarget` from `src/core/economy.ts` for local job advice.
   Do not recalculate these figures in the interface.
+- **Saves (F8):** `src/core/saves.ts` validates the whole town before loading. `src/storage.ts`
+  owns the browser keys and `SaveSlot`. Use `tilebury-next.save.v2` for the city; the old v1
+  city is set aside as `tilebury-next.save.v1.backup`, not converted. Load and refresh figures
+  without a simulation tick. Leave `tilebury-next.settings.v1` separate.
 
 ## Commands
 
@@ -115,8 +119,8 @@ never touch the original's city.
 - Behavior changes are deliberate. A change that shouldn't alter play leaves the characterization
   results identical (`npm run test:browser`); a change that should alters them in the same commit,
   which says why.
-- Old saves don't need to keep loading (Rob, December 17, 2026), but a damaged or newer save is never
-  overwritten.
+- Never overwrite a damaged, unreadable or newer save. Keep every city write behind `SaveSlot`,
+  including autosave and page exit. The storage tests cover protection and recovery.
 
 ## Design rules (from the development plan)
 

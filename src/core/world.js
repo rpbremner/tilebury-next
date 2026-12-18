@@ -1,7 +1,7 @@
 /* The city map: terrain, decorations, roads and buildings, plus landscape
-   generation, placement rules, undo snapshots and save (de)serialisation. */
-import { b64ToBytes, bytesToB64, clamp, fbm, hash01, hashInt, makeNoise, mulberry32, smoothstep } from './util.js';
-import { BT, BUILDINGS, DECO_ROCK_MIN, DECO_TREE_MIN, RELIEF, TERRAIN } from './config.js';
+   generation, placement rules, undo snapshots and the map's saved form (read back by saves.ts). */
+import { bytesToB64, clamp, fbm, hash01, hashInt, makeNoise, mulberry32, smoothstep } from './util.js';
+import { BUILDINGS, DECO_ROCK_MIN, DECO_TREE_MIN, TERRAIN } from './config.js';
 import { footprintRange, generateHeights } from './terrain.js';
 
 // Neighbour directions in world axes: N (-y), E (+x), S (+y), W (-x).
@@ -185,37 +185,20 @@ export class World {
     this.version++;
   }
 
-  // Ruins store the type of the building that burned down as their variant, which gives their size.
+  // The map and its buildings as saved (saves.ts checks and reads them back). Buildings keep their
+  // IDs; ruins keep the type that burned down as their variant, which gives their size. A fire and
+  // its damage are kept only while the building burns.
   serialize() {
     return {
       n: this.n, seed: this.seed, style: this.style, relief: this.relief,
       terrain: bytesToB64(this.terrain), deco: bytesToB64(this.deco), road: bytesToB64(this.road), h: bytesToB64(this.h),
-      buildings: [...this.buildings.values()].map(b => [b.type, b.x, b.y, b.variant, b.occ]),
+      nextId: this.nextId,
+      buildings: [...this.buildings.values()].map((b) => {
+        const r = { id: b.id, type: b.type, x: b.x, y: b.y, variant: b.variant, occ: b.occ, happy: b.happy, crime: b.crime };
+        if (b.fire > 0) { r.fire = b.fire; r.burn = b.burn; }
+        return r;
+      }),
     };
-  }
-
-  static deserialize(o) {
-    const w = new World(o.n, o.seed, o.style);
-    const len = o.n * o.n;
-    const terrain = b64ToBytes(o.terrain), deco = b64ToBytes(o.deco), road = b64ToBytes(o.road);
-    if (terrain.length !== len || deco.length !== len || road.length !== len) throw new Error('Corrupt save');
-    w.terrain.set(terrain);
-    w.deco.set(deco);
-    w.road.set(road);
-    // Cities saved before hills existed have no heights and stay flat.
-    if (o.h) {
-      const h = b64ToBytes(o.h);
-      if (h.length !== w.h.length) throw new Error('Corrupt save');
-      w.h.set(h);
-      w.relief = RELIEF[o.relief] ? o.relief : 'rolling';
-    }
-    for (const [type, x, y, variant, occ] of o.buildings) {
-      if (!BUILDINGS[type]) continue;
-      const size = type === BT.RUINS ? (BUILDINGS[variant] ? BUILDINGS[variant].size : 1) : BUILDINGS[type].size;
-      if (w.canPlace(type, x, y, size) === null) w.addBuilding(type, x, y, variant, occ, size);
-    }
-    w.computeWaterDist();
-    return w;
   }
 
   // ---- Landscape generation --------------------------------------------

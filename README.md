@@ -25,7 +25,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 - **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
 - **Living city**: cars, patrol cars and fire engines with flashing lights, smoke and flames, and a day and night cycle with lit windows and street lights.
 - **Music**: three songs that play in turn, set below the sound effects by default. The menu has volume sliders for music and sound effects, and lets you turn the music off or change songs.
-- **Quality of life**: undo/redo, building inspector, a minimap that turns with the view, autosave in the browser, screenshots, and mouse, keyboard and touch support. Cities saved by earlier versions still load, on flat ground.
+- **Quality of life**: undo/redo, building inspector, a minimap that turns with the view, autosave in the browser, screenshots, and mouse, keyboard and touch support. Reopening a city restores active fires and building state without advancing the clock or settling another month.
 
 ## Controls
 
@@ -72,6 +72,8 @@ Canvas is the default renderer. To try WebGL2 for sprites and effects, open `htt
 
 Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
 
+**Moving to version 2:** If your city uses the rebuild's old save format, the game sets it aside as `tilebury-next.save.v1.backup` and starts a new city. It does not convert that city. New cities use `tilebury-next.save.v2`. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
+
 ## Project layout
 
 The town itself (`src/core/`) runs without a browser. It reports what happens as events, which the browser shell (`src/main.js`) turns into toasts, sounds and particles.
@@ -82,8 +84,10 @@ public/css/style.css   Interface styling
 public/music/          Background music (MP3)
 src/main.js            The browser shell and entry point: settings and saves in the browser's
                        storage, the frame loop, and the town wired to the view, interface and sound
+src/storage.ts         Browser save slot, backups and protection for unreadable or newer saves
 src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
                        and the events it reports
+src/core/saves.ts      Version 2 save format and validation before loading
 src/core/rng.ts        Independent random streams for each town, seeded by its map
 src/core/economy.ts    Demand, staffing and monthly figures for the town and its road networks
 src/core/util.js       Seeded random numbers, noise, colour, geometry and view-rotation helpers

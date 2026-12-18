@@ -47,10 +47,11 @@ Updated at the end of every round, so that a new session can pick up the work.
     catalog and the screenshot clock fix. The game still uses Canvas. No changes to gameplay,
     artwork or reference images.
   - G2, opt-in WebGL2 sprites and effects. Canvas remains the default and fallback.
-  - F8, shared town figures. The catalog and interface work (3.1 and 3.2) can use them now.
+  - F8, shared town figures, paused refresh and version 2 saves. The catalog and interface work
+    (3.1 and 3.2) can use the figures now.
 - Next for the renderer: G3, the rest of the frame and recovery after losing the WebGL context.
   Turning and zooming can still hitch. Changing the default is a separate decision at G4.
-- Next for the core: finish the remaining F8 save and reload work.
+- Next for the core: F9, undoing one action without rewinding the rest of the town.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -137,8 +138,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   city options, actions and time steps repeat in Node without seeding `Math.random`. The browser
   baseline changes because the town no longer shares a sequence with sounds and particles, so a
   local picture baseline recorded before F6 has to be recorded again (`npm run golden`).
-- Saves carry the stream positions in `rng`; a save without them starts from the map seed.
-  Undo doesn't rewind the streams. The load tick and missing active fires still belong to F8.
+- Version 2 saves require the stream positions in `rng`. Undo doesn't rewind the streams.
 - `town.rng.sheepTrade(tile, tradeNumber)` returns a fresh generator for that trade. Use the
   farm's origin tile, not its building ID. No trading rules or artwork are included.
 
@@ -151,7 +151,7 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Town figures (F8)
 
-- The demand bars use `game.sim.figures` for the whole town. A building's inspector should use
+- The demand bars should use `game.sim.figures` for the whole town. A building's inspector should use
   `networkOf(figures, building)` for its own road network and `staffTarget` for staffing.
   Network numbers can change with an edit. Read the refreshed figures at `changed`, not at
   `commit`, `undo` or `redo`. See `tests/fast/fixtures/two-networks.json` for a town where a
@@ -159,14 +159,27 @@ Updated at the end of every round, so that a new session can pick up the work.
 - Read a closed month's income and upkeep at the `month` event. An edit or fire can change the
   current forecast without changing that payment.
 
+## Saving and reopening (F8)
+
+- `Sim.refresh()` updates the figures after a paused edit or load without advancing time or
+  drawing random numbers. Reopening the budget town stays at tick 480, not 481. The changed
+  digests reflect the refreshed figures and saved state, not a new screenshot baseline.
+- `src/core/saves.ts` validates version 2 before replacing the town. It keeps building IDs and
+  state, fires on buildings and trees, the partial tick, random streams and a news log. F10
+  will write the news. Farm receipts need a future format upgrade.
+- `src/storage.ts` stores the city under `tilebury-next.save.v2`. On first use, the game sets
+  aside `tilebury-next.save.v1` under `tilebury-next.save.v1.backup` and starts fresh rather
+  than importing it. A failed backup leaves v1 intact. The original game's keys are untouched.
+- The save slot blocks writes over a damaged, unreadable or newer save. Starting a new city
+  can set aside a damaged save, but not one from a newer version. The slot checks for changes
+  from another window before writing; that check is not an atomic lock across windows.
+
 ## Known behavior the harness records (to be fixed by plan, not by accident)
 
-- Reopening a save runs one simulation tick with no time played: in the budget town the tick goes
-  from 480 to 481. A save made on the last tick of a month would close the month, and charge it in
-  Budget mode, on loading (fix in F8). The shell's `loadGame` runs that tick; the town's own
-  `fromSave` loads exactly, and the fast tests check that.
 - Undo and redo put back the whole map and the funds as they were before the action, so undoing
   also takes back the net of any month closed since (fix in F9, which undoes only the action).
+- Removing a burning tree clears its fire immediately so a paused save remains valid. Undoing
+  the removal restores an unlit tree, even before the next fire tick.
 
 ## Decisions
 
@@ -177,7 +190,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   original (`rpbremner/tilebury`) is preserved. It is published at https://tilebury.robbremner.com/,
   the custom domain set on the repository; https://rpbremner.github.io/tilebury-next/ redirects
   there. On these addresses the two versions don't share browser storage, but this version uses
-  storage keys of its own anyway (`tilebury-next.save.v1`, `tilebury-next.settings.v1`), so that
+  storage keys of its own anyway (`tilebury-next.save.v2`, `tilebury-next.settings.v1`), so that
   no change of address can touch the original's city. It starts with a fresh city.
 - December 17, 2026: company policy blocks the public npm registry on Rob's laptop, where npm
   installs through a company feed. The lockfile names the public registry (CI and anyone forking

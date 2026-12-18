@@ -84,6 +84,12 @@ export function problems(town: Town, ledger?: Ledger): string[] {
   }
   if (staffTotal !== f.workers) out.push(`the town has ${f.workers} workers, its workplaces ${staffTotal} staff`);
   if (f.networks.some((net, c) => net.workers !== staff[c])) out.push(`the road networks have ${f.networks.map((net) => net.workers)} workers, their workplaces ${staff} staff`);
+  // The HUD shows the same totals.
+  const st = s.stats;
+  for (const k of ['pop', 'cap', 'jobs', 'workers', 'labor', 'unemp', 'income', 'upkeep'] as const) {
+    if (st[k] !== f[k]) out.push(`the HUD shows ${k} ${st[k]}, the figures ${f[k]}`);
+  }
+  if (st.demand.r !== f.demand.r || st.demand.c !== f.demand.c || st.demand.i !== f.demand.i) out.push('the HUD shows other demand than the figures');
   for (let y = 0; y <= n; y++) {
     for (let x = 0; x <= n; x++) if (w.h[y * m + x] > MAX_HEIGHT) out.push(`corner ${x},${y} is above ${MAX_HEIGHT}`);
   }

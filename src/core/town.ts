@@ -7,13 +7,14 @@
    happens. The shell (src/main.js) turns them into toasts, sounds and particles without drawing
    from the town's random streams. */
 import { clamp, fmtInt, fmtMoney, hashInt } from './util.js';
-import { TownRng, type RandomState } from './rng.ts';
+import { TownRng } from './rng.ts';
 import { BRIDGE_COST, BUILDINGS, DAY_LENGTH, GAME_TITLE, MAP_SIZES, POP_MILESTONES, RELIEF, ROAD_COST, SIM_STEP, START_FUNDS, TERRAFORM_COST, TERRAIN, TOOL_BY_ID, isTreeDeco } from './config.js';
 import { World, treeDecoValue } from './world.js';
 import { planRoadGrades, planTerraform, planWaterTerrain, tileMax, tileMin } from './terrain.js';
 import { Sim } from './sim.js';
 import { Cars } from './traffic.js';
 import { Fires } from './fire.js';
+import { SAVE_VERSION, checkSave, type NewsLog, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
 export interface Building {
@@ -124,21 +125,6 @@ export interface Plan {
   removeIds?: Set<number>;
 }
 
-// The town as saved, format version 1. The shell adds the camera.
-export interface SavedTown {
-  v: 1;
-  name: string;
-  mode: Mode;
-  funds: number;
-  month: number;
-  year: number;
-  timeOfDay: number;
-  milestone: number;
-  tick: number;
-  rng?: RandomState;  // absent in saves from before the town had seeded streams
-  world: ReturnType<World['serialize']>;
-}
-
 interface Snapshot {
   world: ReturnType<World['snapshot']>;
   funds: number;
@@ -163,6 +149,7 @@ export class Town {
   clock = 0;              // seconds the town has run in this session, in real time, paused or not
   simAcc = 0;             // game seconds toward the next simulation tick
   variantSalt = 0;        // changes with each building placed, so that neighbours look different
+  news: NewsLog = { next: 1, items: [] };
   readonly undoStack: Snapshot[] = [];
   readonly redoStack: Snapshot[] = [];
   private readonly listeners: Array<(e: TownEvent) => void> = [];
@@ -189,12 +176,13 @@ export class Town {
 
   // ---- City lifecycle ---------------------------------------------------
 
-  private resetWorld(world: World, rng?: RandomState): void {
-    this.rng = new TownRng(world.seed, rng);
+  private resetWorld(world: World, rng: TownRng): void {
+    this.rng = rng;
     this.world = world;
     this.clock = 0;
     this.variantSalt = 0;
     this.simAcc = 0;
+    this.news = { next: 1, items: [] };
     this.sim.reset();
     this.cars.clear();
     this.fires.reset();
@@ -205,7 +193,8 @@ export class Town {
   newCity(opts: CityOptions): void {
     const n = (MAP_SIZES as Record<string, number>)[opts.size] || 64;
     const relief = (RELIEF as Record<string, string>)[opts.relief] ? opts.relief : 'rolling';
-    this.resetWorld(World.generate(n, opts.seed >>> 0, opts.style, relief));
+    const world = World.generate(n, opts.seed >>> 0, opts.style, relief);
+    this.resetWorld(world, new TownRng(world.seed));
     this.name = opts.name;
     this.mode = opts.mode === 'budget' ? 'budget' : 'sandbox';
     this.funds = this.mode === 'budget' ? START_FUNDS : 0;
@@ -216,31 +205,42 @@ export class Town {
     this.sim.recompute();
   }
 
-  // What it takes to carry on later. Traffic, fires, the simulation's maps and the undo history
-  // are not kept.
+  // What it takes to carry on later (saves.ts). Vehicles, the simulation's maps and trips, the
+  // undo history and this session's clock are not kept.
   toSave(): SavedTown {
     return {
-      v: 1, name: this.name, mode: this.mode, funds: this.funds, month: this.month, year: this.year,
-      timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick,
-      rng: this.rng.toSave(), world: this.world.serialize(),
+      v: SAVE_VERSION, name: this.name, mode: this.mode, funds: this.funds, month: this.month, year: this.year,
+      timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick, simAcc: this.simAcc,
+      variantSalt: this.variantSalt, rng: this.rng.toSave(), world: this.world.serialize() as SavedWorld,
+      fires: this.fires.toSave() as SavedFires, news: { next: this.news.next, items: this.news.items.map((item) => ({ ...item })) },
     };
   }
 
   // Carries on from a saved town (d as parsed from the save, so not yet trusted), exactly as it
-  // was saved. Returns false for a save in another format; throws on a damaged one.
-  fromSave(d: any): boolean {
-    if (d.v !== 1) return false;
-    this.resetWorld(World.deserialize(d.world), d.rng);
-    this.name = d.name || GAME_TITLE;
-    this.mode = d.mode === 'budget' ? 'budget' : 'sandbox';
-    this.funds = +d.funds || 0;
-    this.month = d.month | 0;
-    this.year = d.year | 0 || new Date().getFullYear();
-    this.timeOfDay = +d.timeOfDay || 0.33;
-    this.milestone = d.milestone | 0;
-    this.sim.tick = d.tick | 0;
+  // was saved: no time passes, nothing is paid, and the figures are refreshed for the town as it
+  // stands. Burning buildings and trees keep burning, and engines are sent again at the next fire
+  // tick; with fires off, they go out. Throws a SaveError, and changes nothing, for a save from
+  // another version or one that fails a check (saves.ts).
+  fromSave(d: unknown): void {
+    const { saved, world, rng } = checkSave(d);
+    this.resetWorld(world, rng);
+    this.name = saved.name;
+    this.mode = saved.mode;
+    this.funds = saved.funds;
+    this.month = saved.month;
+    this.year = saved.year;
+    this.timeOfDay = saved.timeOfDay;
+    this.milestone = saved.milestone;
+    this.sim.tick = saved.tick;
+    this.simAcc = saved.simAcc;
+    this.variantSalt = saved.variantSalt;
+    this.news = { next: saved.news.next, items: saved.news.items.map((item) => ({ ...item })) };
+    this.fires.restore(saved.fires);
+    // Fires go out before the maps are built, so that a station that was burning covers its area.
+    if (!this.settings.fires) this.fires.extinguishAll();
     this.sim.recompute();
-    return true;
+    // The crime map from the buildings' own crime, which a tick rebuilds every four ticks.
+    this.sim.computeCrimeMap();
   }
 
   // ---- Time -----------------------------------------------------------------
@@ -520,8 +520,10 @@ export class Town {
     return true;
   }
 
-  // After any change to the map: the simulation recomputes its networks and maps.
+  // After any change to the map: burning trees that went with it are forgotten, and the simulation
+  // recomputes its networks and maps.
   afterChange(): void {
+    this.fires.forgetGoneTrees();
     this.sim.markDirty();
     this.sim.recompute();
     this.emit({ type: 'changed' });

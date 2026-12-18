@@ -500,7 +500,7 @@ export class UI {
     const menu = this.$('menu');
     const items = [
       ['plus', 'New city\u2026', () => this.openModal('newcity')],
-      ['save', 'Save now', () => { if (this.game.saveGame()) this.toast('City saved'); else this.toast('Could not save (storage full or blocked)', 'bad'); }],
+      ['save', 'Save now', () => this.game.saveNow()],
       ['camera', 'Screenshot', () => this.game.screenshot()],
       ['help', 'How to play', () => this.openModal('help')],
     ];
@@ -786,6 +786,7 @@ export class UI {
     this.game.modalOpen = true;
     this.game.cancelDrag();
     if (kind === 'welcome') dlg.innerHTML = this.welcomeHtml();
+    else if (kind === 'kept') dlg.innerHTML = this.keptHtml();
     else if (kind === 'help') dlg.innerHTML = this.helpHtml();
     else if (kind === 'newcity') dlg.innerHTML = this.newCityHtml();
     dlg.dataset.kind = kind;
@@ -814,6 +815,22 @@ export class UI {
       </ul>
       <p class="muted">Drag with the Select tool or the right mouse button to move around, scroll or pinch to zoom, and press <kbd>Q</kbd> <kbd>E</kbd> to turn the view. Press <kbd>H</kbd> for all controls.</p>
       <div class="actions"><button type="button" class="primary" data-act="close">Start building</button></div>`;
+  }
+
+  // At startup, when the saved city couldn't be opened: it is kept, and this town isn't saved over it.
+  keptHtml() {
+    const kept = this.game.slot.kept;
+    const startAgain = 'To start saving again, start a new city from the menu: the old save is then set aside, not deleted.';
+    const [title, text] = kept === 'newer'
+      ? [`Your city was saved by a newer version of ${GAME_TITLE}`,
+        'This version can\u2019t open it, so it\u2019s kept as it was, and this town won\u2019t be saved over it. To play it, open the newest version: reloading the page usually gets it.']
+      : kept === 'unreadable'
+        ? ['Your saved city couldn\u2019t be read', `The browser wouldn\u2019t let the game read it. It\u2019s kept as it was, and this town won\u2019t be saved over it. ${startAgain}`]
+        : ['Your saved city couldn\u2019t be opened', `It may be damaged. It\u2019s kept as it was, and this town won\u2019t be saved over it. ${startAgain}`];
+    return `
+      <h2>${escapeHtml(title)}</h2>
+      <p>${escapeHtml(text)}</p>
+      <div class="actions"><button type="button" class="primary" data-act="close">Play anyway</button></div>`;
   }
 
   helpHtml() {
