@@ -37,6 +37,7 @@ test('an empty town, a small town and a large town get advice consistent with th
   const small = figuresNow(street, 1, 1, 0);
   assert.match(demandInfo('r', small).state, /Wants homes/);
   assert.match(demandInfo('r', small).advice, /Add Commerce or Industry/);
+  assert.equal(demandInfo('r', figuresNow(street, 2, 2, 0)).split, '', 'a disconnected, empty road is not a second job market');
   for (let i = 0; i < 6; i++) add(BT.TOWER, 330);
   const large = figuresNow(street, 1, 12, 0);
   assert.match(demandInfo('r', large).state, /Needs jobs/);
@@ -56,11 +57,11 @@ test('a station still hiring is not told to add homes unless its own roads are s
   const station = { type: BT.FIRE, occ: 0, comp: 0, road: true, fire: 0 };
   const people = { ...station, type: BT.TOWER, occ: 300 };
   const net = () => figuresNow(new Map<number, MarketBuilding>([[1, station], [2, people]]), 1, 1, 0).networks[0];
-  assert.match(localNote(station, net(), false), /^Hiring.*Coverage grows/);
+  assert.match(localNote(station, net(), false), /^Hiring.*Cover grows/);
   people.occ = 10;
-  assert.match(localNote(station, net(), true), /Short of workers.*No coverage.*connect/);
+  assert.match(localNote(station, net(), true), /Short of workers.*No cover.*connect/);
   station.occ = 2;
-  assert.match(localNote(station, net(), false), /Coverage is limited/);
+  assert.match(localNote(station, net(), false), /Cover is limited/);
   people.occ = 0;
   assert.match(localNote(station, net(), false), /^No local job seekers/);
 });

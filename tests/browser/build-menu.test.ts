@@ -51,9 +51,6 @@ test('demand bars and cards explain the paused town without changing it', async 
     await choices.last().click();
     assert.ok(await menu.isHidden());
     assert.equal(await page.locator('.cat[data-group="commerce"]').getAttribute('data-shows'), 'mall');
-    await page.keyboard.press('Space');
-    assert.ok(await page.locator('#speedButtons [data-speed="1"].active').isVisible());
-    await page.keyboard.press('Space');
     await page.keyboard.press('5');
     assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.tool), 'factory');
     await page.keyboard.press('Escape');
@@ -72,6 +69,9 @@ test('demand bars and cards explain the paused town without changing it', async 
     assert.match(await menu.innerText(), /Shop and office jobs 24/);
     assert.match(await page.locator('#stJobs').innerText(), /\/ 24/);
     assert.equal(await c.locator('i').evaluate(i => getComputedStyle(i).backgroundColor), 'rgb(90, 169, 240)');
+    await choices.first().click();
+    await page.keyboard.press('Space');
+    assert.ok(await page.locator('#speedButtons [data-speed="1"].active').isVisible());
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -123,6 +123,21 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
       assert.equal(await build.isVisible(), width <= 640);
       assert.ok(await page.locator('#toolbar').evaluate(t => t.scrollWidth === t.clientWidth));
       assert.ok(await page.locator('.rci').evaluateAll(bars => bars.every(b => b.clientWidth >= 24 && b.clientHeight >= 24)));
+    }
+    const cardFits = () => menu.evaluate(fly => {
+      const card = fly.querySelector('.tool-card[aria-hidden=false]')!.getBoundingClientRect();
+      const panel = fly.getBoundingClientRect();
+      return card.top >= panel.top && card.bottom <= panel.bottom && card.left >= panel.left && card.right <= panel.right;
+    });
+    for (const [width, height] of [[740, 360], [844, 390], [915, 412], [568, 320]]) {
+      await page.setViewportSize({ width, height });
+      await page.locator('.rci[data-group="homes"]').tap();
+      assert.ok(await cardFits(), `Homes card at ${width}x${height}`);
+      if (width <= 640) await menu.getByRole('tab', { name: 'Services' }).tap();
+      else await page.locator('.cat[data-group="services"]').tap();
+      await menu.locator('[data-tool="police"]').tap();
+      assert.ok(await cardFits(), `Police card at ${width}x${height}`);
+      await page.keyboard.press('Escape');
     }
     assert.deepEqual(errors, []);
   } finally {

@@ -64,13 +64,13 @@ const catalog = {
     ...base, group: 'homes', label: 'Apartments', shortcut: '2', art: BT.APARTMENT,
     key: 'apartment', name: 'Apartments', size: 1, cost: 600, kind: 'res', residents: 60, variants: 4, height: 2.75, fireRisk: 1.5,
     does: 'The most residents per tile and per dollar.',
-    build: 'Use where land near jobs is scarce.',
+    build: 'Use on streets with little room to grow.',
   },
   [BT.TOWER]: {
     ...base, group: 'homes', label: 'High-Rise', art: BT.TOWER,
     key: 'tower', name: 'High-Rise', size: 3, cost: 6000, kind: 'res', residents: 360, variants: 2, height: 4.6, fireRisk: 2,
-    does: 'One street serves the entire block.',
-    build: 'Choose a deep lot near a major employer.',
+    does: 'Fills a deep lot from one street.',
+    build: 'Connect it to plenty of jobs.',
   },
   [BT.SHOP]: {
     ...base, group: 'commerce', label: 'Shop', shortcut: '3', art: BT.SHOP,
@@ -105,7 +105,7 @@ const catalog = {
     key: 'park', name: 'Park', size: 1, cost: 150, kind: 'park', upkeep: 10, variants: 4, height: 1.0, fireRisk: 0,
     effects: { map: 'park', radius: 5, strength: 1 },
     does: 'Homes within {reach} tiles gain up to {closest} happiness points, or {cap} with multiple parks.',
-    build: 'Use near factories to offset pollution.',
+    build: 'Place among homes exposed to factory pollution.',
   },
   [BT.POLICE]: {
     ...base, group: 'services', label: 'Police', shortcut: '8', art: BT.POLICE, needsStaff: true,
@@ -145,3 +145,10 @@ const catalog = {
 
 // Keep the exact definition for BT constants while allowing placed buildings' numeric type.
 export const BUILDINGS: typeof catalog & { readonly [type: number]: BuildingDef } = catalog;
+
+// Dispatch checks eligibility separately. Even a skeleton crew can send one vehicle.
+export function dispatchLimit(station: { type: number; occ: number }): number {
+  const def = BUILDINGS[station.type];
+  if (def.kind !== 'service') throw new Error(`${def.name} is not a station`);
+  return Math.max(1, Math.round(def.vehicles * station.occ / def.jobs));
+}

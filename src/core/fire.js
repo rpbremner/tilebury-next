@@ -4,6 +4,7 @@
    neighboring buildings and trees, and from tree to tree. The flames and smoke are the view's
    (Particles.fireEffects), drawn from the buildings and trees burning here. */
 import { BT, BUILDINGS, isTreeDeco } from './config.js';
+import { dispatchLimit } from './catalog.ts';
 import { DIRS } from './world.js';
 
 const FIRE_RATE = 1 / 60000;   // chance per second that a building of fire risk 1 catches fire
@@ -141,7 +142,7 @@ export class Fires {
     const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
     const dist = (st) => Math.abs(st.x + st.size / 2 - cx) + Math.abs(st.y + st.size / 2 - cy);
     const options = town.sim.stations.fire.filter(st => st !== b && st.fire <= 0 && world.buildings.get(st.id) === st &&
-      cars.outFrom(st.id) < Math.max(1, Math.round(ENGINES_PER_STATION * st.occ / BUILDINGS[st.type].jobs)));
+      cars.outFrom(st.id) < dispatchLimit(st));
     options.sort((p, q) => dist(p) - dist(q));
     for (const st of options) {
       if (have >= wanted) break;

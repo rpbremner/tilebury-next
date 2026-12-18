@@ -1,12 +1,13 @@
 /* DOM interface: HUD, toolbar with category flyouts, data views and their legend, menu,
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
-import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
+import { BRIDGE_COST, BRIDGE_UPKEEP, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, ROAD_UPKEEP, START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
+import { dispatchLimit } from '../core/catalog.ts';
 import { networkOf } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { buildingIcon } from '../view/sprites.js';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
-import { buildingCard, demandInfo, landscapeHint, lockMessage, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
+import { activeNetworks, buildingCard, demandInfo, landscapeHint, lockMessage, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
 import { happinessChips, localNote, networkText, taxText } from './inspector.ts';
 import { MUSIC_TRACKS } from './audio.js';
 
@@ -494,6 +495,7 @@ export class UI {
         const repeat = this.tappedTool === t.id;
         this.cardTool = t.id;
         this.showCard(t.id);
+        if (this.isTouch(e) && !repeat) card.scrollIntoView({ block: 'nearest' });
         if (lock) return;
         game.setTool(t.id);
         if (!this.isTouch(e) || repeat) this.closeFlyout();
@@ -881,7 +883,10 @@ export class UI {
     }
     if (def.kind === 'service') {
       const name = b.type === BT.FIRE ? 'Fire engines out' : 'Patrol cars out';
-      rows.push([name, `${game.cars.outFrom(b.id)} / ${def.vehicles}`, '']);
+      const out = game.cars.outFrom(b.id);
+      const limit = b.road && !b.fire && b.occ ? dispatchLimit(b) : 0;
+      // Vehicles sent before the staff changed can still be returning.
+      rows.push([name, limit && out <= limit ? `${out} / ${limit}` : String(out), '']);
     }
     if (def.kind === 'res' || def.kind === 'com' || def.kind === 'ind') {
       rows.push(['Crime', b.crime < 0.15 ? 'Low' : (b.crime < 0.35 ? 'Moderate' : 'High'), bar(b.crime, 1, 'bad')]);
@@ -890,7 +895,7 @@ export class UI {
       const ruin = game.fires.ruinAt(b);
       rows.push(['Fire damage', `${Math.round(100 * Math.min(1, b.burn / ruin))}%`, bar(b.burn, ruin, 'bad')]);
     }
-    if (def.residents || def.jobs) {
+    if (game.mode === 'budget' && (def.residents || def.jobs)) {
       const rate = def.residents ? TAX_PER_RESIDENT : TAX_PER_WORKER;
       rows.push(['Taxes', `${taxText(b.occ * rate)}/mo`, '']);
     }
@@ -898,7 +903,7 @@ export class UI {
     if (net && (def.residents || def.jobs)) rows.push(['On its roads', networkText(net), '']);
     if (def.kind === 'res') factors = happinessChips(b, game.sim.factorsFor(b), net);
     else if (def.needsRoad) factors.push(b.road ? ['good', 'Road access'] : ['bad', 'No road access']);
-    const note = game.fires.status(b) || localNote(b, net, figures.networks.length > 1);
+    const note = game.fires.status(b) || localNote(b, net, activeNetworks(figures) > 1);
     const html = JSON.stringify([rows, factors, note]);
     if (this.shown.insp === html) return;
     this.shown.insp = html;
@@ -1083,7 +1088,7 @@ export class UI {
       <p>Click a bar to open its menu. Above the line means the town wants more. Below it, the bar turns red.</p>
       <p><b>R</b> compares jobs with job seekers. Small towns get a head start. A higher bar and happier residents help homes fill up. If the bar turns red, add jobs on roads that serve homes.</p>
       <p><b>C</b> (shops and offices) and <b>I</b> (factories) compare jobs with population. These bars are guides only.</p>
-      <p><b>Money.</b> Residents pay ${taxText(TAX_PER_RESIDENT)} a month each in taxes and workers ${taxText(TAX_PER_WORKER)}. Services have monthly upkeep.</p>
+      <p><b>Budget.</b> Monthly taxes: ${taxText(TAX_PER_RESIDENT)} per resident and ${taxText(TAX_PER_WORKER)} per worker. Upkeep covers services, roads (${taxText(ROAD_UPKEEP)} per tile) and bridges (${taxText(BRIDGE_UPKEEP)} per tile).</p>
       <h3>Tools</h3>
       <table class="keys tools">${toolRows}</table>
       <h3>How the town grows</h3>

@@ -30,7 +30,7 @@ export function buildingCard(def: BuildingDef) {
 
 export function landscapeHint(id: string, hint: string) {
   return id === 'trees' || id === 'water'
-    ? `${hint} Trees and water within ${VIEW_REACH} tiles add up to ${POINTS.nature} happiness points.`
+    ? `${hint} Trees and water within ${VIEW_REACH} tiles of a home add up to ${POINTS.nature} happiness points.`
     : hint;
 }
 
@@ -38,9 +38,8 @@ export function upkeepSuffix(def: BuildingDef, count = 1) {
   return def.upkeep && count ? ` + ${fmtMoney(def.upkeep * count)}/mo` : '';
 }
 
-// Count existing homes in range, not an uncapped gain or a promise of staffing.
-// Sample each home's central tile once, as Sim.factorsFor does. Work is bounded
-// by one building's radius, regardless of city size.
+// Count each existing building at its central tile, as the influence maps do.
+// A station's local cover is separate from vehicles traveling on its roads.
 export function placementHint(plan: Plan, world: World): string {
   if (!plan.type || plan.bad || plan.count !== 1) return '';
   const def = BUILDINGS[plan.type];
@@ -50,16 +49,19 @@ export function placementHint(plan: Plan, world: World): string {
   const { x, y } = plan.ghosts?.[0] ?? plan;
   if (!r || x === undefined || y === undefined) return '';
   const cx = x + def.size / 2, cy = y + def.size / 2;
-  let homes = 0;
+  let count = 0;
   for (let ty = Math.max(0, Math.floor(cy - r)); ty < Math.min(world.n, cy + r); ty++) {
     for (let tx = Math.max(0, Math.floor(cx - r)); tx < Math.min(world.n, cx + r); tx++) {
       const b = world.buildingAt(tx, ty);
-      if (!b || BUILDINGS[b.type].kind !== 'res' || tx !== b.x + (b.size >> 1) || ty !== b.y + (b.size >> 1)) continue;
-      if ((tx + 0.5 - cx) ** 2 + (ty + 0.5 - cy) ** 2 <= r * r) homes++;
+      if (!b || tx !== b.x + (b.size >> 1) || ty !== b.y + (b.size >> 1)) continue;
+      const target = BUILDINGS[b.type];
+      if (def.kind === 'service' ? def.cover === 'fire' && !target.fireRisk : target.kind !== 'res') continue;
+      if ((tx + 0.5 - cx) ** 2 + (ty + 0.5 - cy) ** 2 <= r * r) count++;
     }
   }
-  const range = pollution ? 'pollution range' : def.needsStaff ? 'range with a road and staff' : 'park range';
-  return `${fmtInt(homes)} home${homes === 1 ? '' : 's'} in ${range}`;
+  const plural = count === 1 ? '' : 's';
+  if (def.kind === 'service') return `Once staffed: ${fmtInt(count)} building${plural} in range`;
+  return `${fmtInt(count)} home${plural} in ${pollution ? 'pollution' : 'park'} range`;
 }
 
 // The catalog has no unlock requirements yet. Keep a locked choice available for reading.
@@ -74,11 +76,16 @@ export function menuChoice(tools: readonly Tool[], last: string | undefined, all
   return tools.find(t => t.id === last && available(t)) ?? tools.find(available) ?? tools[0];
 }
 
+// A road stub with neither residents nor jobs isn't another job market.
+export function activeNetworks(f: TownFigures): number {
+  return f.networks.reduce((count, n) => (n.residents || n.jobs) ? count + 1 : count, 0);
+}
+
 export function demandInfo(bar: keyof Demand, f: TownFigures) {
   const value = f.demand[bar];
   const up = value >= 0.05, down = value <= -0.05;
   if (bar === 'r') {
-    const seekers = Math.round(f.labor);
+    const seekers = Math.round(f.labor), networks = activeNetworks(f);
     const advice = !f.jobs && !seekers ? 'Start with a road and a few homes.'
       : f.jobs < seekers ? 'Add Commerce or Industry on roads that serve homes.'
       : up ? 'Build on streets with jobs.' : '';
@@ -87,8 +94,8 @@ export function demandInfo(bar: keyof Demand, f: TownFigures) {
       numbers: `Jobs ${fmtInt(f.jobs)} \u00b7 Job seekers ${fmtInt(seekers)}`,
       meaning: 'A higher bar helps homes fill up. Small towns get a head start.',
       advice,
-      split: f.networks.length > 1
-        ? `${fmtInt(f.networks.length)} separate road networks. People only work on their own.` : '',
+      split: networks > 1
+        ? `${fmtInt(networks)} separate road networks. People can\u2019t commute between them.` : '',
     };
   }
   const commerce = bar === 'c';

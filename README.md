@@ -16,7 +16,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
   - Commerce (C): Shop, Office Tower (2×2), Shopping Mall (3×3);
   - Industry (I): Factory (2×2);
   - Services: Park, Town Hall (2×2), Stadium (4×4), Police Station (2×2), Fire Station (2×2).
-- **Building cards**: point at or tap a building in its menu to see what it does, where to put it, and what it costs to build and run. When placing a single factory, park or station, the pointer shows how many existing homes are in range.
+- **Building cards**: point at or tap a building in its menu to see what it does, where to put it, and what it costs to build and run. A factory or park previews how many homes are in range. A station previews the buildings it would cover once staffed.
 - **Landscaping**: raise, lower and level the ground (nearby land slopes to meet it), plant trees, dig water, fill land and lay sand. Buildings need fairly level ground.
 - **Camera rotation**: turn the view a quarter at a time to see the city from all four sides.
 - **Simulation**: residents and workers need an adjacent road. People only take jobs on their own road network. Select a building to see the jobs and job seekers on its roads. Select a home to see how parks, shops, civic buildings, views, public safety, pollution, traffic and unemployment affect happiness.

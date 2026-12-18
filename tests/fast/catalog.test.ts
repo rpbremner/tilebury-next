@@ -63,9 +63,8 @@ test('the cards agree with the influence of each building on a neighboring House
     const home = w.addBuilding(BT.HOUSE, x, y, 0, 0);
     const plan = town.plan({ tool: def.key, sx: 20, sy: 20, ex: 20, ey: 20 }, true);
     assert.ok(plan?.count);
-    if (def.kind === 'service' || def.kind === 'park' || def.kind === 'ind') {
-      assert.match(placementHint(plan, w), /^1 home in /);
-    }
+    if (def.kind === 'service') assert.match(placementHint(plan, w), /1 building in range/);
+    if (def.kind === 'park' || def.kind === 'ind') assert.match(placementHint(plan, w), /^1 home in /);
     w.addBuilding(type, 20, 20, 0, def.jobs ?? 0);
     sim.recompute();
     const factor = def.kind === 'service' ? def.cover : def.effects!.map;
@@ -85,6 +84,18 @@ test('the cards agree with the influence of each building on a neighboring House
       if (def.needsStaff && distance <= numbers.fullReach!) assert.equal(map[i], 1, def.name);
     }
   }
+});
+
+test('a station preview counts multi-tile workplaces once and fire cover skips fireproof buildings', () => {
+  const { town } = budgetTown();
+  const w = town.world = new World(48, 4242, 'river');
+  w.addBuilding(BT.FACTORY, 13, 10, 0, 0);
+  w.addBuilding(BT.PARK, 15, 10, 0, 0);
+  w.addBuilding(BT.OFFICE, 30, 10, 0, 0);
+  const hint = (tool: string) => placementHint(town.plan({ tool, sx: 10, sy: 10, ex: 10, ey: 10 }, true)!, w);
+  assert.match(hint('fire'), /1 building in range/);
+  assert.match(hint('police'), /2 buildings in range/);
+  assert.match(hint('factory'), /^0 homes/);
 });
 
 test('comparisons made on the cards are still true of the buildable choices', () => {

@@ -7,6 +7,7 @@
    answer fires (see fire.js). */
 import { clamp, smoothstep } from './util.js';
 import { BUILDINGS, CAR_COLOR_COUNT, LAND_Z } from './config.js';
+import { dispatchLimit } from './catalog.ts';
 import { DIRS } from './world.js';
 import { groundZ } from './terrain.js';
 import { TRAFFIC_HEAVY } from './sim.js';
@@ -594,9 +595,7 @@ export class Cars {
     this.patrolTimer = 2;
     for (const st of this.town.sim.stations.police) {
       if (this.town.world.buildings.get(st.id) !== st) continue;
-      const def = BUILDINGS[st.type];
-      const max = Math.max(1, Math.round(def.vehicles * st.occ / def.jobs));
-      if (this.outFrom(st.id) >= max) continue;
+      if (this.outFrom(st.id) >= dispatchLimit(st)) continue;
       const target = this.patrolTarget(st, null);
       if (!target) continue;
       const urgent = target.crime > 0.45;

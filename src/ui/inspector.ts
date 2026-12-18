@@ -28,10 +28,10 @@ export function localNote(b: MarketBuilding, net: NetworkFigures | null, split: 
     const target = staffTarget(b, net.fill);
     if (target < def.jobs) {
       const why = !seekers ? 'No local job seekers.' : 'Short of workers.';
-      const cover = !def.needsStaff ? '' : !b.occ ? ' No coverage yet.' : ' Coverage is limited.';
+      const cover = !def.needsStaff ? '' : !b.occ ? ' No cover yet.' : ' Cover is limited.';
       return `${why}${cover} Add homes on these roads${connect}`;
     }
-    if (b.occ < target) return 'Hiring.' + (def.needsStaff ? ' Coverage grows as workers arrive.' : '');
+    if (b.occ < target) return 'Hiring.' + (def.needsStaff ? ' Cover grows as workers arrive.' : '');
   } else if (def.kind === 'res' && net.jobless >= 0.1) {
     const missing = seekers - net.jobs;
     const shortfall = net.jobs && missing > 0 ? `Short by ${count(missing, 'job')}. ` : '';
