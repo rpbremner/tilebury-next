@@ -34,12 +34,23 @@ Updated at the end of every round, so that a new session can pick up the work.
     `dist/` (the result then names the checkout's commit, not the one built).
 - Next: the lane split, which is Rob's decision (see the open questions). Then F6, seeded
   randomness, in the features lane, and G1 in the renderer lane.
-- Seen twice, in F5 (one of seven browser runs) and in S (one of five): in one run, the rotation-2
-  pictures differed from the baseline while every digest matched, and the same code passed on the
-  next run. In S all three rotation-2 pictures differed (day, dusk and night: 3,000 to 6,000
-  pixels, by up to 48 of 255) and the other rotations matched. The cause isn't known; with the
-  state identical, it is in the drawing, perhaps the GPU anti-aliasing edges differently. If it
-  happens again, run the test again before looking for a change in the code.
+- Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
+  matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
+  to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
+  guessed here before. Animation frames fall on multiples of 16 ms of Playwright's clock, which
+  starts a few milliseconds in (it counts the real time between its `install` and `pauseAt`, which
+  varies from run to run), and the harness ran the clock 500 ms, 31.25 frames, for each picture.
+  Below 4 ms the four rotations got 31, 31, 31 and 32 frames, as the baseline did; from 4 ms
+  rotation 2 got 32 and rotation 3 got 31, so rotation 2 was drawn a frame later, and the water and
+  stars, which move with the game clock, had moved on. Each picture now runs the clock to a whole
+  frame (`characterize.ts`), which keeps 31, 31, 31 and 32 whatever the offset. With the offset
+  forced, the code before the fix matched the baseline at 3 ms and differed in exactly the three
+  rotation-2 pictures at 4 ms; with the fix, all 13 pictures matched exactly at 3, 4, 8 and 12 ms,
+  with every digest unchanged.
+- Seen once while checking that fix, in the first of nine runs: all 13 pictures differed (150,000
+  to 830,000 pixels each, over the drawn map), while the frames and every digest were right. The
+  next eight passed exactly, two of them run side by side, and Windows logged no display driver
+  reset. Other sessions were using the laptop at the time; the cause isn't known.
 - Commands on Rob's laptop: Autopilot isn't available in Code there, and every command run through
   the agent's PowerShell tool asks Rob first ("allow once" only). Commands run in the session's
   visible terminal panel are allowed for the project, so routine work (checks, tests, commits)
