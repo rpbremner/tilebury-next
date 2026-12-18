@@ -2,6 +2,7 @@
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SAVE_KEY, SETTINGS_KEY } from '../../../src/storage.ts';
 
 export const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 
@@ -27,9 +28,8 @@ export function watch(page: Page): string[] {
   return errors;
 }
 
-// The game's storage keys (src/main.js).
-export const SAVE_KEY = 'tilebury-next.save.v2';
-export const SETTINGS_KEY = 'tilebury-next.settings.v1';
+// The game's storage keys.
+export { SAVE_KEY, SETTINGS_KEY };
 
 // Seed Math.random for the initial map choice and repeatable particles, and mute the page.
 // The town draws from its own streams, seeded by the map in each scenario.

@@ -10,13 +10,16 @@ import { Particles } from './view/particles.js';
 import { Music, Sfx, volumeGain } from './ui/audio.js';
 import { Input } from './ui/input.js';
 import { UI } from './ui/ui.js';
+import { SETTINGS_KEY, SaveSlot } from './storage.ts';
 
-// Storage keys of this version. The original Tilebury keeps its city under 'tilebury.save.v1'.
-// The two are published on different sites, but these keys never touch the original's, so that
-// no change of address can read or overwrite its city. Saves from before version 2 of the saved
-// town, under 'tilebury-next.save.v1', are never loaded.
-const SAVE_KEY = 'tilebury-next.save.v2';
-const SETTINGS_KEY = 'tilebury-next.settings.v1';
+// The browser's storage, or null where the page may not use it.
+function browserStorage() {
+  try {
+    return window.localStorage;
+  } catch (e) {
+    return null;
+  }
+}
 
 function loadSettings() {
   const defaults = { sound: true, sfxLevel: 75, music: true, musicLevel: 50, musicTrack: 0, grid: false, dayNight: true, minimap: true, fires: true };
@@ -54,14 +57,24 @@ class Game {
     this.music = new Music(this);
     this.renderer = new Renderer(this.canvas, this);
 
-    const loaded = this.loadGame();
-    if (!loaded) this.newCity({ name: GAME_TITLE, size: 'medium', style: 'river', relief: 'rolling', mode: 'sandbox', seed: Math.floor(Math.random() * 1e6) });
+    // The saved city (src/storage.ts). A save that can't be opened is kept, and this town isn't
+    // saved over it until the player chooses to start a new city.
+    this.slot = new SaveSlot(browserStorage());
+    this.slot.setAsideOldSave();
+    this.unsavedWarning = null;   // the reason last shown for not saving, until a save goes through
+    const opened = this.loadGame();
+    if (opened !== 'loaded') this.newCity({ name: GAME_TITLE, size: 'medium', style: 'river', relief: 'rolling', mode: 'sandbox', seed: Math.floor(Math.random() * 1e6) }, false);
     this.ui = new UI(this);
     this.input = new Input(this, this.canvas);
     this.ui.onToolChanged();
     this.ui.onSpeedChanged();
     this.ui.update();
-    if (!loaded) this.ui.openModal('welcome');
+    if (opened === 'absent') this.ui.openModal('welcome');
+    else if (opened !== 'loaded') {
+      // The dialog explains, so saves that fail for the same reason don't say it again.
+      this.unsavedWarning = this.savingProblem();
+      this.ui.openModal('kept');
+    }
 
     window.addEventListener('resize', () => this.renderer.resize());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.saveGame(); });
@@ -119,7 +132,11 @@ class Game {
 
   // ---- City lifecycle ---------------------------------------------------
 
-  newCity(opts) {
+  // Replaces the city with a new one. chosen is false for the city the game starts with when it
+  // has no save to open; a city the player chooses first sets aside a save that couldn't be opened,
+  // so that saving can start again (src/storage.ts), or says why it can't.
+  newCity(opts, chosen = true) {
+    if (chosen && !this.slot.replace()) this.unsavedWarning = null;
     this.town.newCity(opts);
     this.particles.clear();
     this.selectedId = 0;
@@ -137,45 +154,74 @@ class Game {
     this.saveGame();
   }
 
-  saveGame() {
+  // Saves the city, unless saving is off (src/storage.ts). True if it was saved. When it can't
+  // save, it says why, once until a save goes through; with quiet, the caller says so.
+  saveGame(quiet = false) {
     if (!this.world) return false;
-    try {
-      const r = this.renderer, { world, ...saved } = this.town.toSave();
-      // The camera is saved too, ahead of the map.
-      const data = { ...saved, camera: { u: r.camU, v: r.camV, zoom: r.targetZoom, rot: r.rot }, world };
-      localStorage.setItem(SAVE_KEY, JSON.stringify(data));
+    const r = this.renderer, { world, ...saved } = this.town.toSave();
+    // The camera is saved too, ahead of the map.
+    const ok = this.slot.write({ ...saved, camera: { u: r.camU, v: r.camV, zoom: r.targetZoom, rot: r.rot }, world });
+    if (ok) {
       this.unsaved = false;
-      return true;
-    } catch (e) {
-      console.warn('Save failed', e);
-      return false;
+      this.unsavedWarning = null;
+    } else {
+      // Not saved yet, so the timer tries again, even while paused.
+      this.unsaved = true;
+      if (quiet) return ok;
+      const why = this.savingProblem();
+      if (!this.slot.kept) console.warn(why, this.slot.problem);
+      if (this.ui && why !== this.unsavedWarning) {
+        this.unsavedWarning = why;
+        this.ui.toast(why, 'bad');
+      }
+    }
+    return ok;
+  }
+
+  // The menu's Save now: saves, then says that it did, or why it couldn't.
+  saveNow() {
+    if (this.saveGame(true)) this.ui.toast('City saved');
+    else this.ui.toast(this.savingProblem(), 'bad');
+  }
+
+  // Why the city isn't being saved, for the player.
+  savingProblem() {
+    switch (this.slot.kept) {
+      case 'newer': return 'Not saving: a newer version of Tilebury saved your city. Open the newest version to play it.';
+      case 'changed': return 'Not saving: this city was saved in another window. Reload the page to carry on from there.';
+      case 'damaged': case 'unreadable': return this.slot.stuck
+        ? 'Not saving: your old save couldn\u2019t be set aside, so it\u2019s kept as it was, and this city won\u2019t be saved.'
+        : 'Not saving, so that your saved city is kept as it was. Start a new city to save again.';
+      default: return 'Couldn\u2019t save: the browser\u2019s storage is full or blocked. The game will keep trying.';
     }
   }
 
+  // Opens the saved city: 'loaded', 'absent', or 'damaged', 'newer' or 'unreadable' for a save
+  // that is kept, unopened, while saving stays off.
   loadGame() {
-    try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (!raw) return false;
-      const d = JSON.parse(raw);
+    let camera = null;
+    const opened = this.slot.open((d) => {
       this.town.fromSave(d);
-      this.particles.clear();
-      const r = this.renderer;
-      r.resize();
-      if (d.camera) {
-        r.rot = (d.camera.rot | 0) & 3;
-        r.setZoomNow(d.camera.zoom || 40);
-        r.camU = +d.camera.u || 0;
-        r.camV = +d.camera.v || 0;
-        r.clampCamera();
-      } else {
-        r.setZoomNow(40);
-        r.centerOn(this.world.n / 2, this.world.n / 2);
-      }
-      return true;
-    } catch (e) {
-      console.warn('Could not load the saved city; starting a new one.', e);
-      return false;
+      camera = d.camera;
+    });
+    if (opened !== 'loaded') {
+      if (opened !== 'absent') console.warn('The saved city could not be opened. It is kept as it was, and this city is not saved.', this.slot.problem);
+      return opened;
     }
+    this.particles.clear();
+    const r = this.renderer;
+    r.resize();
+    if (camera) {
+      r.rot = (camera.rot | 0) & 3;
+      r.setZoomNow(camera.zoom || 40);
+      r.camU = +camera.u || 0;
+      r.camV = +camera.v || 0;
+      r.clampCamera();
+    } else {
+      r.setZoomNow(40);
+      r.centerOn(this.world.n / 2, this.world.n / 2);
+    }
+    return opened;
   }
 
   screenshot() {
