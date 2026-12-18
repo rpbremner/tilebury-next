@@ -150,7 +150,7 @@ and balance work. The renderer has its own session, branch and worktree.
 | Round | Purpose | Done when |
 | --- | --- | --- |
 | G1 | Frame list on the canvas renderer | The scene walk emits sprite and effect records and the canvas back end draws them; screenshots identical to F2's; `render.js` and `sprites.js` split |
-| G2 | WebGL2 sprites | Atlases (a texture array per sprite size) painted by the existing art code, spread over frames or in a worker; one instanced draw in back-to-front order; dusk in one pass; behind a switch. Pixel comparison with the canvas back end in the same run, within an anti-aliasing tolerance |
+| G2 | WebGL2 sprites | Atlases (a texture array per sprite size) painted by the existing art code, spread over frames or in a worker; one instanced draw in back-to-front order; dusk in one pass; behind a switch. Compare pixels with canvas in the same run, within an anti-aliasing tolerance. [Measure speed separately](#performance-benchmarking) |
 | G3 | The rest of the frame in WebGL2 | Ground tiles as textures; ripples, foam, street lights, particles, data views, previews, selection, status icons and screenshots; context loss handled |
 | G4 | Rob looks | WebGL2 becomes the default if Rob agrees; canvas remains the fallback |
 | G5 | Ground on the GPU | Terrain, water, roads (with the 3.8 bridge look), shadows and data views drawn directly; the WebGL2 path drops the ground image cache |
@@ -200,6 +200,23 @@ after S, the first playable menus and features, and approval before WebGL2 becom
   timings on a local GPU, simulation CPU per fixed run, month-close time and save size.
 - Screenshot goldens are compared on Rob's laptop (Edge, real GPU); CI compares digests and runs
   smoke tests, since its software rendering differs slightly in pixels.
+
+### Performance benchmarking
+
+1. **Reserve the machine.** The coordinator schedules one benchmark at a time across all sessions
+   and worktrees on the same computer. Before warm-up, confirm that other benchmarks, heavy balance
+   simulations and browser-intensive jobs have finished. Queue new ones until the comparison ends.
+   Ordinary coding and review can continue.
+2. **Take a fresh G1 baseline.** The original G1 and F6/F7 profiles overlapped, so their timings
+   are provisional. Measure G1 with Canvas again before judging G2 with WebGL2. Keep non-renderer
+   code, city seed, scenario, camera settings, viewport, browser and warm-up identical. Use the
+   same laptop plugged in at the same power setting.
+3. **Run both orders.** Time G1 then G2, then repeat with G2 first and G1 second. Record the
+   revision, active renderer, start and finish times and run order for each profile. Compare frame
+   rates, frame times and hitches within each pair. If the winner changes with the order, report
+   the result as inconclusive.
+4. **Flag interference.** If competing work overlaps a run, mark that comparison provisional.
+   Repeat it on a quiet machine before claiming a speedup or regression.
 
 ## Risks and notes
 

@@ -62,6 +62,8 @@ never touch the original's city.
   pictures (local only). For a change that shouldn't alter play, run it on the commit you start
   from, make the change, then run `npm run test:browser`. After a change that should alter play,
   run it again and give the reason in the commit.
+- Before a benchmark, balance simulation or heavy browser run, check with the coordinator and
+  follow the [performance benchmarking protocol](docs/plan/tech-rebuild.md#performance-benchmarking).
 - `node bench/profile.ts --size large --label <name>` (about 4 minutes, real GPU): frame rates,
   hitches, memory and simulation costs in a developed city; writes `bench/results/`.
   `node bench/compare.ts <before.json> <after.json>` flags anything more than 10% worse.
