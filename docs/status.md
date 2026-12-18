@@ -32,8 +32,20 @@ Updated at the end of every round, so that a new session can pick up the work.
     touch: the laptop's figures vary that much between sessions, so compare runs made back to back.
     To bench an older commit, build it in a worktree of its own and set `TILEBURY_SITE` to its
     `dist/` (the result then names the checkout's commit, not the one built).
-- Next: the lane split, which is Rob's decision (see the open questions). Then F6, seeded
-  randomness, in the features lane, and G1 in the renderer lane.
+  - F6, seeded randomness (below), made in Scout and merged after S. It changes play on purpose:
+    the town no longer shares `Math.random` with sounds and particles, so digests and pictures
+    from before F6 no longer match. The merged code gives F6's own digests and pictures.
+  - F7, first part: the 13 existing building definitions in a typed catalog (below), made in
+    Scout. Same data, digests and pictures as F6.
+  - Speed of F6 and F7 against S, in two back-to-back pairs run in opposite orders while other
+    agents were using the laptop: most figures that `compare.ts` flagged in one pair weren't
+    flagged in the other, and the frame rates changed direction with the order. Two were flagged
+    in both: the heap at the end of the run (29 against 22 MB, then 19 against 11 MB; S's own two
+    runs differ by 11 MB) and the time to take an undo snapshot (0.6 against 0.3 ms, then 0.3
+    against 0.2 ms), whose code F6 and F7 don't touch. Check both again in the next comparison.
+- Next: the rest of F7 (levels, unlock rules, effects and art model in the catalog, read by the
+  menus, tooltips, the inspector and the simulation), then F8 to F10. In Scout, G1 has started
+  from S and B1 from F6, each in a worktree of its own.
 - Seen twice, in F5 (one of seven browser runs) and in S (one of five): in one run, the rotation-2
   pictures differed from the baseline while every digest matched, and the same code passed on the
   next run. In S all three rotation-2 pictures differed (day, dusk and night: 3,000 to 6,000
@@ -83,6 +95,24 @@ Updated at the end of every round, so that a new session can pick up the work.
     differ only from 0.999 to 1, where their dark sprite is drawn opaque; G1 should keep that when
     it moves them.
 
+## Seeded randomness (F6)
+
+- Each town has separate streams for occupancy, traffic, fires, events and planted trees. The same
+  city options, actions and time steps repeat in Node without seeding `Math.random`. The browser
+  baseline changes because the town no longer shares a sequence with sounds and particles, so a
+  local picture baseline recorded before F6 has to be recorded again (`npm run golden`).
+- Saves carry the stream positions in `rng`; a save without them starts from the map seed.
+  Undo doesn't rewind the streams. The load tick and missing active fires still belong to F8.
+- `town.rng.sheepTrade(tile, tradeNumber)` returns a fresh generator for that trade. Use the
+  farm's origin tile, not its building ID. No trading rules or artwork are included.
+
+## Building catalog (F7, existing buildings)
+
+- `src/core/catalog.ts` holds the 13 existing definitions, including ruins. `src/core/config.js`
+  re-exports the same `BT` and `BUILDINGS` objects for existing callers. Saved IDs, tool IDs,
+  prices, capacities, descriptions and sprite metadata are unchanged.
+- This step only moves the existing data. It doesn't add new artwork, levels or unlock rules.
+
 ## Known behavior the harness records (to be fixed by plan, not by accident)
 
 - Reopening a save runs one simulation tick with no time played: in the budget town the tick goes
@@ -91,17 +121,6 @@ Updated at the end of every round, so that a new session can pick up the work.
   `fromSave` loads exactly, and the fast tests check that.
 - Undo and redo put back the whole map and the funds as they were before the action, so undoing
   also takes back the net of any month closed since (fix in F9, which undoes only the action).
-
-## Seeded randomness (F6)
-
-- Each town has separate streams for occupancy, traffic, fires, events and planted trees. The same
-  city options, actions and time steps repeat in Node without seeding `Math.random`. The browser
-  baseline changes because the town no longer shares a sequence with sounds and particles. Run
-  `npm run golden` on the F6 revision for its local pictures.
-- Saves carry the stream positions in `rng`; a save without them starts from the map seed.
-  Undo doesn't rewind the streams. The load tick and missing active fires still belong to F8.
-- `town.rng.sheepTrade(tile, tradeNumber)` returns a fresh generator for that trade. Use the
-  farm's origin tile, not its building ID. No trading rules or artwork are included.
 
 ## Decisions
 
@@ -119,13 +138,6 @@ Updated at the end of every round, so that a new session can pick up the work.
   the public repository download from there; npm on the laptop swaps in the feed), and the check
   rejects internal addresses. Two published commits, 680e92f and 6a8c582, have the feed's
   addresses in their lockfiles; Rob chose to keep the published history as it is.
-
-## Building catalog (F7, existing buildings)
-
-- `src/core/catalog.ts` holds the 13 existing definitions, including ruins. `src/core/config.js`
-  re-exports the same `BT` and `BUILDINGS` objects for existing callers. Saved IDs, tool IDs,
-  prices, capacities, descriptions and sprite metadata are unchanged.
-- This step only moves the existing data. It doesn't add new artwork, levels or unlock rules.
 
 ## Open questions for Rob
 
