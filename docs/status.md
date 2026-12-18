@@ -28,8 +28,14 @@ Updated at the end of every round, so that a new session can pick up the work.
   sample and a test. The lane split that follows needs Rob's agreement.
 - Seen once in F5, in seven browser runs: the rotation-2 pictures differed from the baseline
   (thousands of pixels, by up to 48 of 255) while every digest matched, and the same code passed
-  on the next run. The cause isn't known. If it happens again, run the test again before looking
-  for a change in the code.
+  on the next run. The cause isn't known; with the state identical, it is in the drawing, most
+  likely the GPU anti-aliasing an edge differently. If it happens again, run the test again before
+  looking for a change in the code.
+- Commands on Rob's laptop: Autopilot isn't available in Code there, and every command run through
+  the agent's PowerShell tool asks Rob first ("allow once" only). Commands run in the session's
+  visible terminal panel are allowed for the project, so routine work (checks, tests, commits)
+  goes there; pushes are still asked for first. Helper agents' commands ask too, so command-heavy
+  work isn't delegated.
 - Suggestion for Rob: the published site works over HTTPS, so "Enforce HTTPS" can be switched on
   in the repository's Pages settings; the github.io address redirects to the plain HTTP one today.
 
@@ -53,6 +59,11 @@ Updated at the end of every round, so that a new session can pick up the work.
   there. On these addresses the two versions don't share browser storage, but this version uses
   storage keys of its own anyway (`tilebury-next.save.v1`, `tilebury-next.settings.v1`), so that
   no change of address can touch the original's city. It starts with a fresh city.
+- December 17, 2026: company policy blocks the public npm registry on Rob's laptop, where npm
+  installs through a company feed. The lockfile names the public registry (CI and anyone forking
+  the public repository download from there; npm on the laptop swaps in the feed), and the check
+  rejects internal addresses. Two published commits, 680e92f and 6a8c582, have the feed's
+  addresses in their lockfiles; Rob chose to keep the published history as it is.
 
 ## Open questions for Rob
 

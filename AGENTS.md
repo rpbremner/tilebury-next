@@ -26,8 +26,16 @@ never touch the original's city.
 
 ## Commands
 
-- `npm install` once (Node 24 or later). `npm run dev` serves the game at http://127.0.0.1:8000/
-  and reloads it on every change; `npm run build` writes the site to `dist/`.
+- `npm ci` once (Node 24 or later): it installs exactly what `package-lock.json` lists and leaves
+  the file as it is. `npm run dev` serves the game at http://127.0.0.1:8000/ and reloads it on
+  every change; `npm run build` writes the site to `dist/`.
+- On Rob's laptop, company policy blocks the public npm registry, and npm installs through a
+  company feed that npm's own settings name (outside this repository). The lockfile still names the
+  public registry, and npm swaps in the configured feed when it installs. Installing or updating a
+  package through the feed writes the feed's addresses into `package-lock.json`: run `npm run
+  fix:lockfile` afterwards. Never run `npx` for a package that isn't installed.
+- `npm run verify` (about 2 minutes): everything a commit needs, in one command: the type check,
+  the fast tests, the check for local paths and internal addresses, and the browser tests.
 - `npm run typecheck`: TypeScript's check of every file. JavaScript files are allowed but not
   checked until they are rewritten in TypeScript; TypeScript files are checked strictly. Use only
   syntax that can be stripped (no enums, namespaces or parameter properties): Node runs the tools
@@ -64,12 +72,15 @@ never touch the original's city.
 
 ## Rules that must always hold
 
-- The repository is public, so no file or commit may contain a local path: no drive-letter paths,
-  home or user-profile folders, synced-cloud or app-data folders, or folders of local tools. Name
-  things plainly instead ("Rob's build rules, kept outside this repository"). `npm run
-  check:paths` checks the files and runs in CI; before every push, also run `npm run check:paths
-  -- <remote>/main..HEAD`, which checks every commit being pushed. A path in an unpushed commit
-  is removed by rewriting that commit, not by a later one.
+- The repository is public, so no file or commit may contain a local path or an internal address:
+  no drive-letter paths, home or user-profile folders, synced-cloud or app-data folders, folders of
+  local tools, or company package feeds' hosts, and every download address in `package-lock.json`
+  is the public registry's. Name things plainly instead ("Rob's build rules, kept outside this
+  repository"). `npm run check:paths` checks the files and runs in CI; before every push, also run
+  `npm run check:paths -- <remote>/main..HEAD`, which checks every commit being pushed. A path in
+  an unpushed commit is removed by rewriting that commit, not by a later one. (Two published
+  commits, 680e92f and 6a8c582, have feed addresses in their lockfiles; Rob chose to keep the
+  published history as it is.)
 - Every change to the map bumps `world.version`. The ground image cache (`Renderer.diffGround`), the
   data-view tiles and traffic validation rely on it.
 - Building records and the `bld` tile grid agree: each footprint tile holds its building's ID, and

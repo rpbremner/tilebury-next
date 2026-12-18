@@ -13,7 +13,9 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "node --test \"tests/fast/**/*.test.ts\"",
     "check:paths": "node scripts/check-local-paths.ts",
+    "fix:lockfile": "node scripts/public-lockfile.ts",
     "test:browser": "node --test --test-concurrency=1 \"tests/browser/**/*.test.ts\"",
+    "verify": "npm run typecheck && npm test && npm run check:paths && npm run test:browser",
     "golden": "node tests/browser/update-golden.ts",
     "bench": "node bench/profile.ts"
   },
