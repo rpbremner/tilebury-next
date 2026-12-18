@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BT, BUILDINGS, TOOL_GROUPS } from '../../src/core/config.js';
+import { figuresNow, networkOf, type MarketBuilding } from '../../src/core/economy.ts';
+import { demandInfo, lockMessage, menuChoice } from '../../src/ui/build-info.ts';
+import { happinessChips, localNote, networkText } from '../../src/ui/inspector.ts';
+import { budgetTown, twoNetworkTown } from './lib/towns.ts';
+
+test('the bars use town totals but inspector advice and points follow each disconnected street', () => {
+  const { town, home, shop, neighbor } = twoNetworkTown();
+  const f = town.sim.figures, r = demandInfo('r', f);
+  assert.match(r.state, /Wants homes/);
+  assert.equal(r.numbers, 'Jobs 32 \u00b7 Job seekers 43');
+  assert.match(r.advice, /Add Commerce or Industry/);
+  assert.match(r.split, /2 separate road networks/);
+  assert.match(demandInfo('c', f).numbers, /jobs 32 .*Wanted about 28 \(for 79 residents\)/);
+  const first = networkOf(f, home)!, second = networkOf(f, shop)!;
+  assert.equal(networkText(first), '41 job seekers \u00b7 0 jobs');
+  assert.match(localNote(home, first, true), /Add workplaces.*connect/);
+  assert.equal(networkText(second), '3 job seekers \u00b7 32 jobs');
+  assert.match(localNote(shop, second, true), /Short of workers.*Add homes.*connect/);
+  assert.equal(localNote(neighbor, networkOf(f, neighbor), true), '');
+  const chips = (b: typeof home) => happinessChips(b, town.sim.factorsFor(b), networkOf(f, b)).flat().join(' ');
+  assert.match(chips(home), /\u2212 25 Unemployment/);
+  assert.doesNotMatch(chips(neighbor), /Unemployment/);
+  const cutOff = { ...home, comp: -1, road: false };
+  assert.match(chips(cutOff), /\u2212 60 No road/);
+  assert.doesNotMatch(chips(cutOff), /Unemployment/);
+});
+
+test('an empty town, a small town and a large town get advice consistent with the displayed numbers', () => {
+  const { town } = budgetTown();
+  assert.match(demandInfo('r', town.sim.figures).advice, /Start with a road/);
+  const street = new Map<number, MarketBuilding>();
+  const add = (type: number, occ: number) => street.set(street.size, { type, occ, comp: 0, road: true, fire: 0 });
+  add(BT.APARTMENT, 36);
+  const small = figuresNow(street, 1, 1, 0);
+  assert.match(demandInfo('r', small).state, /Wants homes/);
+  assert.match(demandInfo('r', small).advice, /Add Commerce or Industry/);
+  for (let i = 0; i < 6; i++) add(BT.TOWER, 330);
+  const large = figuresNow(street, 1, 12, 0);
+  assert.match(demandInfo('r', large).state, /Needs jobs/);
+  assert.match(demandInfo('r', large).numbers, /Job seekers 1,109/);
+  for (const bar of ['c', 'i'] as const) {
+    const guide = demandInfo(bar, large);
+    assert.match(guide.meaning, /Guide only/);
+    assert.match(guide.numbers, bar === 'c' ? /Wanted about 512/ : /Wanted about 613/);
+    assert.match(guide.numbers, /2,016 residents/);
+    for (const [value, status] of [[-0.05, 'More than needed'], [-0.049, 'About right'], [0.05, 'Wants more']] as const) {
+      assert.ok(demandInfo(bar, { ...large, demand: { ...large.demand, [bar]: value } }).state.includes(status));
+    }
+  }
+});
+
+test('a station still hiring is not told to add homes unless its own roads are short of workers', () => {
+  const station = { type: BT.FIRE, occ: 0, comp: 0, road: true, fire: 0 };
+  const people = { ...station, type: BT.TOWER, occ: 300 };
+  const net = () => figuresNow(new Map<number, MarketBuilding>([[1, station], [2, people]]), 1, 1, 0).networks[0];
+  assert.match(localNote(station, net(), false), /^Hiring.*Coverage grows/);
+  people.occ = 10;
+  assert.match(localNote(station, net(), true), /Short of workers.*No coverage.*connect/);
+  station.occ = 2;
+  assert.match(localNote(station, net(), false), /Coverage is limited/);
+  people.occ = 0;
+  assert.match(localNote(station, net(), false), /^No local job seekers/);
+});
+
+test('empty groups stay hidden and a fully locked group still has a thumbnail but not a usable tool', () => {
+  assert.ok(!TOOL_GROUPS.some(g => g.id === 'farms'));
+  const homes = TOOL_GROUPS.find(g => g.id === 'homes')!.tools;
+  const industry = TOOL_GROUPS.find(g => g.id === 'industry')!.tools;
+  try {
+    // Exercise future locks on real tools without introducing progression to the game.
+    Object.assign(BUILDINGS[BT.HOUSE], { unlock: 'Try another home.' });
+    Object.assign(BUILDINGS[BT.FACTORY], { unlock: 'Build a road.' });
+    assert.equal(menuChoice(homes, 'house', false).id, 'apartment');
+    assert.equal(menuChoice(homes, 'tower', false).id, 'tower');
+    const picture = menuChoice(industry, undefined, false);
+    assert.equal(picture.id, 'factory');
+    assert.equal(lockMessage(picture.building, false), 'Locked: Build a road.');
+    assert.equal(lockMessage(picture.building, true), '');
+  } finally {
+    for (const type of [BT.HOUSE, BT.FACTORY]) Object.assign(BUILDINGS[type], { unlock: null });
+  }
+});

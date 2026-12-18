@@ -126,6 +126,7 @@ class Game {
         this.saveTimer = Math.min(this.saveTimer, 3);
         this.planCache = null;
         if (this.selectedId && !this.world.buildings.has(this.selectedId)) this.select(0);
+        if (this.hoverScreen) this.refreshCursor();
         if (this.ui) this.ui.update();
         break;
     }

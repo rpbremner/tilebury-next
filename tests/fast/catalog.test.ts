@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BT, BUILDINGS } from '../../src/core/catalog.ts';
+import { BT, BUILDINGS, type BuildingDef } from '../../src/core/catalog.ts';
 import * as config from '../../src/core/config.js';
+import { BASE_HAPPINESS, POINTS, effectNumbers } from '../../src/core/effects.ts';
+import { World } from '../../src/core/world.js';
+import { buildingCard, placementHint } from '../../src/ui/build-info.ts';
 import { budgetTown, findSite } from './lib/towns.ts';
 
 test('saved type numbers resolve to the same buildings through config and the catalog', () => {
@@ -43,4 +46,60 @@ test('each building except ruins has one tool that plans its footprint at the ca
     assert.equal(plan.cost, def.cost, def.key);
   }
   assert.deepEqual([...missing], [BT.RUINS]);
+});
+
+test('the cards agree with the influence of each building on a neighboring House', () => {
+  for (const type of Object.values(BT)) {
+    const def: BuildingDef = BUILDINGS[type], card = buildingCard(def);
+    assert.doesNotMatch(JSON.stringify(card), /\{\w+\}|undefined|\u2014|colour|centre|neighbour|flats|tower block/i);
+    const numbers = effectNumbers(def);
+    if (!numbers) continue;
+    const { town } = budgetTown();
+    // Bare, flat land isolates one source, with a road for the house and one for the station.
+    const w = town.world = new World(48, 4242, 'river');
+    const sim = town.sim, x = 20 + def.size, y = 20 + (def.size >> 1);
+    w.addRoad(19, 20);
+    w.addRoad(x + 1, y);
+    const home = w.addBuilding(BT.HOUSE, x, y, 0, 0);
+    const plan = town.plan({ tool: def.key, sx: 20, sy: 20, ex: 20, ey: 20 }, true);
+    assert.ok(plan?.count);
+    if (def.kind === 'service' || def.kind === 'park' || def.kind === 'ind') {
+      assert.match(placementHint(plan, w), /^1 home in /);
+    }
+    w.addBuilding(type, 20, 20, 0, def.jobs ?? 0);
+    sim.recompute();
+    const factor = def.kind === 'service' ? def.cover : def.effects!.map;
+    const delta = sim.factorsFor(home)[factor] * POINTS[factor];
+    assert.equal(Math.round(Math.abs(delta)), numbers.closest, def.name);
+    assert.match(card.does, new RegExp(`within ${numbers.reach} tiles`), def.name);
+    assert.match(card.does, new RegExp(`up to ${numbers.closest} (happiness )?points`), def.name);
+    const start = home.happy;
+    sim.step();
+    assert.ok(Math.abs(home.happy - (start + (BASE_HAPPINESS + delta - start) * 0.3)) < 1e-6, def.name);
+
+    // Check the whole boundary, not just one tile beside the source.
+    const map = sim.maps![factor], center = 20 + def.size / 2;
+    for (let i = 0; i < map.length; i++) {
+      const distance = Math.hypot(i % w.n + 0.5 - center, Math.floor(i / w.n) + 0.5 - center);
+      assert.equal(map[i] > 0, def.needsStaff ? distance < numbers.reach : distance <= numbers.reach, `${def.name} at ${distance}`);
+      if (def.needsStaff && distance <= numbers.fullReach!) assert.equal(map[i], 1, def.name);
+    }
+  }
+});
+
+test('comparisons made on the cards are still true of the buildable choices', () => {
+  const defs: BuildingDef[] = Object.values(BUILDINGS);
+  function best(type: number, score: (b: BuildingDef) => number) {
+    const target = BUILDINGS[type];
+    for (const other of defs) {
+      if (other !== target && other.group) assert.ok(score(target) > score(other), `${target.name} versus ${other.name}`);
+    }
+  }
+  best(BT.HOUSE, b => b.residents ? 1 / b.cost : 0);
+  best(BT.APARTMENT, b => (b.residents ?? 0) / b.cost);
+  best(BT.APARTMENT, b => (b.residents ?? 0) / (b.size * b.size));
+  best(BT.OFFICE, b => (b.jobs ?? 0) / b.cost);
+  best(BT.MALL, b => b.effects?.map === 'shop' ? b.effects.radius : 0);
+  best(BT.STADIUM, b => effectNumbers(b)?.reach ?? 0);
+  best(BT.FACTORY, b => b.fireRisk * b.size);
 });

@@ -130,7 +130,7 @@ export class Input {
       if (key === 'Escape') game.ui.closeModal();
       return;
     }
-    if (e.defaultPrevented || (key === ' ' && tag === 'BUTTON' && t.matches(':focus-visible'))) return;
+    if (e.defaultPrevented) return;
     // Shortcuts work everywhere except while typing. Space still toggles a focused menu switch, and
     // the arrow, Home, End and Page keys still move a focused volume slider.
     const type = tag === 'INPUT' ? t.type : '';

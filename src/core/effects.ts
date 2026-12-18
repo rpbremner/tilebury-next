@@ -1,4 +1,4 @@
-import { BT, type BuildingDef } from './catalog.ts';
+import type { BuildingDef } from './catalog.ts';
 
 // Factors are fractions of these point values. The tests compare both the
 // distances and the resulting points with real homes in Sim.step.
@@ -11,7 +11,7 @@ export const VIEW_REACH = 2;
 
 export function effectNumbers(def: BuildingDef) {
   if (def.kind === 'service') {
-    const cap = def.art === BT.POLICE ? POINTS.police : POINTS.fire;
+    const cap = POINTS[def.cover];
     return { reach: def.radius, fullReach: Math.round(def.radius * (1 - 1 / 1.6)), cap, closest: cap };
   }
   if (!def.effects) return null;

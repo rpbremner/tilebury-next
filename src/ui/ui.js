@@ -1,11 +1,13 @@
 /* DOM interface: HUD, toolbar with category flyouts, data views and their legend, menu,
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
-import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
+import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
+import { networkOf } from '../core/economy.ts';
+import { POINTS } from '../core/effects.ts';
 import { buildingIcon } from '../view/sprites.js';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
-import { ENGINES_PER_STATION } from '../core/fire.js';
-import { buildingCard, demandInfo, landscapeHint, lockMessage, menuChoice, upkeepSuffix } from './build-info.ts';
+import { buildingCard, demandInfo, landscapeHint, lockMessage, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
+import { happinessChips, localNote, networkText, taxText } from './inspector.ts';
 import { MUSIC_TRACKS } from './audio.js';
 
 const ICONS = {
@@ -78,21 +80,20 @@ function toolCardHtml(t, allUnlocked) {
   const card = t.building && buildingCard(BUILDINGS[t.building]);
   const lock = lockMessage(t.building, allUnlocked);
   const cost = card ? `${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep}` : toolCostText(t);
+  const text = card ? `${card.does} ${card.build}` : landscapeHint(t.id, t.hint);
   return (lock ? `<div class="lock-line">${escapeHtml(lock)}</div>` : '') +
-    `<div class="card-title"><strong>${escapeHtml(toolName(t))}</strong>${t.key ? `<kbd>${t.key}</kbd>` : ''}</div>` +
+    `<div class="card-title"><strong>${escapeHtml(toolName(t))}</strong><span>${escapeHtml(card?.facts || '')}</span></div>` +
     `<div class="card-cost">${escapeHtml(cost)}</div>` +
-    (card ? `<div class="card-facts">${escapeHtml(card.facts)}</div>` : '') +
-    `<p>${escapeHtml(card ? card.does : landscapeHint(t.id, t.hint))}</p>` +
-    (card ? `<p class="card-build">${escapeHtml(card.build)}</p>` : '');
+    `<p>${escapeHtml(text)}</p>`;
 }
 
 function demandHtml(group, info, tooltip) {
   const advice = escapeHtml(info.advice);
   const linked = tooltip ? advice : advice.replace(/Commerce|Industry/g,
     name => `<button type="button" class="advice-link" data-open="${name.toLowerCase()}">${name}</button>`);
-  return `<div class="bar-head"><b>${group.bar.toUpperCase()} &nbsp;${group.name}</b><strong>${info.state}</strong></div>` +
+  return `<div class="bar-head"><b>${tooltip ? group.bar.toUpperCase() + ' &nbsp;' : ''}${group.name}</b><strong>${info.state}</strong></div>` +
     `<div class="bar-numbers">${info.numbers}</div><div class="bar-meaning">${info.meaning}</div>` +
-    `<div class="bar-advice">${linked}</div>` +
+    (linked ? `<div class="bar-advice">${linked}</div>` : '') +
     (info.split ? `<div class="bar-split">${info.split}</div>` : '') +
     (tooltip ? `<div class="tt-cost">Click to open ${group.name}.</div>` : '');
 }
@@ -111,10 +112,6 @@ function overlayGradient(id) {
   const pal = OVERLAY_PALETTES[id] || OVERLAY_PALETTES.good;
   return `linear-gradient(90deg, ${pal.map(c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, 'rgb($1,$2,$3)')).join(', ')})`;
 }
-
-const KIND_LABELS = {
-  res: 'Residential', com: 'Commercial', ind: 'Industrial', park: 'Leisure', civic: 'Civic', service: 'Public service', ruins: 'Ruins',
-};
 
 export class UI {
   constructor(game) {
@@ -143,7 +140,15 @@ export class UI {
     this.compact.addEventListener('change', () => {
       if (this.flyout && this.flyout !== 'data') this.openFlyout(this.flyout);
     });
-    window.addEventListener('resize', () => { if (this.flyout) this.positionFlyout(); });
+    const layout = () => {
+      const bottom = Math.max(this.$('hud').getBoundingClientRect().bottom, this.$('controls').getBoundingClientRect().bottom);
+      document.body.style.setProperty('--panel-top', `${Math.ceil(bottom) + 6}px`);
+      if (this.flyout) this.positionFlyout();
+    };
+    // The HUD can wrap onto a second line as the city grows.
+    new ResizeObserver(layout).observe(this.$('hud'));
+    window.addEventListener('resize', layout);
+    layout();
   }
 
   $(id) { return document.getElementById(id); }
@@ -660,13 +665,18 @@ export class UI {
   // Floating label next to the pointer while placing.
   updateCursor(plan, screen) {
     const el = this.$('cursorLabel');
-    if (!plan || !screen || !plan.label) { el.classList.add('hidden'); return; }
+    if (!plan || !screen) { el.classList.add('hidden'); return; }
+    const nearby = placementHint(plan, this.game.world);
+    if (!plan.label && !nearby) { el.classList.add('hidden'); return; }
     const upkeep = this.game.mode === 'budget' && plan.type && plan.count ? upkeepSuffix(BUILDINGS[plan.type], plan.count) : '';
-    el.textContent = plan.label + upkeep;
+    const price = plan.bad && upkeep ? `${fmtMoney(plan.cost)}${upkeep}: not enough money` : plan.label + upkeep;
+    el.textContent = [price, nearby].filter(Boolean).join('\n');
     el.dataset.bad = plan.bad ? '1' : '';
     el.classList.remove('hidden');
-    el.style.left = (screen.x + 18) + 'px';
+    const left = screen.x > innerWidth / 2;
+    el.style.left = (screen.x + (left ? -18 : 18)) + 'px';
     el.style.top = (screen.y + 14) + 'px';
+    el.style.transform = left ? 'translateX(-100%)' : '';
   }
 
   // ---- Data views ------------------------------------------------------------
@@ -829,18 +839,25 @@ export class UI {
   showInspector(b) {
     const panel = this.$('inspector');
     if (!b) { panel.classList.add('hidden'); this.inspected = null; return; }
-    const def = BUILDINGS[b.type];
+    const def = BUILDINGS[b.type], card = buildingCard(def), ruins = b.type === BT.RUINS;
+    const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}` : card.category;
     this.inspected = b.id;
+    this.inspectedType = b.type;
     panel.innerHTML = `
       <div class="insp-head">
         <img class="insp-thumb" alt="" src="${this.thumb(b.type)}">
-        <div><div class="insp-title">${escapeHtml(def.name)}</div><div class="insp-sub" id="inspSub"></div></div>
-        <button type="button" class="icon-btn" id="inspClose" aria-label="Close">${svgIcon('close')}</button>
+        <div><div class="insp-title">${escapeHtml(card.name)}</div><div class="insp-sub" id="inspSub">${escapeHtml(subtitle)}</div></div>
+        <button type="button" class="icon-btn" id="inspClose" aria-label="Close inspector">${svgIcon('close')}</button>
       </div>
-      <div id="inspRows"></div>
-      <div id="inspFactors" class="factors"></div>
-      <div class="insp-note" id="inspNote"></div>
-      <button type="button" class="danger" id="inspDemolish">${svgIcon('trash')}<span>${b.type === BT.RUINS ? 'Clear ruins' : 'Demolish'}</span></button>`;
+      <div class="insp-body">
+        <div id="inspDoes">${escapeHtml(card.does)}</div>
+        <div id="inspRows"></div>
+        <div id="inspFactors" class="factors"></div>
+        <div class="insp-note" id="inspNote"></div>
+        ${ruins ? '' : `<div class="insp-footer">${escapeHtml(card.build)}
+          <div>${card.price} to build${def.upkeep ? '' : ` \u00b7 ${card.upkeep}`}</div></div>`}
+        <button type="button" class="danger" id="inspDemolish">${svgIcon('trash')}<span>${ruins ? 'Clear ruins' : 'Demolish'}</span></button>
+      </div>`;
     panel.classList.remove('hidden');
     this.$('inspClose').addEventListener('click', () => this.game.select(0));
     this.$('inspDemolish').addEventListener('click', () => this.game.demolishSelected());
@@ -851,9 +868,10 @@ export class UI {
   updateInspector() {
     const game = this.game, b = game.selectedBuilding();
     if (!b) { this.showInspector(null); return; }
-    if (b.id !== this.inspected) { this.showInspector(b); return; }
-    const def = BUILDINGS[b.type], s = game.sim.stats;
-    const rows = [], factors = [];
+    if (b.id !== this.inspected || b.type !== this.inspectedType) { this.showInspector(b); return; }
+    const def = BUILDINGS[b.type], figures = game.sim.figures, net = networkOf(figures, b);
+    const rows = [];
+    let factors = [];
     const bar = (v, max, cls) => `<div class="meter${cls ? ' ' + cls : ''}"><i style="width:${max ? Math.round(100 * clamp(v / max, 0, 1)) : 0}%"></i></div>`;
     if (def.kind === 'res') {
       rows.push(['Residents', `${b.occ} / ${def.residents}`, bar(b.occ, def.residents)]);
@@ -861,11 +879,9 @@ export class UI {
     } else if (def.jobs) {
       rows.push(['Workers', `${b.occ} / ${def.jobs}`, bar(b.occ, def.jobs)]);
     }
-    if (b.type === BT.FIRE) {
-      const max = b.occ > 0 ? Math.max(1, Math.round(ENGINES_PER_STATION * b.occ / def.jobs)) : 0;
-      rows.push(['Fire engines out', `${game.cars.outFrom(b.id)} / ${max}`, '']);
-    } else if (b.type === BT.POLICE) {
-      rows.push(['Patrol cars out', `${game.cars.outFrom(b.id)}`, '']);
+    if (def.kind === 'service') {
+      const name = b.type === BT.FIRE ? 'Fire engines out' : 'Patrol cars out';
+      rows.push([name, `${game.cars.outFrom(b.id)} / ${def.vehicles}`, '']);
     }
     if (def.kind === 'res' || def.kind === 'com' || def.kind === 'ind') {
       rows.push(['Crime', b.crime < 0.15 ? 'Low' : (b.crime < 0.35 ? 'Moderate' : 'High'), bar(b.crime, 1, 'bad')]);
@@ -874,42 +890,20 @@ export class UI {
       const ruin = game.fires.ruinAt(b);
       rows.push(['Fire damage', `${Math.round(100 * Math.min(1, b.burn / ruin))}%`, bar(b.burn, ruin, 'bad')]);
     }
+    if (def.residents || def.jobs) {
+      const rate = def.residents ? TAX_PER_RESIDENT : TAX_PER_WORKER;
+      rows.push(['Taxes', `${taxText(b.occ * rate)}/mo`, '']);
+    }
     if (def.upkeep) rows.push(['Upkeep', `${fmtMoney(def.upkeep)}/mo`, '']);
-    if (def.kind !== 'park' && def.kind !== 'ruins') factors.push(b.road ? ['good', 'Road access'] : ['bad', 'No road access']);
-    if (def.kind === 'res') {
-      const f = game.sim.factorsFor(b);
-      if (f.park > 0.05) factors.push(['good', 'Park nearby']);
-      if (f.shop > 0.05) factors.push(['good', 'Shops nearby']);
-      if (f.civic > 0.05) factors.push(['good', 'Civic pride']);
-      if (f.nature > 0.15) factors.push(['good', 'Nice views']);
-      if (f.police > 0.2) factors.push(['good', 'Police cover']);
-      if (f.fire > 0.2) factors.push(['good', 'Fire cover']);
-      if (f.poll > 0.05) factors.push(['bad', 'Pollution']);
-      if (f.crime > 0.2) factors.push(['bad', 'Crime']);
-      if (f.traffic > 0.2) factors.push(['bad', 'Traffic']);
-      if (s.unemp > 0.1) factors.push(['bad', 'Unemployment']);
-    }
-    let note = game.fires.status(b);
-    if (!note) {
-      if (b.type === BT.RUINS) note = 'Burned down. Clear the ruins to build here again.';
-      else if (!b.road && def.kind !== 'park') note = 'Build a road next to this building so people can use it.';
-      else if (def.kind === 'res' && s.demand.r < -0.2) note = 'Not enough jobs in town: build shops, offices or factories.';
-      else if (def.jobs && b.occ < def.jobs && s.labor < s.jobs) note = 'Short of workers: build more homes on the same roads.';
-      else if (b.type === BT.FACTORY) note = 'Pollutes homes within about 7 tiles.';
-      else if (b.type === BT.PARK) note = 'Lifts the happiness of homes within about 5 tiles.';
-      else if (b.type === BT.TOWNHALL) note = 'Lifts the happiness of homes within about 10 tiles.';
-      else if (b.type === BT.STADIUM) note = 'Lifts the happiness of homes within about 16 tiles.';
-      else if (b.type === BT.MALL) note = 'Homes within about 11 tiles like having it nearby.';
-      else if (b.type === BT.POLICE) note = `Cuts crime within about ${def.radius} tiles. Patrols head where crime is worst.`;
-      else if (b.type === BT.FIRE) note = `Makes fires rarer within about ${def.radius} tiles, and sends engines to fires anywhere on its roads.`;
-    }
-    const sub = b.type === BT.RUINS ? `Burned-down ${(BUILDINGS[b.variant] || def).name}` : KIND_LABELS[def.kind];
-    const html = JSON.stringify([rows, factors, note, sub]);
+    if (net && (def.residents || def.jobs)) rows.push(['On its roads', networkText(net), '']);
+    if (def.kind === 'res') factors = happinessChips(b, game.sim.factorsFor(b), net);
+    else if (def.needsRoad) factors.push(b.road ? ['good', 'Road access'] : ['bad', 'No road access']);
+    const note = game.fires.status(b) || localNote(b, net, figures.networks.length > 1);
+    const html = JSON.stringify([rows, factors, note]);
     if (this.shown.insp === html) return;
     this.shown.insp = html;
-    this.$('inspSub').textContent = sub;
-    this.$('inspRows').innerHTML = rows.map(([k, v, m]) => `<div class="insp-row"><span>${k}</span><b>${v}</b></div>${m}`).join('');
-    this.$('inspFactors').innerHTML = factors.map(([cls, t]) => `<span class="chip ${cls}">${cls === 'good' ? '+' : '\u2212'} ${t}</span>`).join('');
+    this.$('inspRows').innerHTML = rows.map(([k, v, m]) => `<div class="insp-row"><span>${k}</span><b>${escapeHtml(v)}</b></div>${m}`).join('');
+    this.$('inspFactors').innerHTML = factors.map(([cls, t]) => `<span class="chip ${cls}">${escapeHtml(t)}</span>`).join('');
     const noteEl = this.$('inspNote');
     noteEl.textContent = note;
     noteEl.dataset.alert = b.fire > 0 ? '1' : '';
@@ -1036,7 +1030,7 @@ export class UI {
       <p>A tiny city-building sandbox. Shape the hills, lay roads and fill your town with homes, shops and workplaces.</p>
       <ul class="tips">
         <li><b>Roads first.</b> Buildings need a road alongside before anyone moves in.</li>
-        <li><b>Homes need jobs</b> on the same road network. The R&nbsp;C&nbsp;I bars show whether your town wants more homes, shops or factories.</li>
+        <li><b>Homes need jobs</b> on the same road network. Click a demand bar to build.</li>
         <li><b>Keep people happy</b> with parks, shops and civic buildings. Keep factories and jammed roads away from homes.</li>
         <li><b>Police and fire stations</b> keep crime down and put out fires.</li>
       </ul>
@@ -1076,19 +1070,25 @@ export class UI {
         <tr><td>Move the map</td><td colspan="2">Drag with the Select tool, right- or middle-drag, or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrow keys</td></tr>
         <tr><td>Zoom</td><td colspan="2">Mouse wheel, pinch, or <kbd>+</kbd> <kbd>\u2212</kbd></td></tr>
         <tr><td>Turn the view</td><td colspan="2"><kbd>Q</kbd> <kbd>E</kbd>, or the arrow buttons at the top</td></tr>
-        <tr><td>Build</td><td colspan="2">Pick a tool, then click or drag on the map. Right-click or <kbd>Esc</kbd> cancels.</td></tr>
+        <tr><td>Build</td><td colspan="2">Pick a tool, then click or drag on the map. On touch, tap a building to read its card, then tap the map once to close the menu and again to build. Right-click or <kbd>Esc</kbd> cancels.</td></tr>
         <tr><td>Data views</td><td colspan="2"><kbd>V</kbd> steps through traffic, crime, police and fire cover, and happiness</td></tr>
-        <tr><td>Undo / redo</td><td colspan="2"><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td></tr>
+        <tr><td>Undo / redo</td><td colspan="2"><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td></tr>
         <tr><td>Pause</td><td colspan="2"><kbd>Space</kbd></td></tr>
         <tr><td>Grid lines</td><td colspan="2"><kbd>G</kbd></td></tr>
         <tr><td>Music</td><td colspan="2"><kbd>M</kbd> turns it on or off. Change songs and set the volumes in the menu</td></tr>
-        <tr><td>Demolish selected</td><td colspan="2"><kbd>Delete</kbd></td></tr>
+        <tr><td>Demolish selected</td><td colspan="2"><kbd>Delete</kbd> or <kbd>Backspace</kbd></td></tr>
+        <tr><td>Help</td><td colspan="2"><kbd>H</kbd> or <kbd>?</kbd></td></tr>
       </table>
+      <h3>Demand bars</h3>
+      <p>Click a bar to open its menu. Above the line means the town wants more. Below it, the bar turns red.</p>
+      <p><b>R</b> compares jobs with job seekers. Small towns get a head start. A higher bar and happier residents help homes fill up. If the bar turns red, add jobs on roads that serve homes.</p>
+      <p><b>C</b> (shops and offices) and <b>I</b> (factories) compare jobs with population. These bars are guides only.</p>
+      <p><b>Money.</b> Residents pay ${taxText(TAX_PER_RESIDENT)} a month each in taxes and workers ${taxText(TAX_PER_WORKER)}. Services have monthly upkeep.</p>
       <h3>Tools</h3>
       <table class="keys tools">${toolRows}</table>
       <h3>How the town grows</h3>
-      <p>Homes fill up when they have road access, people are happy and there are jobs on the same road network. About half of residents look for work;
-      shops, offices and factories need workers to run. Parks, shops, civic buildings and nice views raise happiness. Pollution, crime, traffic and unemployment lower it.</p>
+      <p><b>Jobs.</b> People can only work on their own road network. Select a building to check its local jobs and job seekers.</p>
+      <p><b>Happiness.</b> Select a home to see what helps or hurts it. The meter takes a few moments to catch up. Shops, offices and malls together can add up to ${POINTS.shop} points per home.</p>
       <p><b>Traffic.</b> Residents drive to work, shops and parks by the quickest route, busiest at the morning and evening rush. Busy roads back up, and homes on jammed streets are less happy, so give traffic more than one way through.</p>
       <p><b>Crime</b> rises with crowding, joblessness and unhappiness. A police station cuts it nearby and sends patrols where it is worst.</p>
       <p><b>Fires</b> break out now and then, far less often near a fire station. Engines drive from the nearest station; a fire left burning brings the building down. You can turn fires off in the menu.</p>
