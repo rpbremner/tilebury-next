@@ -146,6 +146,15 @@ const catalog = {
 // Keep the exact definition for BT constants while allowing placed buildings' numeric type.
 export const BUILDINGS: typeof catalog & { readonly [type: number]: BuildingDef } = catalog;
 
+// A nonempty message both prevents use and tells the player how to unlock the item.
+export function lockText(instruction: string | null | undefined, granted: boolean): string {
+  return instruction && !granted ? `Locked: ${instruction}` : '';
+}
+
+export function buildingLock(type: number | undefined, allUnlocked: boolean): string {
+  return type ? lockText(BUILDINGS[type].unlock, allUnlocked) : '';
+}
+
 // Dispatch checks eligibility separately. Even a skeleton crew can send one vehicle.
 export function dispatchLimit(station: { type: number; occ: number }): number {
   const def = BUILDINGS[station.type];

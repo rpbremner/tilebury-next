@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { KEPT_KEY, OLD_BACKUP_KEY, OLD_SAVE_KEY, SAVE_KEY, SaveSlot } from '../../src/storage.ts';
 import { Town } from '../../src/core/town.ts';
+import { SAVE_VERSION } from '../../src/core/saves.ts';
 import { budgetTown } from './lib/towns.ts';
 
 // A stand-in for the browser's storage that records the keys it was asked about, and whose reads
@@ -115,7 +116,7 @@ test('two windows with the same damaged save: the second\'s new city leaves the 
 });
 
 test('a save from a newer version is never overwritten, even for a new city', () => {
-  const newer = JSON.stringify({ ...JSON.parse(saved()), v: 3 });
+  const newer = JSON.stringify({ ...JSON.parse(saved()), v: SAVE_VERSION + 1 });
   const store = new Store({ [SAVE_KEY]: newer }), slot = new SaveSlot(store);
   assert.equal(slot.open(load(new Town())), 'newer');
   assert.equal(slot.replace(), false);
@@ -135,7 +136,7 @@ test('a save that can\'t be read is kept, then set aside for a new city once sto
 });
 
 test('a save written by another window since this one opened is never overwritten', () => {
-  for (const other of [saved(), JSON.stringify({ ...JSON.parse(saved()), v: 3 })]) {
+  for (const other of [saved(), JSON.stringify({ ...JSON.parse(saved()), v: SAVE_VERSION + 1 })]) {
     const store = new Store({ [SAVE_KEY]: saved() }), slot = new SaveSlot(store);
     assert.equal(slot.open(load(new Town())), 'loaded');
     assert.ok(slot.write({ v: 2, name: 'Mine' }));

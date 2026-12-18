@@ -3,7 +3,7 @@
    happiness, demand and the monthly budget. Workers can only take jobs on their own road
    network, so a town split into unconnected parts has separate job markets (economy.ts). */
 import { clamp } from './util.js';
-import { BT, BUILDINGS, TERRAIN, TICKS_PER_MONTH, isTreeDeco } from './config.js';
+import { BT, BUILDINGS, TERRAIN, isTreeDeco } from './config.js';
 import { figuresNow, quoteBill, sampleMarket, staffTarget, townFigures } from './economy.ts';
 import { DIRS } from './world.js';
 
@@ -290,7 +290,7 @@ export class Sim {
     s.upkeep = bill.upkeep;
 
     this.tick++;
-    if (this.tick % TICKS_PER_MONTH === 0) town.endMonth(s.income - s.upkeep);
+    town.finishTick();
   }
 
   // Value 0..1 shown by a data view on tile i, or -1 to leave the tile untinted.

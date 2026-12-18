@@ -1,12 +1,14 @@
 /* Sound: tiny synthesised sound effects (Web Audio; no audio files needed) and background music. */
 import { clamp } from '../core/util.js';
+import { lockText } from '../core/catalog.ts';
 
 // Background music, played in this order. The files are as mastered (about -15 LUFS, close to the
 // level Spotify plays at), which is the music at 100% volume; the default is 50%, 10 dB lower.
+/** @type {{id: string, name: string, src: string, unlock?: string}[]} */
 export const MUSIC_TRACKS = [
-  { name: 'Meditative Drift', src: 'music/meditative-drift.mp3' },
-  { name: 'Liminal Drift', src: 'music/liminal-drift.mp3' },
-  { name: 'Gentle Drift', src: 'music/gentle-drift.mp3' },
+  { id: 'meditative-drift', name: 'Meditative Drift', src: 'music/meditative-drift.mp3' },
+  { id: 'liminal-drift', name: 'Liminal Drift', src: 'music/liminal-drift.mp3' },
+  { id: 'gentle-drift', name: 'Gentle Drift', src: 'music/gentle-drift.mp3' },
 ];
 export const MUSIC_GAP = 4;          // seconds of silence between songs
 
@@ -141,7 +143,11 @@ export class Music {
   constructor(game) {
     this.game = game;
     this.audio = null;
-    this.track = clamp(Math.floor(+game.settings.musicTrack) || 0, 0, MUSIC_TRACKS.length - 1);
+    const { unlockedSongs, musicTrack, musicTrackId } = game.settings;
+    this.unlocked = new Set(Array.isArray(unlockedSongs) ? unlockedSongs : []);
+    this.playlist = this.playable();
+    const preferred = musicTrackId ? MUSIC_TRACKS.findIndex(t => t.id === musicTrackId) : Math.floor(+musicTrack);
+    this.track = this.playlist.includes(preferred) ? preferred : this.playlist[0];
     this.volume = volumeGain(game.settings.musicLevel);
     // Safari on iPhone ignores a page's volume for media elements, so there the music always
     // plays at 100%, and the menu leaves out the music volume.
@@ -168,6 +174,33 @@ export class Music {
 
   get name() { return MUSIC_TRACKS[this.track].name; }
 
+  lock(i) {
+    const song = MUSIC_TRACKS[i];
+    return lockText(song.unlock, this.unlocked.has(song.id));
+  }
+
+  // Keep full catalog indices throughout playback. Sandbox opens buildings, not songs.
+  playable() {
+    return MUSIC_TRACKS.map((_, i) => i).filter(i => !this.lock(i));
+  }
+
+  next(step) {
+    const list = this.playlist;
+    return list[(list.indexOf(this.track) + step + list.length) % list.length];
+  }
+
+  unlock(id) {
+    const i = MUSIC_TRACKS.findIndex(t => t.id === id);
+    if (i < 0) throw new RangeError(`Unknown song: ${id}`);
+    if (!this.lock(i)) return false;
+    this.unlocked.add(id);
+    this.game.settings.unlockedSongs = [...this.unlocked];
+    this.playlist = this.playable();
+    this.game.saveSettings();
+    this.game.ui.onMusicChanged();
+    return true;
+  }
+
   element() {
     if (this.audio) return this.audio;
     const a = this.audio = new Audio();
@@ -186,7 +219,7 @@ export class Music {
       a.pause();   // a failed load leaves the element marked as playing
       // When none of the songs will load (offline, say), stay quiet until the player picks a
       // song or turns the music back on.
-      if (++this.failures < MUSIC_TRACKS.length) this.advance(1);
+      if (++this.failures < this.playlist.length) this.advance(1);
     });
     a.addEventListener('pause', () => {
       if (this.playing && a.paused && !a.ended) { this.playing = false; this.then = null; this.held = true; }
@@ -204,7 +237,7 @@ export class Music {
 
   // Starts the current song, or resumes it, if music should be playing now.
   kick() {
-    if (!this.game.settings.music || this.held || this.gap > 0 || document.hidden || this.failures >= MUSIC_TRACKS.length) return;
+    if (!this.game.settings.music || this.held || this.gap > 0 || document.hidden || this.failures >= this.playlist.length || this.lock(this.track)) return;
     if (this.playing) {
       if (this.then === 'pause') { this.then = null; this.fade(1, MUSIC_FADE_IN); }
       return;
@@ -237,7 +270,9 @@ export class Music {
   // Plays song i (wrapping round the list), fading out the current one first.
   select(i) {
     const n = MUSIC_TRACKS.length;
-    this.track = ((i % n) + n) % n;
+    const track = ((i % n) + n) % n, lock = this.lock(track);
+    if (lock) { this.game.ui.toast(lock, 'warn'); return; }
+    this.track = track;
     this.remember();
     this.gap = 0;
     this.held = false;
@@ -250,13 +285,13 @@ export class Music {
   // Moves on to the next song after a pause.
   advance(gap) {
     this.level = this.target = 0;
-    this.track = (this.track + 1) % MUSIC_TRACKS.length;
+    this.track = this.next(1);
     this.remember();
     this.gap = gap;
   }
 
   remember() {
-    this.game.settings.musicTrack = this.track;
+    this.game.settings.musicTrackId = MUSIC_TRACKS[this.track].id;
     this.game.saveSettings();
     if (this.game.ui) this.game.ui.onMusicChanged();
   }

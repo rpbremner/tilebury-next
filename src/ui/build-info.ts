@@ -1,4 +1,4 @@
-import { BUILDINGS, CATEGORIES, type BuildingDef } from '../core/catalog.ts';
+import { BUILDINGS, CATEGORIES, buildingLock, type BuildingDef } from '../core/catalog.ts';
 import type { Tool } from '../core/config.js';
 import { POINTS, VIEW_REACH, effectNumbers } from '../core/effects.ts';
 import { jobGap, type Demand, type TownFigures } from '../core/economy.ts';
@@ -66,15 +66,9 @@ export function placementHint(plan: Plan, world: World): string {
   return `${fmtInt(count)} home${plural} in ${pollution ? 'pollution' : 'park'} range`;
 }
 
-// The catalog has no unlock requirements yet. Keep a locked choice available for reading.
-export function lockMessage(type: number | undefined, allUnlocked: boolean): string {
-  const reason = type && BUILDINGS[type].unlock;
-  return reason && !allUnlocked ? `Locked: ${reason}` : '';
-}
-
 // If nothing can be picked, the first tool still supplies the thumbnail and card.
 export function menuChoice(tools: readonly Tool[], last: string | undefined, allUnlocked: boolean) {
-  const available = (t: Tool) => !lockMessage(t.building, allUnlocked);
+  const available = (t: Tool) => !buildingLock(t.building, allUnlocked);
   return tools.find(t => t.id === last && available(t)) ?? tools.find(available) ?? tools[0];
 }
 

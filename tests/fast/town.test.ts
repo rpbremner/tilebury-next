@@ -54,6 +54,64 @@ test('a Budget town crosses December, and each month close is paid in once', () 
   assert.ok(town.sim.stats.pop > 0, 'people moved in');
 });
 
+test('due rules share the closing sample, then apply once in order, even across December and reload', () => {
+  const { town } = budgetTown();
+  const { x, y } = findSite(town, 2, 1);
+  for (const tx of [x + 1, x]) assert.ok(use(town, 'apartment', tx, y));
+  const saved = town.toSave();
+  saved.tick = 12 * TICKS_PER_MONTH - 1;
+  saved.month = 11;
+  for (const b of saved.world.buildings) b.occ = 60;
+  const order: string[] = [];
+  town.schedule.every(2, close => {
+    order.push('plan A');
+    assert.deepEqual([close.number, close.month, close.year, close.figures.pop, close.reached], [12, 11, START_YEAR, 120, 100]);
+    assert.deepEqual(close.sites.map(b => b.x), [x, x + 1]);
+    const site = close.sites[0];
+    return t => {
+      order.push('apply A');
+      assert.equal(t.funds, saved.funds + close.net);
+      t.recordNews({ kind: 'note', text: 'Delivery' }, site, close);
+    };
+  });
+  town.schedule.every(3, close => {
+    order.push('plan B');
+    assert.equal(close.funds, saved.funds);
+    return () => { order.push('apply B'); };
+  });
+  town.schedule.every(5, () => assert.fail('not due'));
+  town.fromSave(saved);
+  const ledger = new Ledger(town);
+  town.on(e => { if (e.type === 'month') town.endMonth(e.net); });
+  town.update(10, 0);
+  town.sim.refresh();
+  town.endMonth(100);
+  assert.deepEqual(town.toSave(), saved);
+  town.update(0.125, 4);
+  assert.deepEqual(order, ['plan A', 'plan B', 'apply A', 'apply B']);
+  assert.equal(ledger.months.length, 1);
+  assert.deepEqual([town.month, town.year], [0, START_YEAR + 1]);
+  assert.deepEqual(town.news.items.map(i => [i.kind, i.month, i.year]), [['note', 11, START_YEAR], ['milestone', 11, START_YEAR]]);
+  assertRules(town, ledger, 'scheduled close');
+  const settled = town.toSave();
+  town.fromSave(settled);
+  town.endMonth(100);
+  assert.deepEqual(town.toSave(), settled);
+  town.update(0.5, 1);
+  assert.equal(order.length, 4);
+});
+
+test('the treasury warns once on crossing into debt and uses the month that incurred the bill', () => {
+  const { town, ledger } = budgetTown();
+  const { x, y } = findSite(town, 1, 1);
+  assert.ok(use(town, 'park', x, y));
+  town.funds = ledger.expected = 1;
+  run(town, ledger, 0.5, 4, () => ledger.months.length === 2);
+  assert.ok(town.funds < 0);
+  assert.deepEqual(town.news.items, [{ id: 1, kind: 'debt', month: 0, year: START_YEAR }]);
+  assert.equal(ledger.events.filter(e => e.type === 'toast' && e.kind === 'bad').length, 1);
+});
+
 test('the town never touches the browser\'s storage', () => {
   const restore = blockStorage();
   try {
@@ -84,7 +142,7 @@ test('a save round trip keeps the map, every building and the money', () => {
   assertRules(copy, undefined, 'reopened');
   // A save from another version is refused.
   assert.throws(() => new Town().fromSave({ ...saved, v: 1 }), { name: 'SaveError', kind: 'older' });
-  assert.throws(() => new Town().fromSave({ ...saved, v: 3 }), { name: 'SaveError', kind: 'newer' });
+  assert.throws(() => new Town().fromSave({ ...saved, v: saved.v + 1 }), { name: 'SaveError', kind: 'newer' });
 });
 
 test('a town saved a tick before December closes reopens as it was, and the next tick closes December once', () => {
