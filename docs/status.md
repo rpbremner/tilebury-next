@@ -118,16 +118,22 @@ Updated at the end of every round, so that a new session can pick up the work.
 - In the four `coord3f8f` large-city WebGL2 profiles (G2, G3, G3, G2), G3 `84888d4` used
   less script time than G2 `bd364f2` in all nine steady views in both orders. The peak script
   time at dusk rose from 30.2 to 43.3 ms and from 28.9 to 43.1 ms. Placement rose from 46.4
-  to 53.4 ms and from 40.5 to 44.7 ms. The worst placement frame went in opposite directions.
+  to 53.4 ms and from 40.5 to 44.7 ms. The worst placement interval increased in only one
+  pair (33.5 to 50.2 ms; 33.4 to 33.3 ms).
 - On those G3 frames, `getError` took 39.5 and 40.3 ms at dusk, 18.3 and 15.0 ms at placement.
   The follow-up queues at most one spare ground texture page after presentation and polls its
   fence before new uploads. Cold growth still checks storage before display. Building additions
   extend existing shadow and foundation paths instead of rebuilding the road network. Both
   renderers still paint both required lights before showing an edited tile.
-- Timing request for Tilebury Coordination: reserve the next exclusive comparison of `84888d4`
-  and the updated branch, in both orders, using the same updated profiler for both. It places a
-  house and undoes it through the town tools, compatible with F9. Keep the same city and viewport;
-  compare peak script and frame intervals separately. No post-change timings yet.
+- The final independent review of `bd364f2..b0e76bd` found no correctness blockers. The first
+  road and house frames matched settled and full redraws at dawn and dusk in Canvas and WebGL2.
+  Repeated fallback at the ground texture limit and resizing large drag previews remain risks
+  outside the measured cases.
+- Timing request for Tilebury Coordination: use the `b0e76bd` profiler for **both** `bd364f2`
+  and `b0e76bd` in an exclusive G2, G3, G3, G2 comparison with the same large city and WebGL2.
+  It places the house and undoes it through the town tools, compatible with F9. Do not reuse the
+  old placement timings as a baseline. Compare peak script time and frame intervals separately
+  and check batching, `getError` time and texture memory. No post-change timings yet.
 
 ## G1 comparison with S (December 17, 2026)
 

@@ -46,7 +46,7 @@ test('Canvas requires no WebGL context and still draws if the opt-in context is 
 
 // Count actual GPU submissions so two Canvas frames can't pass the comparison.
 function monitorGL(): void {
-  const stats = { calls: 0, instances: 0, uploads: 0, tiles: 0, software: false };
+  const stats = { calls: 0, instances: 0, uploads: 0, tiles: 0, software: false, checkDraw: true };
   (window as any).__gl = stats;
   const proto = WebGL2RenderingContext.prototype, draw = proto.drawArraysInstanced;
   let identified = false;
@@ -58,6 +58,7 @@ function monitorGL(): void {
     }
     stats.calls++; stats.instances += n;
     draw.call(this, mode, first, count, n);
+    if (!stats.checkDraw) return;
     const error = this.getError();
     if (error) throw new Error(`WebGL error ${error}`);
   };
@@ -530,41 +531,49 @@ test('dusk and placement reuse checked ground storage without synchronizing afte
       r.centerOn(x + 8, y + 5);
       g.nightFactor = () => 0;
       for (let i = 0; i < 48; i++) r.render(0);
+      // Don't let the monitor drain the GPU queue between frames. Check
+      // for outstanding errors once, after the last edit, instead.
+      stats.checkDraw = false;
       const gl: WebGL2RenderingContext = r.webgl.gl;
       const getError = gl.getError, storage = gl.texStorage2D;
       let checks = 0, lateChecks = 0, allocations = 0;
       gl.getError = function () {
-        // Count application checks only, not the monitor's post-draw assertion.
-        if (!stats.calls) {
-          checks++;
-          if (stats.tiles) lateChecks++;
-        }
+        checks++;
+        if (stats.tiles) lateChecks++;
         return getError.call(this);
       };
       gl.texStorage2D = function (...args) {
         allocations++;
         return storage.apply(this, args);
       };
-      return (edit: boolean) => {
-        if (edit && !g.town.commit({ tool: 'house', sx: x + 6, sy: y + 5, ex: x + 6, ey: y + 5 })) throw new Error('house not placed');
-        g.nightFactor = () => 0.5;
-        stats.calls = stats.tiles = 0;
+      return (step: 'day' | 'dusk' | 'edit') => {
+        if (step !== 'dusk') {
+          const sx = x + 6, sy = y + (step === 'day' ? 13 : 5);
+          if (step === 'day') r.centerOn(sx, sy);
+          if (!g.town.commit({ tool: 'house', sx, sy, ex: sx, ey: sy })) throw new Error('house not placed');
+        }
+        g.nightFactor = () => step === 'day' ? 0 : 0.5;
+        stats.calls = stats.tiles = lateChecks = 0;
         r.render(0);
-        return { draws: stats.calls, tiles: stats.tiles, checks, lateChecks, allocations, software: stats.software };
+        return { draws: stats.calls, tiles: stats.tiles, checks, lateChecks, allocations, software: stats.software,
+          error: step === 'edit' ? getError.call(gl) : gl.NO_ERROR };
       };
     });
+    const day = await run.evaluate(render => render('day'));
+    assert.ok(day.tiles > 0 && day.draws === 1 && !day.lateChecks, JSON.stringify(day));
     let uploads = 0;
     for (let i = 0; i < 20; i++) {
-      const frame = await run.evaluate(render => render(false));
+      const frame = await run.evaluate(render => render('dusk'));
       assert.equal(frame.draws, 1, 'dusk must not fall back to Canvas');
       assert.equal(frame.lateChecks, 0, JSON.stringify(frame));
       uploads += frame.tiles;
     }
-    const edit = await run.evaluate(render => render(true));
+    const edit = await run.evaluate(render => render('edit'));
     assert.ok(uploads > 0 && edit.tiles > 0, 'both the light change and the house refreshed visible tiles');
-    assert.ok(edit.allocations > 0 && edit.checks > 0, `no checked growth: ${JSON.stringify(edit)}`);
+    assert.ok(edit.allocations > day.allocations && edit.checks > day.checks, `no checked growth: ${JSON.stringify(edit)}`);
     assert.equal(edit.draws, 1);
     assert.equal(edit.lateChecks, 0);
+    assert.equal(edit.error, 0);
     checkMessages(t, errors, edit.software);
     await context.close();
   } finally {
