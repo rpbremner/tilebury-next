@@ -5,7 +5,7 @@ import { LIGHT_DARK, LIGHT_LIT, buildingLook, vehicleLook, viewKey } from '../..
 import type { FrameList } from '../../src/view/frame.ts';
 import { launch, openGame } from './lib/browser.ts';
 import { PICTURE_TOLERANCE } from './lib/characterize.ts';
-import { installHarness } from './lib/page-lib.ts';
+import { diffPngs, installHarness } from './lib/page-lib.ts';
 import { serveGame } from './lib/server.ts';
 
 function noWebGL(): void {
@@ -46,7 +46,7 @@ test('Canvas requires no WebGL context and still draws if the opt-in context is 
 
 // Count actual GPU submissions so two Canvas frames can't pass the comparison.
 function monitorGL(): void {
-  const stats = { calls: 0, instances: 0, uploads: 0, software: false };
+  const stats = { calls: 0, instances: 0, uploads: 0, tiles: 0, software: false };
   (window as any).__gl = stats;
   const proto = WebGL2RenderingContext.prototype, draw = proto.drawArraysInstanced;
   let identified = false;
@@ -63,6 +63,9 @@ function monitorGL(): void {
   };
   proto.texSubImage3D = new Proxy(proto.texSubImage3D, {
     apply(send, gl, args) { stats.uploads++; return Reflect.apply(send, gl, args); },
+  });
+  proto.texSubImage2D = new Proxy(proto.texSubImage2D, {
+    apply(send, gl, args) { stats.tiles++; return Reflect.apply(send, gl, args); },
   });
 }
 
@@ -106,15 +109,19 @@ function compareSprites({ ground, step, offices, light, cars, dark }: {
     return ctx.getImageData(0, 0, width, height).data;
   };
   function render() {
-    stats.calls = stats.instances = stats.uploads = 0;
+    stats.calls = stats.instances = stats.uploads = stats.tiles = 0;
     r.render(0);
   }
-  function compare(expected: Uint8ClampedArray, got: Uint8ClampedArray) {
-    let peak = 0, total = 0, outliers = 0;
+  function compare(expected: Uint8ClampedArray, got: Uint8ClampedArray, blends = 0) {
+    // Software Canvas truncates where SwiftShader rounds. Account for at
+    // most a byte per additional full-image blend, not for missing pixels.
+    const rounding = stats.software ? blends : 0;
+    let peak = 0, total = 0, outliers = 0, excess = 0;
     for (let i = 0; i < expected.length; i += 4) {
       const delta = Math.max(Math.abs(got[i] - expected[i]), Math.abs(got[i + 1] - expected[i + 1]), Math.abs(got[i + 2] - expected[i + 2]));
       total += delta;
       peak = Math.max(peak, delta);
+      excess += Math.max(0, delta - rounding);
       if (delta > 8) {
         // Software Canvas and WebGL filter differently at a subpixel edge.
         // Estimate its contrast from the reference, not the image under test.
@@ -127,15 +134,17 @@ function compareSprites({ ground, step, offices, light, cars, dark }: {
         if (delta > 8 + contrast / 8) outliers++;
       }
     }
-    return { peak, outliers, mean: total / (width * height) };
+    return { peak, outliers, mean: total / (width * height), excess: excess / (width * height), rounding };
   }
   const views = [];
+  let tileUploads = 0;
   function pair(name: string, night: number) {
     g.nightFactor = () => night;
     // Allow both the ground tiles and the next lighting state to finish.
     let warm = 0, peakUploads = 0, totalUploads = 0, prepaint = 0;
     do {
       render();
+      tileUploads += stats.tiles;
       peakUploads = Math.max(peakUploads, stats.uploads);
       totalUploads += stats.uploads;
       if (stats.calls && stats.uploads) prepaint++;
@@ -146,7 +155,9 @@ function compareSprites({ ground, step, offices, light, cars, dark }: {
     const expected = pixels();
     r.webgl = backend;
     render();
-    return { name, calls: stats.calls, instances: stats.instances, uploads: stats.uploads, peakUploads, totalUploads, prepaint, ...compare(expected, pixels()) };
+    const blends = (Math.sin(Math.PI * night) > 0.02 ? 2 : 0) + Number(!r.hideOverlays && g.overlay !== 'none');
+    return { name, calls: stats.calls, instances: stats.instances, uploads: stats.uploads, tiles: stats.tiles,
+      peakUploads, totalUploads, prepaint, ...compare(expected, pixels(), blends) };
   }
   for (let rot = 0; rot < 4; rot++) {
     r.rot = rot;
@@ -154,6 +165,35 @@ function compareSprites({ ground, step, offices, light, cars, dark }: {
     r.setZoomNow(27.75);
     views.push(pair(`day ${rot}`, 0), pair(`dusk ${rot}`, 0.5), pair(`night ${rot}`, 1));
   }
+  g.settings.grid = true;
+  g.setOverlay('crime');
+  g.setTool('road');
+  g.beginDrag({ x: x + 3, y: y + 2 });
+  g.updateDrag({ x: x + 16, y: y + 16 });
+  views.push(pair('road, blocked tiles and crime', 0));
+  g.setOverlay('fire');
+  g.setTool('house');
+  g.beginDrag({ x: x + 4, y: y + 4 });
+  g.updateDrag({ x: x + 9, y: y + 8 });
+  views.push(pair('area preview and fire cover', 1));
+  const covered = pixels();
+  g.setOverlay('none');
+  render();
+  const missingOverlay = compare(covered, pixels(), 1);
+  views.push(pair('area preview', 1));
+  g.setTool('inspect');
+  g.settings.grid = false;
+  g.selectedId = stadium.id;
+  stadium.fire = 1;
+  views.push(pair('selected stadium and fire warning', 0.5));
+  const tinted = pixels(), layers = backend.batch.layers, tint = layers.tint;
+  layers.tint = () => {};
+  render();
+  const missingTint = compare(tinted, pixels(), 2);
+  layers.tint = tint;
+  stadium.fire = 0;
+  g.selectedId = 0;
+  g.setTool('house');
   r.rot = 2;  // face the intersection so the stadium cannot hide the fire engine
   r.centerOn(cx, cy);
   r.setZoomNow(68.5);
@@ -162,7 +202,7 @@ function compareSprites({ ground, step, offices, light, cars, dark }: {
   const intact = pixels();
   car.alpha = 0;
   render();
-  const missingCar = compare(intact, pixels());
+  const missingCar = compare(intact, pixels(), 2);
   car.alpha = 0.55;
   views.push(pair('night cutoff', 0.999));
   r.rot = 3;
@@ -216,7 +256,7 @@ function compareSprites({ ground, step, offices, light, cars, dark }: {
   views.push(pair('after pressure', 0));
   g.nightFactor = () => 0.5;
   render();
-  return { views, missingCar, overBudget, recycled, firstDuskCalls: stats.calls, software: stats.software };
+  return { views, tileUploads, missingCar, missingTint, missingOverlay, overBudget, recycled, firstDuskCalls: stats.calls, software: stats.software };
 }
 
 test('one instanced draw matches Canvas on the same frames, including dusk and fire', async (t) => {
@@ -227,25 +267,31 @@ test('one instanced draw matches Canvas on the same frames, including dusk and f
     const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
     const offices = Array.from({ length: 16 }, (_, i) => viewKey(buildingLook({ type: BT.OFFICE, variant: i % 4 }), i >> 2));
     const cars = [0, 1].map(i => viewKey(vehicleLook('car', i, false, 0), 0));
-    const { views, missingCar, overBudget, recycled, firstDuskCalls, software } = await page.evaluate(compareSprites,
+    const { views, tileUploads, missingCar, missingTint, missingOverlay, overBudget, recycled, firstDuskCalls, software } = await page.evaluate(compareSprites,
       { ground: LAND_Z, step: HEIGHT_STEP, offices, light: LIGHT_LIT, cars, dark: LIGHT_DARK });
     const matches = (v: typeof missingCar) =>
-      v.peak <= PICTURE_TOLERANCE.delta && v.outliers <= PICTURE_TOLERANCE.pixels && v.mean < 0.5;
+      v.peak <= PICTURE_TOLERANCE.delta && v.outliers <= PICTURE_TOLERANCE.pixels &&
+      v.mean < Math.max(0.5, v.rounding) && v.excess < 0.5;
     t.diagnostic(`${views.length} pairs, peak channel difference ${Math.max(...views.map(v => v.peak))}, ` +
       `worst mean ${Math.max(...views.map(v => v.mean)).toFixed(3)}, most outliers ${Math.max(...views.map(v => v.outliers))}`);
     checkMessages(t, errors, software);
+    for (const v of views) if (!matches(v)) t.diagnostic(JSON.stringify(v));
     assert.ok(!matches(missingCar), `missed a missing fading vehicle: ${JSON.stringify(missingCar)}`);
+    assert.ok(!matches(missingTint), `missed the dusk tint: ${JSON.stringify(missingTint)}`);
+    assert.ok(!matches(missingOverlay), `missed the data view: ${JSON.stringify(missingOverlay)}`);
     assert.equal(overBudget.calls, 0, 'oversized scene uses Canvas, not a partial batch');
     assert.ok(matches(overBudget), JSON.stringify(overBudget));
     assert.equal(overBudget.paints, 0, 'traffic on a full atlas must not evict cached fallback images');
     assert.ok(recycled.totalUploads > 0 && recycled.totalUploads <= 6, 'only the new night images need uploading');
     assert.equal(firstDuskCalls, 1, 'repacked images are prepainted for the next dusk');
     assert.ok(views[0].prepaint > 1, 'painting the next lighting state spans multiple frames');
+    assert.ok(tileUploads > 0, 'ground images were actually uploaded');
     for (const v of views) {
       assert.equal(v.calls, 1, v.name);
       assert.ok(v.instances > 1, v.name);
       assert.ok(v.peakUploads <= 8, `${v.name}: exceeded the per-frame upload budget`);
       assert.equal(v.uploads, 0, `${v.name}: static sprites uploaded twice`);
+      assert.equal(v.tiles, 0, `${v.name}: unchanged ground re-uploaded`);
       assert.ok(matches(v), JSON.stringify(v));
     }
     await context.close();
@@ -305,9 +351,29 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
         r.setZoomNow(39);
         settle();
         r.setZoomNow(27.75);
-        return { retained, turn, zoom, back, swappedBack: frame(), software: stats.software };
+        const swappedBack = frame();
+        settle();
+        const sizes = new Set<number>();
+        const create = r.newTileSet;
+        r.newTileSet = function (...args: unknown[]) {
+          const set = create.apply(this, args);
+          sizes.add(set.T);
+          return set;
+        };
+        r.zoomBy(1.6, r.w / 2, r.h / 2);
+        for (let i = 0; r.zoom !== r.targetZoom && i < 45; i++) r.render(0.016);
+        const wheel = [...sizes], destination = r.zoom;
+        sizes.clear();
+        for (let i = 0; i < 6; i++) {
+          r.zoomAtNow(0.96, r.w / 2, r.h / 2);
+          frame();
+        }
+        frame();
+        return { retained, turn, zoom, back, swappedBack, wheel, destination,
+          pinch: [...sizes], final: r.zoom, software: stats.software };
       };
     });
+
     await page.clock.fastForward(8000);
     const result = await resume.evaluate(run => run());
     assert.ok(result.retained, 'active cache survived the idle interval');
@@ -318,6 +384,172 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
     assert.ok(result.zoom.uploads > 0, 'warming a different size');
     assert.equal(result.back.uploads, 0, 'zoom reversal reused the ready array');
     assert.equal(result.swappedBack.uploads, 0, 'returning after the swap reused the spare array');
+    assert.deepEqual(result.wheel, [result.destination], 'only rasterize the destination of an animated zoom');
+    assert.deepEqual(result.pinch, [result.final], 'do not rebuild the ground on every pinch input');
+    checkMessages(t, errors, result.software);
+    await context.close();
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+test('a lost context never presents a partial frame, then restores the edited town and its textures', async t => {
+  const site = await serveGame();
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 640, height: 420 } });
+    const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
+    const resume = await page.evaluateHandle(async () => {
+      const w = window as any, g = w.tilebury, r = g.renderer, scene = r.webgl, stats = w.__gl;
+      const gl: WebGL2RenderingContext = scene.gl, surface = gl.canvas as HTMLCanvasElement;
+      const lose = gl.getExtension('WEBGL_lose_context');
+      if (!lose) throw new Error('WEBGL_lose_context is required for the recovery test');
+      w.__harness.start();
+      const { site: [x, y] } = w.__harness.sandboxTown();
+      g.setSpeed(0);
+      g.particles.clear();
+      g.nightFactor = () => 0.5;
+      g.setOverlay('traffic');
+      g.setTool('house');
+      g.setHover({ x: x + 15.5, y: y + 16.5 }, null);
+      r.centerOn(x + 17, y + 13);
+      r.setZoomNow(23);
+      const ops: string[] = [];
+      for (const name of ['drawImage', 'fill', 'fillRect', 'stroke']) {
+        const f = r.ctx[name];
+        r.ctx[name] = function (...args: unknown[]) {
+          ops.push(args[0] === surface ? 'present' : name);
+          return f.apply(this, args);
+        };
+      }
+      const once = (name: string) => new Promise<Event>((resolve, reject) => {
+        surface.addEventListener(name, resolve, { once: true });
+        AbortSignal.timeout(10_000).onabort = () => reject(new Error(`Missing ${name}: ${gl.getError()}`));
+      });
+      function render() {
+        ops.length = 0;
+        stats.calls = stats.tiles = stats.uploads = 0;
+        r.render(0);
+      }
+      function warm() {
+        let tiles = 0, uploads = 0;
+        for (let i = 0; i < 64; i++) {
+          render();
+          tiles += stats.tiles;
+          uploads += stats.uploads;
+          if (stats.calls === 1 && !stats.uploads && !stats.tiles) return { tiles, uploads, ops: ops.slice() };
+        }
+        throw new Error('WebGL did not return to a warm frame');
+      }
+      const ready = warm();
+      const original = gl.drawArraysInstanced;
+      const lost = once('webglcontextlost');
+      gl.drawArraysInstanced = function (...args) {
+        original.apply(this, args);
+        lose.loseContext(); // after submission but before presentation
+      };
+      render();
+      gl.drawArraysInstanced = original;
+      const fallback = ops.includes('fillRect') && !ops.includes('present') && r.backend.drawn === r.frameList.count;
+      const preserved = r.canvas.toDataURL();
+      const canceled = (await lost).defaultPrevented;
+      r.webgl = null;
+      render();
+      const matches = preserved === r.canvas.toDataURL();
+      r.webgl = scene;
+      g.world.addRoad(x + 15, y + 16);
+      g.afterChange();
+      r.rotate(1);
+      r.setZoomNow(32);
+      g.setOverlay('crime');
+      render();
+      const changed = !stats.calls && ops.includes('drawImage') && r.canvas.toDataURL() !== preserved;
+      // restoreContext is only legal after the lost event has returned.
+      return async () => {
+        const restored = once('webglcontextrestored');
+        lose.restoreContext();
+        await restored;
+        return { ready, fallback, canceled, matches, changed, resumed: warm(), software: stats.software };
+      };
+    });
+    const outcome = await resume.evaluate(run => run());
+    checkMessages(t, errors, outcome.software);
+    assert.ok(outcome.canceled && outcome.fallback && outcome.matches && outcome.changed, JSON.stringify(outcome));
+    for (const f of [outcome.ready, outcome.resumed]) {
+      assert.deepEqual(f.ops, ['present'], 'the only visible Canvas operation should be the completed GL frame');
+      assert.ok(f.tiles > 0 && f.uploads > 0, 'both terrain and sprites must be uploaded into the new context');
+    }
+    const [download, capture] = await Promise.all([
+      page.waitForEvent('download'),
+      page.evaluate(() => {
+        const w = window as any, g = w.tilebury, r = g.renderer;
+        g.settings.grid = true;
+        r.render(0);
+        const decorated = r.canvas.toDataURL();
+        w.__gl.calls = 0;
+        g.screenshot();
+        const calls = w.__gl.calls, saved = r.canvas.toDataURL();
+        r.render(0);
+        const returned = r.canvas.toDataURL() === decorated;
+        g.settings.grid = false;
+        g.setOverlay('none');
+        g.setTool('inspect');
+        r.drawStatusIcons = () => {};
+        r.render(0);
+        return { calls, returned, hidden: decorated !== saved && !r.hideOverlays, expected: r.canvas.toDataURL().split(',')[1] };
+      }),
+    ]);
+    assert.equal(capture.calls, 1, 'the screenshot used WebGL');
+    assert.ok(capture.returned && capture.hidden, 'grid, overlay, preview and icons only disappear for the screenshot');
+    const png: Buffer[] = [];
+    for await (const chunk of await download.createReadStream()) png.push(chunk);
+    const diff = await page.evaluate(diffPngs, [capture.expected, Buffer.concat(png).toString('base64')] as [string, string]);
+    assert.equal(diff.pixels, 0, JSON.stringify(diff));
+    checkMessages(t, errors, outcome.software);
+    await context.close();
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+test('road and house edits at mixed light show the settled ground immediately in both renderers', async t => {
+  const site = await serveGame();
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 820, height: 580 } });
+    const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
+    const result = await page.evaluate(() => {
+      const w = window as any, g = w.tilebury, r = g.renderer, scene = r.webgl, stats = w.__gl;
+      w.__harness.start();
+      const edits = [];
+      for (const gpu of [false, true]) {
+        r.webgl = gpu ? scene : null;
+        const { site: [x, y] } = w.__harness.sandboxTown();
+        g.setSpeed(0);
+        g.particles.clear();
+        g.nightFactor = () => 0.8;
+        r.setZoomNow(29);
+        r.centerOn(x + 8, y + 5);
+        for (let i = 0; i < 32; i++) r.render(0);
+        for (const tool of ['road', 'house']) {
+          const before = r.canvas.toDataURL();
+          const ty = y + (tool === 'road' ? 4 : 5);
+          if (!g.town.commit({ tool, sx: x + 6, sy: ty, ex: x + 7, ey: ty })) throw new Error(`could not place ${tool}`);
+          stats.calls = 0;
+          r.render(0);
+          const first = r.canvas.toDataURL(), draws = stats.calls;
+          for (let i = 0; i < 8; i++) r.render(0);
+          edits.push({ tool, gpu, draws, changed: first !== before, steady: first === r.canvas.toDataURL() });
+        }
+      }
+      return { edits, software: stats.software };
+    });
+    for (const edit of result.edits) {
+      assert.equal(edit.draws, edit.gpu ? 1 : 0, JSON.stringify(edit));
+      assert.ok(edit.changed && edit.steady, JSON.stringify(edit));
+    }
     checkMessages(t, errors, result.software);
     await context.close();
   } finally {

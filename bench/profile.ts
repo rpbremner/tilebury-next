@@ -49,6 +49,13 @@ await page.evaluate(() => {
   wrap(g.particles, 'update', 'particles.update');
   wrap(g.ui, 'update', 'ui.update');
   if (r.webgl) {
+    const compose = r.webgl.draw;
+    r.webgl.draw = function (...args: unknown[]) {
+      const t = performance.now();
+      P.presented = compose.apply(this, args);
+      P.cur['webgl.draw'] = performance.now() - t;
+      return P.presented;
+    };
     const proto = WebGL2RenderingContext.prototype, draw = proto.drawArraysInstanced;
     proto.drawArraysInstanced = function (mode, first, count, instances) {
       P.batches++;
@@ -60,10 +67,11 @@ await page.evaluate(() => {
     if (P.pan) r.pan(P.pan, 0);
     P.cur = {};
     P.batches = 0;
+    P.presented = false;
     const t0 = performance.now();
     orig.call(this, now);
     const js = performance.now() - t0;
-    if (P.on) P.frames.push({ now, js, parts: P.cur, batches: P.batches });
+    if (P.on) P.frames.push({ now, js, parts: P.cur, batches: P.presented ? P.batches : 0 });
     if (P.count) P.countFrames++;
   };
   const METHODS = ['drawImage', 'fill', 'fillRect', 'stroke'];
@@ -90,6 +98,7 @@ await page.evaluate(() => {
       cars: g.cars.list.length, particles: g.particles.list.length, zoom: +r.zoom.toFixed(1), pop: g.sim.stats.pop,
       frames: F.length, batched: F.filter((f: { batches: number }) => f.batches === 1).length,
       memory: { groundMiB: +(ground * MiB).toFixed(1), spriteMiB: +(sprite * MiB).toFixed(1), sprites,
+        tileTextureMiB: +((r.webgl?.tileBytes ?? 0) * MiB).toFixed(1),
         atlasReservedMiB: +((r.webgl?.reservedBytes ?? 0) * MiB).toFixed(1),
         atlasImageMiB: +((r.webgl?.imageBytes ?? 0) * MiB).toFixed(1) },
     };
@@ -113,7 +122,7 @@ await page.evaluate(() => {
   // are nested script times, not GPU timings. Only trace the action runs.
   P.trace = () => {
     if (!r.webgl) return;
-    for (const method of ['texImage2D', 'texSubImage2D', 'texStorage3D', 'texSubImage3D', 'getError']) {
+    for (const method of ['texImage2D', 'texStorage2D', 'texSubImage2D', 'texStorage3D', 'texSubImage3D', 'getError']) {
       wrap(WebGL2RenderingContext.prototype, method, method, true);
     }
     // G2 copies the sprite layer after drawing the ground; G3 copies the
@@ -171,12 +180,12 @@ const hitch = async (key: string, label: string, o: { zoom: string | number; nig
   const s = await page.evaluate(() => {
     const P = (window as any).__p; P.on = false; P.pan = 0;
     const F = P.frames, iv: number[] = [];
+    if (F.length < 2) throw new Error('Not enough frames to measure an action');
     for (let i = 1; i < F.length; i++) iv.push(+(F[i].now - F[i - 1].now).toFixed(1));
     const js = F.map((f: any) => +f.js.toFixed(1));
     const slow = F.reduce((m: any, f: any) => (f.js > m.js ? f : m), F[0]);
     const parts: Record<string, number> = {};
     for (const k in slow.parts) parts[k] = +slow.parts[k].toFixed(1);
-    if (F.length < 2) throw new Error('Not enough frames to measure an action');
     return { worstInterval: Math.max(...iv), over33: iv.filter((v) => v > 33).length, frames: F.length, calls: P.calls,
       batched: F.filter((f: { batches: number }) => f.batches === 1).length, maxJs: Math.max(...js), slowestParts: parts };
   });

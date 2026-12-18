@@ -119,6 +119,10 @@ export class WebGLScene {
   get imageBytes(): number { return this.batch?.imageBytes ?? 0; }
   get tileBytes(): number { return this.batch?.layers.bytes ?? 0; }
 
+  release(look: readonly (HTMLCanvasElement | null)[]): void {
+    this.batch?.layers.release(look);
+  }
+
   evict(now: number): void {
     if (this.batch) this.batch.evict(now);
     else this.sprites.evict(now);
@@ -148,6 +152,8 @@ class Batch {
   private spareUsed = 0;
   private data = new Float32Array(0);
   private capacity = 0;
+  private width = 0;
+  private height = 0;
   private overflow = false;
 
   constructor(gl: GL, sprites: SpriteCache, art: Art) {
@@ -182,6 +188,7 @@ class Batch {
   // An idle GPU view still needs its matching Canvas images if the next
   // frame falls back. Retire the previous zoom size once the gesture settles.
   evict(now: number): void {
+    this.layers.evict();
     if (this.spare && now - this.spareUsed > 5000) {
       this.gl.deleteTexture(this.spare.texture);
       this.spare = null;
@@ -203,13 +210,14 @@ class Batch {
 
   draw(list: FrameList, frame: CanvasBackend, ctx: CanvasRenderingContext2D, compose: Compose): boolean {
     const gl = this.gl, c = gl.canvas, { width, height } = ctx.canvas, d = frame.dpr;
-    if (c.width !== width || c.height !== height) {
+    if (this.width !== width || this.height !== height) {
       c.width = width; c.height = height;
+      if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
+        throw new GLFailure('WebGL drawing buffer smaller than the view');
+      }
+      gl.viewport(0, 0, width, height);
+      this.width = width; this.height = height;
     }
-    if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
-      throw new GLFailure('WebGL drawing buffer smaller than the view');
-    }
-    gl.viewport(0, 0, width, height);
     const atlas = this.target(frame.bucket);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlas.texture);
     atlas.begin();
