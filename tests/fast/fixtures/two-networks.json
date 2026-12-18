@@ -1,0 +1,71 @@
+{
+  "about": [
+    "A Budget town (seed 4242, small river map, fires off) with two streets that no road joins, after three months at one tick a step:",
+    "twoNetworkTown() in tests/fast/lib/towns.ts, checked by tests/fast/economy.test.ts (rerun with UPDATE_FIXTURES=1 to record it again).",
+    "figures is Sim.figures (TownFigures in src/core/economy.ts) after the last tick, which closed March.",
+    "Road network 0, the first street, has homes and no jobs, so all its labor is jobless. Network 1, the second street, has four shops and one house: more jobs than labor, so its house has work for everyone and its shops are short of workers.",
+    "The town as a whole says the opposite: more labor than jobs, most of it jobless, and demand for homes. The demand bars show the town totals; the inspector explains each building from its own network, figures.networks[comp]."
+  ],
+  "tick": 48,
+  "month": 3,
+  "year": 2026,
+  "figures": {
+    "pop": 79,
+    "cap": 198,
+    "labor": 43.45,
+    "jobs": 32,
+    "comJobs": 32,
+    "indJobs": 0,
+    "workers": 4,
+    "unemp": 0.9367088607594937,
+    "demand": {
+      "r": 0.3799001059482367,
+      "c": -0.2135678391959799,
+      "i": 1
+    },
+    "income": 164,
+    "upkeep": 12,
+    "networks": [
+      {
+        "residents": 74,
+        "labor": 40.7,
+        "jobs": 0,
+        "workers": 0,
+        "fill": 0,
+        "jobless": 1
+      },
+      {
+        "residents": 5,
+        "labor": 2.75,
+        "jobs": 32,
+        "workers": 4,
+        "fill": 0.0859375,
+        "jobless": 0
+      }
+    ]
+  },
+  "home": {
+    "id": 1,
+    "type": 1,
+    "occ": 2,
+    "road": true,
+    "comp": 0,
+    "fire": 0
+  },
+  "shop": {
+    "id": 15,
+    "type": 3,
+    "occ": 1,
+    "road": true,
+    "comp": 1,
+    "fire": 0
+  },
+  "neighbor": {
+    "id": 19,
+    "type": 1,
+    "occ": 5,
+    "road": true,
+    "comp": 1,
+    "fire": 0
+  }
+}

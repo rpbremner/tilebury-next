@@ -99,7 +99,7 @@ export class World {
     const s = size || def.size;
     const b = {
       id: this.nextId++, type, x, y, size: s, variant: variant | 0,
-      occ: occ | 0, happy: 60, road: false, born: -1e9,
+      occ: occ | 0, happy: 60, road: false, comp: -1, born: -1e9,
       base: footprintRange(this, x, y, s)[1], fire: 0, burn: 0, crime: 0,
     };
     for (let j = 0; j < b.size; j++) {

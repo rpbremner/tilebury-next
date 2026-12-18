@@ -1,8 +1,8 @@
 // Shared by the fast tests: a ledger of the town's money kept from its events, the rules
-// that must hold after every step, and a small town built with the town's own tools.
+// that must hold after every step, and small towns built with the town's own tools.
 import assert from 'node:assert/strict';
-import { Town, type TownEvent } from '../../../src/core/town.ts';
-import { BUILDINGS, MAX_HEIGHT, TERRAIN } from '../../../src/core/config.js';
+import { Town, type Building, type TownEvent } from '../../../src/core/town.ts';
+import { BUILDINGS, MAX_HEIGHT, TERRAIN, TICKS_PER_MONTH } from '../../../src/core/config.js';
 
 export interface MonthClosed {
   month: number;
@@ -62,6 +62,28 @@ export function problems(town: Town, ledger?: Ledger): string[] {
     if (!Number.isInteger(b.occ) || b.occ < 0 || b.occ > room) out.push(`building ${id} (${def.name}) has ${b.occ} occupants, with room for ${room}`);
   }
   if (s.stats.pop > s.stats.cap) out.push(`population ${s.stats.pop} above capacity ${s.stats.cap}`);
+  // The economy's figures cover the road networks as they are numbered now, and add up.
+  const f = s.figures;
+  if (f.networks.length !== s.compCount) out.push(`the figures cover ${f.networks.length} road networks, not ${s.compCount}`);
+  let residents = 0, labor = 0, jobs = 0, workers = 0;
+  for (const net of f.networks) {
+    residents += net.residents; labor += net.labor; jobs += net.jobs; workers += net.workers;
+    if (!(net.fill >= 0 && net.fill <= 1 && net.jobless >= 0 && net.jobless <= 1)) out.push(`a road network's fill ${net.fill} or jobless share ${net.jobless} is outside 0 to 1`);
+  }
+  if (labor !== f.labor || jobs !== f.jobs) out.push(`the road networks have labor ${labor} and jobs ${jobs}, the town ${f.labor} and ${f.jobs}`);
+  if (residents > f.pop || workers > f.workers) out.push(`the road networks have ${residents} residents and ${workers} workers, the town ${f.pop} and ${f.workers}`);
+  // Workers are the staff of the workplaces now: by road network, and in the town's total also
+  // those still leaving a workplace that has no road.
+  const staff = f.networks.map(() => 0);
+  let staffTotal = 0;
+  for (const b of w.buildings.values()) {
+    const def = BUILDINGS[b.type];
+    if (def.kind === 'res' || !def.jobs) continue;
+    staffTotal += b.occ;
+    if (b.comp >= 0) staff[b.comp] += b.occ;
+  }
+  if (staffTotal !== f.workers) out.push(`the town has ${f.workers} workers, its workplaces ${staffTotal} staff`);
+  if (f.networks.some((net, c) => net.workers !== staff[c])) out.push(`the road networks have ${f.networks.map((net) => net.workers)} workers, their workplaces ${staff} staff`);
   for (let y = 0; y <= n; y++) {
     for (let x = 0; x <= n; x++) if (w.h[y * m + x] > MAX_HEIGHT) out.push(`corner ${x},${y} is above ${MAX_HEIGHT}`);
   }
@@ -142,6 +164,35 @@ export function buildTown(town: Town, ledger: Ledger): { x: number; y: number } 
     assertRules(town, ledger, tool);
   }
   return { x, y };
+}
+
+// The example of a town split into two job markets: on level ground, a street of homes and a
+// street of shops with one house, which no road joins, in a Budget town with fires off, run for
+// three months at one tick a step. The town as a whole and each street tell different stories:
+// the first street's homes can reach no jobs, and the second street's shops are short of workers
+// while its house has work for everyone. Returns the house at the west end of the first street
+// (network 0), and a shop and the house on the second (network 1).
+export function twoNetworkTown(): { town: Town; ledger: Ledger; home: Building; shop: Building; neighbor: Building } {
+  const town = new Town({ settings: { fires: false, dayNight: true } });
+  const { ledger } = budgetTown(4242, town);
+  const W = 12, H = 7, { x, y } = findSite(town, W, H);
+  use(town, 'level', x, y, x + W - 1, y + H - 1);
+  assertRules(town, ledger, 'level');
+  const actions: Array<[string, number, number, number, number]> = [
+    ['road', x, y + 1, x + W - 1, y + 1],      // the first street
+    ['house', x, y, x + W - 1, y],             // homes on its north side
+    ['apartment', x, y + 2, x + 1, y + 2],     // and two blocks of apartments on its south side
+    ['road', x, y + 5, x + W - 1, y + 5],      // the second street, three rows further south
+    ['shop', x + 2, y + 6, x + 5, y + 6],      // shops on its south side
+    ['house', x + 7, y + 6, x + 7, y + 6],     // and one house
+  ];
+  for (const [tool, x0, y0, x1, y1] of actions) {
+    assert.ok(use(town, tool, x0, y0, x1, y1), `${tool} from ${x0},${y0} to ${x1},${y1}`);
+    assertRules(town, ledger, tool);
+  }
+  run(town, ledger, 0.5, 1, () => town.sim.tick >= 3 * TICKS_PER_MONTH);
+  const at = (bx: number, by: number) => town.world.buildingAt(bx, by);
+  return { town, ledger, home: at(x, y), shop: at(x + 2, y + 6), neighbor: at(x + 7, y + 6) };
 }
 
 // Runs the town in steps of dt seconds at a game speed, checking the rules after every step,

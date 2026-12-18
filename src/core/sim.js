@@ -1,12 +1,12 @@
 /* City simulation: road networks and road access, influence maps (parks, shops, civic pride,
    pollution, nature, police and fire cover, crime, traffic), population, jobs within reach,
    happiness, demand and the monthly budget. Workers can only take jobs on their own road
-   network, so a town split into unconnected parts has separate job markets. */
+   network, so a town split into unconnected parts has separate job markets (economy.ts). */
 import { clamp } from './util.js';
-import { BRIDGE_UPKEEP, BT, BUILDINGS, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TICKS_PER_MONTH, isTreeDeco } from './config.js';
+import { BT, BUILDINGS, TERRAIN, TICKS_PER_MONTH, isTreeDeco } from './config.js';
+import { figuresNow, quoteBill, sampleMarket, staffTarget, townFigures } from './economy.ts';
 import { DIRS } from './world.js';
 
-const LABOR_SHARE = 0.55;   // share of residents who look for work
 export const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that counts as jammed
 
 export class Sim {
@@ -17,6 +17,9 @@ export class Sim {
     this.maps = null;
     this.comp = null;
     this.compCount = 0;
+    // The town's economy, in total and by road network (economy.ts). The HUD reads stats, which
+    // repeats the totals at each tick and adds happiness, crime and the road counts.
+    this.figures = figuresNow(new Map(), 0, 0, 0);
     this.stats = this.emptyStats();
     this.trips = { homes: [], weights: [], total: 0, byComp: new Map() };
     this.stations = { police: [], fire: [] };
@@ -34,6 +37,7 @@ export class Sim {
     this.tick = 0;
     this.maps = null;
     this.comp = null;
+    this.figures = figuresNow(new Map(), 0, 0, 0);
     this.stats = this.emptyStats();
     this.trips = { homes: [], weights: [], total: 0, byComp: new Map() };
     this.stations = { police: [], fire: [] };
@@ -110,6 +114,8 @@ export class Sim {
     this.stats.roads = rc.roads;
     this.stats.bridges = rc.bridges;
     this.stats.networks = this.compCount;
+    // The networks may be numbered afresh, so the figures follow them at once.
+    this.figures = figuresNow(world.buildings, this.compCount, rc.roads, rc.bridges);
     this.dirty = false;
   }
 
@@ -164,38 +170,10 @@ export class Sim {
     if (this.tick % 4 === 0) this.computeCrimeMap();
     for (let i = 0; i < m.traffic.length; i++) if (m.traffic[i] > 0) m.traffic[i] *= 0.9;
 
-    const cc = this.compCount;
-    const labor = new Float64Array(cc), jobs = new Float64Array(cc);
-    let pop = 0, cap = 0, jobsTotal = 0, comJobs = 0, indJobs = 0, upkeep = 0;
-    for (const b of world.buildings.values()) {
-      const def = BUILDINGS[b.type];
-      upkeep += def.upkeep || 0;
-      if (def.kind === 'res') {
-        pop += b.occ;
-        cap += def.residents;
-        if (b.comp >= 0) labor[b.comp] += b.occ * LABOR_SHARE;
-      } else if (def.jobs && b.road && b.fire <= 0) {
-        jobsTotal += def.jobs;
-        jobs[b.comp] += def.jobs;
-        if (def.kind === 'com') comJobs += def.jobs;
-        else if (def.kind === 'ind') indJobs += def.jobs;
-      }
-    }
-    const fill = new Float64Array(cc), jobless = new Float64Array(cc);
-    let laborTotal = 0, out = 0;
-    for (let c = 0; c < cc; c++) {
-      fill[c] = jobs[c] > 0 ? Math.min(1, labor[c] / jobs[c]) : 0;
-      const idle = Math.max(0, labor[c] - jobs[c]);
-      jobless[c] = labor[c] > 0 ? idle / labor[c] : 0;
-      laborTotal += labor[c];
-      out += idle;
-    }
-    const unemp = laborTotal > 0 ? out / laborTotal : 0;
-    const demand = {
-      r: clamp((jobsTotal - laborTotal + 24) / (20 + 0.3 * laborTotal), -1, 1),
-      c: clamp((0.25 * pop - comJobs + 8) / (12 + 0.1 * pop), -1, 1),
-      i: clamp((0.3 * pop - indJobs + 8) / (12 + 0.1 * pop), -1, 1),
-    };
+    // The market before anyone moves in or out: demand, staffing and the bill use this population.
+    const market = sampleMarket(world.buildings.values(), this.compCount);
+    const { fill, jobless, demand } = market;
+    const staffed = new Float64Array(this.compCount);
 
     const trips = this.trips;
     trips.homes.length = 0;
@@ -232,11 +210,12 @@ export class Sim {
         happySum += b.happy * wgt;
         happyWeight += wgt;
       } else if (def.jobs) {
-        const target = b.road && b.fire <= 0 ? Math.round(def.jobs * fill[b.comp]) : 0;
+        const target = staffTarget(b, fill[b.comp]);
         const stepSize = Math.max(1, Math.round(def.jobs * 0.1));
         if (b.occ < target) b.occ = Math.min(target, b.occ + stepSize);
         else if (b.occ > target) b.occ = Math.max(target, b.occ - stepSize);
         workers += b.occ;
+        if (b.comp >= 0) staffed[b.comp] += b.occ;
       }
 
       // Crime grows with crowding, joblessness and unhappiness, and police cover cuts it.
@@ -259,13 +238,15 @@ export class Sim {
       }
     }
 
-    const s = this.stats;
-    s.pop = pop; s.cap = cap; s.jobs = jobsTotal; s.workers = workers; s.labor = laborTotal; s.unemp = unemp;
+    // The month's bill: taxes on the population as sampled and on the workers after staffing.
+    const s = this.stats, bill = quoteBill(market, workers, s.roads, s.bridges);
+    this.figures = townFigures(market, workers, staffed, bill);
+    s.pop = market.pop; s.cap = market.cap; s.jobs = market.jobs; s.workers = workers; s.labor = market.labor; s.unemp = market.unemp;
     s.happy = happyWeight > 0 ? happySum / happyWeight : null;
     s.crime = crimeWeight > 0 ? crimeSum / crimeWeight : 0;
     s.demand = demand;
-    s.income = Math.round(pop * TAX_PER_RESIDENT + workers * TAX_PER_WORKER);
-    s.upkeep = Math.round(upkeep + s.roads * ROAD_UPKEEP + s.bridges * (BRIDGE_UPKEEP - ROAD_UPKEEP));
+    s.income = bill.income;
+    s.upkeep = bill.upkeep;
 
     this.tick++;
     if (this.tick % TICKS_PER_MONTH === 0) town.endMonth(s.income - s.upkeep);

@@ -1,0 +1,185 @@
+/* The town's economy as the simulation reads it: homes and labor, jobs and workers, demand, and
+   the month's bill, for the whole town and for each road network. Workers can only take jobs on
+   their own road network, so each network is a job market of its own, and a town split into
+   unconnected parts has several.
+
+   Sim.step samples the market at the start of every tick, before anyone moves in or out
+   (sampleMarket), staffs the workplaces from that sample, then quotes the month's bill from the
+   same population and the workers after staffing (quoteBill). What it read becomes the town's
+   figures (Sim.figures). The simulation also refreshes them, without advancing time, whenever it
+   rebuilds the road networks (figuresNow), so that a building's network number always indexes
+   them. Reading the figures never advances time, draws a random number or changes the town. */
+import { clamp } from './util.js';
+import { BRIDGE_UPKEEP, BUILDINGS, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER } from './config.js';
+
+// Share of residents who look for work.
+export const LABOR_SHARE = 0.55;
+
+// What the economy reads from a building. comp is its road network (Building.comp).
+export interface MarketBuilding {
+  readonly type: number;
+  readonly occ: number;
+  readonly road: boolean;
+  readonly fire: number;
+  readonly comp: number;
+}
+
+// Demand for homes (r), commerce (c) and industry (i), each from -1 to 1. The demand bars show it.
+//   r = (jobs - labor + 24) / (20 + 0.3 labor)
+//   c = (0.25 pop - commerce jobs + 8) / (12 + 0.1 pop)
+//   i = (0.3 pop - industry jobs + 8) / (12 + 0.1 pop)
+export interface Demand {
+  readonly r: number;
+  readonly c: number;
+  readonly i: number;
+}
+
+// One road network's job market.
+export interface NetworkFigures {
+  readonly residents: number;  // people living in its homes
+  readonly labor: number;      // of them, those who look for work
+  readonly jobs: number;       // job slots at its workplaces that aren't burning
+  readonly workers: number;    // people working at its workplaces
+  readonly fill: number;       // how full its labor can make its jobs: labor / jobs, at most 1; 0 without jobs
+  readonly jobless: number;    // share of its labor that its jobs can't take: (labor - jobs) / labor, at least 0; 0 without labor
+}
+
+// The town's figures. The totals cover the whole town, and networks[b.comp] is the job market of
+// building b's own road network (none when b.comp is -1: no road).
+//
+// After a tick they are what that tick read: the market before anyone moved, the workers after
+// staffing, and the bill from both, so a month close pays income - upkeep. After a change with no
+// tick since (an edit, a building burning down, a load or a new city), they are the same figures
+// for the town as it stands: the market the next tick will start from, and the workers at work now.
+export interface TownFigures {
+  readonly pop: number;        // residents, in homes with or without a road
+  readonly cap: number;        // room in all homes
+  readonly labor: number;      // residents who look for work, on every road network
+  readonly jobs: number;       // job slots at workplaces with a road that aren't burning, of every kind
+  readonly comJobs: number;    // of those, in commerce: shops, office towers and malls
+  readonly indJobs: number;    // of those, in industry: factories
+  readonly workers: number;    // people at work, with any still leaving a workplace that lost its road or caught fire
+  readonly unemp: number;      // share of the labor that no job on its own road network can take
+  readonly demand: Demand;
+  readonly income: number;     // a month's taxes at these figures
+  readonly upkeep: number;     // a month's upkeep of buildings, roads and bridges
+  readonly networks: readonly NetworkFigures[];
+}
+
+// The market at one moment, by network as well as in total: what Sim.step staffs the town from.
+export interface Market {
+  readonly pop: number;
+  readonly cap: number;
+  readonly jobs: number;
+  readonly comJobs: number;
+  readonly indJobs: number;
+  readonly labor: number;
+  readonly unemp: number;
+  readonly demand: Demand;
+  readonly upkeep: number;          // of buildings only; quoteBill adds roads and bridges
+  readonly residents: Float64Array; // by road network, as the other arrays
+  readonly netLabor: Float64Array;
+  readonly netJobs: Float64Array;
+  readonly fill: Float64Array;
+  readonly jobless: Float64Array;
+}
+
+export interface Bill {
+  readonly income: number;
+  readonly upkeep: number;
+}
+
+// Samples the market among buildings on a town with this many road networks.
+export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: number): Market {
+  const residents = new Float64Array(networks), labor = new Float64Array(networks), jobs = new Float64Array(networks);
+  let pop = 0, cap = 0, jobsTotal = 0, comJobs = 0, indJobs = 0, upkeep = 0;
+  for (const b of buildings) {
+    const def = BUILDINGS[b.type];
+    upkeep += def.upkeep || 0;
+    if (def.kind === 'res') {
+      pop += b.occ;
+      cap += def.residents;
+      if (b.comp >= 0) {
+        residents[b.comp] += b.occ;
+        labor[b.comp] += b.occ * LABOR_SHARE;
+      }
+    } else if (def.jobs && b.road && b.fire <= 0) {
+      jobsTotal += def.jobs;
+      jobs[b.comp] += def.jobs;
+      if (def.kind === 'com') comJobs += def.jobs;
+      else if (def.kind === 'ind') indJobs += def.jobs;
+    }
+  }
+  const fill = new Float64Array(networks), jobless = new Float64Array(networks);
+  let laborTotal = 0, out = 0;
+  for (let c = 0; c < networks; c++) {
+    fill[c] = jobs[c] > 0 ? Math.min(1, labor[c] / jobs[c]) : 0;
+    const idle = Math.max(0, labor[c] - jobs[c]);
+    jobless[c] = labor[c] > 0 ? idle / labor[c] : 0;
+    laborTotal += labor[c];
+    out += idle;
+  }
+  const demand = {
+    r: clamp((jobsTotal - laborTotal + 24) / (20 + 0.3 * laborTotal), -1, 1),
+    c: clamp((0.25 * pop - comJobs + 8) / (12 + 0.1 * pop), -1, 1),
+    i: clamp((0.3 * pop - indJobs + 8) / (12 + 0.1 * pop), -1, 1),
+  };
+  return {
+    pop, cap, jobs: jobsTotal, comJobs, indJobs, labor: laborTotal, unemp: laborTotal > 0 ? out / laborTotal : 0,
+    demand, upkeep, residents, netLabor: labor, netJobs: jobs, fill, jobless,
+  };
+}
+
+// The month's bill: taxes on the market's residents and on this many workers, and the upkeep of
+// its buildings and of this many road tiles, bridges among them.
+export function quoteBill(market: Market, workers: number, roads: number, bridges: number): Bill {
+  return {
+    income: Math.round(market.pop * TAX_PER_RESIDENT + workers * TAX_PER_WORKER),
+    upkeep: Math.round(market.upkeep + roads * ROAD_UPKEEP + bridges * (BRIDGE_UPKEEP - ROAD_UPKEEP)),
+  };
+}
+
+// The figures from a market, its workers (staffed: those at each network's workplaces) and its
+// bill. Frozen, so that a reader can keep them.
+export function townFigures(market: Market, workers: number, staffed: Float64Array, bill: Bill): TownFigures {
+  const networks: NetworkFigures[] = [];
+  for (let c = 0; c < market.fill.length; c++) {
+    networks.push(Object.freeze({
+      residents: market.residents[c], labor: market.netLabor[c], jobs: market.netJobs[c],
+      workers: staffed[c], fill: market.fill[c], jobless: market.jobless[c],
+    }));
+  }
+  return Object.freeze({
+    pop: market.pop, cap: market.cap, labor: market.labor, jobs: market.jobs, comJobs: market.comJobs,
+    indJobs: market.indJobs, workers, unemp: market.unemp, demand: Object.freeze(market.demand),
+    income: bill.income, upkeep: bill.upkeep, networks: Object.freeze(networks),
+  });
+}
+
+// The figures for the town as it stands, without advancing time: the market as the next tick will
+// sample it, the workers at work now, and the bill from both.
+export function figuresNow(buildings: ReadonlyMap<number, MarketBuilding>, networks: number, roads: number, bridges: number): TownFigures {
+  const market = sampleMarket(buildings.values(), networks);
+  const staffed = new Float64Array(networks);
+  let workers = 0;
+  for (const b of buildings.values()) {
+    const def = BUILDINGS[b.type];
+    if (def.kind === 'res' || !def.jobs) continue;
+    workers += b.occ;
+    if (b.comp >= 0) staffed[b.comp] += b.occ;
+  }
+  return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges));
+}
+
+// The job market of a building's own road network, or null when it has no road.
+export function networkOf(figures: TownFigures, b: { readonly comp: number }): NetworkFigures | null {
+  return b.comp >= 0 ? figures.networks[b.comp] ?? null : null;
+}
+
+// The workers a workplace is staffing toward, given how full its road network's labor can make its
+// jobs (NetworkFigures.fill): none without a road or while it burns. Each tick moves its staff a
+// tenth of its jobs toward this, so a workplace below it is still filling, and one that has reached
+// it below its jobs is short of workers. For the inspector: staffTarget(b, networkOf(figures, b)?.fill ?? 0).
+export function staffTarget(b: MarketBuilding, fill: number): number {
+  return b.road && b.fire <= 0 ? Math.round((BUILDINGS[b.type].jobs ?? 0) * fill) : 0;
+}

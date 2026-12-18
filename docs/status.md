@@ -47,10 +47,10 @@ Updated at the end of every round, so that a new session can pick up the work.
     catalog and the screenshot clock fix. The game still uses Canvas. No changes to gameplay,
     artwork or reference images.
   - G2, opt-in WebGL2 sprites and effects. Canvas remains the default and fallback.
+  - F8, shared town figures. The catalog and interface work (3.1 and 3.2) can use them now.
 - Next for the renderer: G3, the rest of the frame and recovery after losing the WebGL context.
   Turning and zooming can still hitch. Changing the default is a separate decision at G4.
-- Next for the core: integrate F8's shared town figures and two-network example so the remaining
-  catalog and interface work can proceed separately from the save changes.
+- Next for the core: finish the remaining F8 save and reload work.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -148,6 +148,16 @@ Updated at the end of every round, so that a new session can pick up the work.
   re-exports the same `BT` and `BUILDINGS` objects for existing callers. Saved IDs, tool IDs,
   prices, capacities, descriptions and sprite metadata are unchanged.
 - This step only moves the existing data. It doesn't add new artwork, levels or unlock rules.
+
+## Town figures (F8)
+
+- The demand bars use `game.sim.figures` for the whole town. A building's inspector should use
+  `networkOf(figures, building)` for its own road network and `staffTarget` for staffing.
+  Network numbers can change with an edit. Read the refreshed figures at `changed`, not at
+  `commit`, `undo` or `redo`. See `tests/fast/fixtures/two-networks.json` for a town where a
+  job shortage on one street coexists with unfilled jobs on the other.
+- Read a closed month's income and upkeep at the `month` event. An edit or fire can change the
+  current forecast without changing that payment.
 
 ## Known behavior the harness records (to be fixed by plan, not by accident)
 
