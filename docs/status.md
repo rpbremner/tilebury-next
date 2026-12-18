@@ -120,6 +120,13 @@ Updated at the end of every round, so that a new session can pick up the work.
   rejects internal addresses. Two published commits, 680e92f and 6a8c582, have the feed's
   addresses in their lockfiles; Rob chose to keep the published history as it is.
 
+## Building catalog (F7, existing buildings)
+
+- `src/core/catalog.ts` holds the 13 existing definitions, including ruins. `src/core/config.js`
+  re-exports the same `BT` and `BUILDINGS` objects for existing callers. Saved IDs, tool IDs,
+  prices, capacities, descriptions and sprite metadata are unchanged.
+- This step only moves the existing data. It doesn't add new artwork, levels or unlock rules.
+
 ## Open questions for Rob
 
 - The lane split after S (`docs/plan/tech-rebuild.md`, "Lanes, merging and checkpoints"): whether
