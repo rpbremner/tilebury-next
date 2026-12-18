@@ -10,6 +10,7 @@ import { Particles } from './view/particles.js';
 import { Music, Sfx, volumeGain } from './ui/audio.js';
 import { Input } from './ui/input.js';
 import { UI } from './ui/ui.js';
+import { lockMessage } from './ui/build-info.ts';
 import { SETTINGS_KEY, SaveSlot } from './storage.ts';
 
 // The browser's storage, or null where the page may not use it.
@@ -38,7 +39,7 @@ class Game {
     this.town = new Town({ settings: this.settings });
     this.town.on((e) => this.onTownEvent(e));
     this.tool = 'inspect';
-    this.groupTool = { homes: 'house', work: 'shop', services: 'park', land: 'trees' };
+    this.groupTool = {};
     this.overlay = 'none';
     this.drag = null;
     this.hoverWorld = null;
@@ -125,6 +126,7 @@ class Game {
         this.saveTimer = Math.min(this.saveTimer, 3);
         this.planCache = null;
         if (this.selectedId && !this.world.buildings.has(this.selectedId)) this.select(0);
+        if (this.hoverScreen) this.refreshCursor();
         if (this.ui) this.ui.update();
         break;
     }
@@ -306,12 +308,18 @@ class Game {
 
   // ---- Tools ---------------------------------------------------------------
 
+  get allUnlocked() {
+    return this.mode === 'sandbox' && this.settings.allBuildingsUnlocked !== false;
+  }
+
   setTool(id) {
     const t = TOOL_BY_ID[id];
     if (!t) return;
+    const lock = lockMessage(t.building, this.allUnlocked);
+    if (lock) { this.ui.toast(lock, 'warn'); return; }
     this.drag = null;
     this.tool = id;
-    if (this.groupTool[t.group]) this.groupTool[t.group] = id;
+    if (t.group !== 'tools') this.groupTool[t.group] = id;
     if (id !== 'inspect') this.select(0);
     this.ui.onToolChanged();
     this.refreshCursor();
@@ -324,7 +332,7 @@ class Game {
     this.setTool('inspect');
   }
 
-  // Top-left tile of the footprint centred under the pointer.
+  // Top-left tile of the footprint centered under the pointer.
   anchor(t, w) {
     const off = ((t.building ? BUILDINGS[t.building].size : 1) - 1) / 2;
     return { x: Math.floor(w.x - off), y: Math.floor(w.y - off) };

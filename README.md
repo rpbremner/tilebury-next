@@ -12,16 +12,19 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 
 - **Procedural landscapes**: river valley, lakeland, coastline or island, on flat, rolling or hilly terrain, with forests, beaches and rock outcrops, on 48×48, 64×64 or 96×96 maps. Any seed recreates the same map.
 - **Building**: roads (drag an L-shaped path; roads climb slopes on ramps and cross water as bridges) and twelve building types from 1×1 to 4×4:
-  - homes: house, apartments, tower block (3×3);
-  - work: shop, office tower (2×2), shopping mall (3×3), factory (2×2);
-  - services: park, town hall (2×2), police station (2×2), fire station (2×2), stadium (4×4).
+  - Homes (R): House, Apartments, High-Rise (3×3);
+  - Commerce (C): Shop, Office Tower (2×2), Shopping Mall (3×3);
+  - Industry (I): Factory (2×2);
+  - Services: Park, Town Hall (2×2), Stadium (4×4), Police Station (2×2), Fire Station (2×2).
+- **Building cards**: point at or tap a building to see its effects, pollution output, placement tips and costs. Output is measured at the source. Select a home to see how much local exposure affects its happiness. A factory or park previews how many homes are in range. A station previews the buildings it would cover once staffed.
 - **Landscaping**: raise, lower and level the ground (nearby land slopes to meet it), plant trees, dig water, fill land and lay sand. Buildings need fairly level ground.
 - **Camera rotation**: turn the view a quarter at a time to see the city from all four sides.
-- **Simulation**: buildings need an adjacent road. Homes fill up when residents are happy and there are jobs on the same road network. Parks, shops, civic buildings and views of water or trees raise happiness; pollution, crime, traffic jams and unemployment lower it. R/C/I bars show what the town needs next.
+- **Simulation**: residents and workers need an adjacent road. People only take jobs on their own road network. Select a building to see the jobs and job seekers on its roads. Select a home to see how parks, shops, civic buildings, views, public safety, pollution, traffic and unemployment affect happiness.
+- **Demand bars**: R compares jobs with job seekers, with a head start for small towns. A high bar helps homes fill up. C and I compare shop and office jobs and factory jobs with the population. They're guides, not quotas. Bars below the line turn red. Click any bar to open its menu.
 - **Traffic**: residents drive by the quickest route to work, shops and parks, most of all in the morning and evening rush. Cars queue, give way at junctions and back up on busy roads.
 - **Crime and police**: crime rises with crowding, joblessness and unhappiness. Police stations cut it nearby and send patrol cars where it is worst.
-- **Fires**: buildings now and then catch fire, much less often near a staffed fire station. Fire engines drive out from the nearest station on the same roads; an unattended fire can spread to neighbouring buildings and trees and leaves ruins behind. Fires can be switched off in the menu.
-- **Data views**: colour the map by traffic, crime, police cover, fire cover or happiness.
+- **Fires**: buildings now and then catch fire, much less often near a staffed fire station. Fire engines drive out from the nearest station on the same roads; an unattended fire can spread to neighboring buildings and trees and leaves ruins behind. Fires can be switched off in the menu.
+- **Data views**: color the map by traffic, crime, police cover, fire cover or happiness.
 - **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
 - **Living city**: cars, patrol cars and fire engines with flashing lights, smoke and flames, and a day and night cycle with lit windows and street lights.
 - **Music**: three songs that play in turn, set below the sound effects by default. The menu has volume sliders for music and sound effects, and lets you turn the music off or change songs.
@@ -34,16 +37,17 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 | Move the map | Drag with the Select tool, right- or middle-drag, or `W` `A` `S` `D` / arrow keys |
 | Zoom | Mouse wheel, pinch, or `+` / `-` |
 | Turn the view | `Q` / `E`, or the turn buttons at the top right |
-| Build | Pick a tool, then click or drag on the map. Homes, Work, Services and Landscape on the toolbar open a menu of tools |
+| Build | Choose Homes, Commerce, Industry or Services (under Build on narrow screens), or Landscape. Pick a tool, then click or drag on the map |
+| Build on touch screens | Tap a building to read its card. Tap it again or tap outside to close the menu. The next tap on the map builds |
 | Cancel a drag | `Esc` or right-click |
 | Tools | `R` road, `B` bulldoze, `1`–`9` house, apartments, shop, office tower, factory, park, town hall, police station, fire station, `T` trees, `L` level, `Esc` select |
 | Data views | `V` steps through them, or use the Data button on the toolbar |
-| Undo / redo | `Ctrl`+`Z` / `Ctrl`+`Y` |
+| Undo / redo | `Ctrl`+`Z` / `Ctrl`+`Y` or `Ctrl`+`Shift`+`Z` |
 | Pause | `Space` |
 | Grid lines | `G` |
 | Music on or off | `M` (volumes and songs are in the menu) |
-| Demolish selected building | `Delete` |
-| Help | `H` |
+| Demolish selected building | `Delete` or `Backspace` |
+| Help | `H` or `?` |
 
 ## Publish on GitHub Pages
 
@@ -90,8 +94,9 @@ src/core/town.ts       The town: its state, tools, undo/redo, time, month close 
 src/core/saves.ts      Version 2 save format and validation before loading
 src/core/rng.ts        Independent random streams for each town, seeded by its map
 src/core/economy.ts    Demand, staffing and monthly figures for the town and its road networks
-src/core/util.js       Seeded random numbers, noise, colour, geometry and view-rotation helpers
-src/core/catalog.ts    Building type IDs and definitions
+src/core/util.js       Seeded random numbers, noise, color, geometry and view-rotation helpers
+src/core/catalog.ts    Building types, footprints, costs, categories, effects, art and descriptions
+src/core/effects.ts    Happiness points and effect ranges for building cards and the inspector
 src/core/config.js     Constants, tools, economy and pacing
 src/core/world.js      Map data, landscape generation, placement rules, save format
 src/core/terrain.js    Ground heights: hill generation, landscaping tools and road grading
@@ -108,8 +113,10 @@ src/view/webgl-sprites.ts  Optional WebGL2 back end for the ordered scene
 src/view/render.js     Camera, ground, street lights, overlays, previews and frame composition
 src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
+src/ui/build-info.ts   Building cards, placement hints and demand bar explanations
+src/ui/inspector.ts    Local job advice and happiness factors
 src/ui/input.js        Mouse, touch and keyboard
-src/ui/audio.js        Synthesised sound effects (Web Audio) and the music player
+src/ui/audio.js        Synthesized sound effects (Web Audio) and the music player
 scripts/               Build, development server and repository checks
 tests/fast/            Fast tests: the town in Node, without a browser
 tests/browser/         Characterization tests: scripted towns run in the real game

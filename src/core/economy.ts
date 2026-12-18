@@ -89,6 +89,12 @@ export interface Bill {
   readonly upkeep: number;
 }
 
+// The numerator of C or I. With zero jobs supplied this is the target shown
+// beside the actual job count, even when the bar itself has hit its limit.
+export function jobGap(bar: 'c' | 'i', pop: number, jobs: number): number {
+  return (bar === 'c' ? 0.25 : 0.3) * pop - jobs + 8;
+}
+
 // Samples the market among buildings on a town with this many road networks.
 export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: number): Market {
   const residents = new Float64Array(networks), labor = new Float64Array(networks), jobs = new Float64Array(networks);
@@ -121,8 +127,8 @@ export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: numb
   }
   const demand = {
     r: clamp((jobsTotal - laborTotal + 24) / (20 + 0.3 * laborTotal), -1, 1),
-    c: clamp((0.25 * pop - comJobs + 8) / (12 + 0.1 * pop), -1, 1),
-    i: clamp((0.3 * pop - indJobs + 8) / (12 + 0.1 * pop), -1, 1),
+    c: clamp(jobGap('c', pop, comJobs) / (12 + 0.1 * pop), -1, 1),
+    i: clamp(jobGap('i', pop, indJobs) / (12 + 0.1 * pop), -1, 1),
   };
   return {
     pop, cap, jobs: jobsTotal, comJobs, indJobs, labor: laborTotal, unemp: laborTotal > 0 ? out / laborTotal : 0,

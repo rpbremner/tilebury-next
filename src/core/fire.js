@@ -1,9 +1,10 @@
 /* Fires. Now and then a building catches fire; a staffed fire station nearby makes that much
    rarer. A fire grows until engines from the nearest fire stations on the same road network
    arrive and put it out. Left alone it burns the building down to ruins. Flames can spread to
-   neighbouring buildings and trees, and from tree to tree. The flames and smoke are the view's
+   neighboring buildings and trees, and from tree to tree. The flames and smoke are the view's
    (Particles.fireEffects), drawn from the buildings and trees burning here. */
 import { BT, BUILDINGS, isTreeDeco } from './config.js';
+import { dispatchLimit } from './catalog.ts';
 import { DIRS } from './world.js';
 
 const FIRE_RATE = 1 / 60000;   // chance per second that a building of fire risk 1 catches fire
@@ -12,7 +13,7 @@ const FIRE_FIGHT = 1 / 7;      // intensity removed per second by each fire engi
 const FIRE_RUIN = 26;          // intensity-seconds of burning that bring down a 1x1 building
 const TREE_BURN = 9;           // seconds a clump of trees burns
 export const FIRE_TICK = 0.5;
-export const ENGINES_PER_STATION = 2;
+export const ENGINES_PER_STATION = BUILDINGS[BT.FIRE].vehicles;
 
 export class Fires {
   constructor(town) {
@@ -141,7 +142,7 @@ export class Fires {
     const cx = b.x + b.size / 2, cy = b.y + b.size / 2;
     const dist = (st) => Math.abs(st.x + st.size / 2 - cx) + Math.abs(st.y + st.size / 2 - cy);
     const options = town.sim.stations.fire.filter(st => st !== b && st.fire <= 0 && world.buildings.get(st.id) === st &&
-      cars.outFrom(st.id) < Math.max(1, Math.round(ENGINES_PER_STATION * st.occ / BUILDINGS[st.type].jobs)));
+      cars.outFrom(st.id) < dispatchLimit(st));
     options.sort((p, q) => dist(p) - dist(q));
     for (const st of options) {
       if (have >= wanted) break;

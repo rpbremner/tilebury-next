@@ -48,8 +48,9 @@ Updated at the end of every round, so that a new session can pick up the work.
     catalog and the screenshot clock fix. The game still uses Canvas. No changes to gameplay,
     artwork or reference images.
   - G2, opt-in WebGL2 sprites and effects. Canvas remains the default and fallback.
-  - F8, shared town figures, paused refresh and version 2 saves. The catalog and interface work
-    (3.1 and 3.2) can use the figures now.
+  - F8, shared town figures, paused refresh and version 2 saves.
+  - F7 catalog and 3.1/3.2 interface: demand bars open their categories, cards show the selected
+    building's own effects and costs, and the inspector explains local jobs and happiness.
 - Next for the renderer: G3, the rest of the frame and recovery after losing the WebGL context.
   Turning and zooming can still hitch. Changing the default is a separate decision at G4.
 - Next for the core: F9, undoing one action without rewinding the rest of the town.
@@ -149,16 +150,17 @@ Updated at the end of every round, so that a new session can pick up the work.
 - `town.rng.sheepTrade(tile, tradeNumber)` returns a fresh generator for that trade. Use the
   farm's origin tile, not its building ID. No trading rules or artwork are included.
 
-## Building catalog (F7, existing buildings)
+## Building catalog and interface (F7, 3.1 and 3.2)
 
-- `src/core/catalog.ts` holds the 13 existing definitions, including ruins. `src/core/config.js`
-  re-exports the same `BT` and `BUILDINGS` objects for existing callers. Saved IDs, tool IDs,
-  prices, capacities, descriptions and sprite metadata are unchanged.
-- This step only moves the existing data. It doesn't add new artwork, levels or unlock rules.
+- `src/core/catalog.ts` holds the 13 definitions, including ruins. The 12 buildable types keep
+  their IDs and economic rules. High-Rise still uses the `tower` tool and `BT.TOWER`.
+- `src/ui/build-info.ts` supplies demand explanations, building cards and placement hints.
+  Commercial and industrial demand are guides, not quotas. Cards report pollution output;
+  the inspector distinguishes exposure at a home. The Farms category is hidden until populated.
 
 ## Town figures (F8)
 
-- The demand bars should use `game.sim.figures` for the whole town. A building's inspector should use
+- The demand bars use `game.sim.figures` for the whole town. The inspector uses
   `networkOf(figures, building)` for its own road network and `staffTarget` for staffing.
   Network numbers can change with an edit. Read the refreshed figures at `changed`, not at
   `commit`, `undo` or `redo`. See `tests/fast/fixtures/two-networks.json` for a town where a

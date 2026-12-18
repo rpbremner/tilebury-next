@@ -52,6 +52,12 @@ export class Input {
       return;
     }
     if (this.pointers.size > 2) return;
+    // This runs before the document's outside-click handler. A touch or pen
+    // dismissal must consume the whole gesture, including its pointerup.
+    if (e.pointerType !== 'mouse' && this.game.ui.closePopups()) {
+      this.mode = 'ignore';
+      return;
+    }
     this.last = p;
     this.moved = 0;
     const tool = TOOL_BY_ID[this.game.tool];
@@ -124,6 +130,7 @@ export class Input {
       if (key === 'Escape') game.ui.closeModal();
       return;
     }
+    if (e.defaultPrevented) return;
     // Shortcuts work everywhere except while typing. Space still toggles a focused menu switch, and
     // the arrow, Home, End and Page keys still move a focused volume slider.
     const type = tag === 'INPUT' ? t.type : '';

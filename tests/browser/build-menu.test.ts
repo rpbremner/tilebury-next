@@ -1,0 +1,147 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Town } from '../../src/core/town.ts';
+import { budgetTown, findSite, twoNetworkTown } from '../fast/lib/towns.ts';
+import { launch, openGame, SAVE_KEY } from './lib/browser.ts';
+import { serveGame } from './lib/server.ts';
+
+type GameWindow = typeof window & {
+  tilebury: {
+    town: Town;
+    tool: string;
+    setSpeed(index: number): void;
+    select(id: number): void;
+    renderer: { centerOn(x: number, y: number): void; pan(x: number, y: number): void };
+  };
+};
+
+test('demand bars and cards explain the paused town without changing it', async () => {
+  const site = await serveGame(), browser = await launch();
+  try {
+    const { town, home, shop } = twoNetworkTown();
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [SAVE_KEY, JSON.stringify(town.toSave())]);
+    const { page, errors } = await openGame(context, site.url, 701);
+    page.setDefaultTimeout(5000);
+    await page.evaluate(() => (window as GameWindow).tilebury.setSpeed(0));
+    await page.clock.resume();
+    const bar = (group: string) => page.locator(`.rci[data-group="${group}"]`);
+    const menu = page.locator('#flyout'), card = menu.locator('.tool-card[aria-hidden=false]');
+    const choices = menu.locator('.choices .tool');
+    const r = bar('homes'), c = bar('commerce');
+    await r.hover();
+    assert.match(await page.locator('#tooltip').innerText(), /Jobs 32 .*Job seekers.*2 separate road networks/s);
+    await r.click();
+    assert.match(await card.innerText(), /6 residents.*Pollution output: 0/s);
+    assert.doesNotMatch(await card.innerText(), /Homes \(R\)|R bar/);
+    await r.click();
+    assert.ok(await menu.isHidden());
+    assert.equal(await c.locator('i').evaluate(i => getComputedStyle(i).backgroundColor), 'rgb(232, 121, 109)');
+    await c.hover();
+    assert.match(await page.locator('#tooltip').innerText(), /Guide only/);
+    await r.click();
+    await menu.getByRole('button', { name: 'Commerce' }).click();
+    assert.deepEqual(await choices.evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))),
+      ['Shop', 'Office Tower', 'Shopping Mall']);
+    const top = (await choices.first().boundingBox())!.y;
+    await choices.last().hover();
+    assert.match(await card.innerText(), /Shopping Mall.*240 jobs.*\$8,000.*free to run/s);
+    assert.equal((await choices.first().boundingBox())!.y, top);
+    assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.tool), 'shop');
+    await choices.last().click();
+    assert.ok(await menu.isHidden());
+    assert.equal(await page.locator('.cat[data-group="commerce"]').getAttribute('data-shows'), 'mall');
+    await page.keyboard.press('5');
+    assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.tool), 'factory');
+    await page.keyboard.press('Escape');
+    await page.evaluate(id => (window as GameWindow).tilebury.select(id), home.id);
+    const inspector = page.locator('#inspector');
+    assert.match(await inspector.innerText(), /Pollution output: 0.*0 jobs.*\u2212 25 Unemployment.*Add workplaces/s);
+    await page.evaluate(id => (window as GameWindow).tilebury.select(id), shop.id);
+    assert.match(await inspector.innerText(), /Taxes.*\$1\.50\/mo.*3 job seekers .* 32 jobs.*Short of workers/s);
+    await c.click();
+    const result = await page.evaluate(id => {
+      const { town } = (window as GameWindow).tilebury;
+      town.demolish(id);
+      return { tick: town.sim.tick, funds: town.funds };
+    }, shop.id);
+    assert.deepEqual(result, { tick: town.sim.tick, funds: town.funds });
+    assert.match(await menu.innerText(), /Shop and office jobs 24/);
+    assert.match(await page.locator('#stJobs').innerText(), /\/ 24/);
+    assert.equal(await c.locator('i').evaluate(i => getComputedStyle(i).backgroundColor), 'rgb(90, 169, 240)');
+    await choices.first().click();
+    await page.keyboard.press('Space');
+    assert.ok(await page.locator('#speedButtons [data-speed="1"].active').isVisible());
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+test('touch and pen can read and dismiss a card without buying it; mouse placement still takes one click', async () => {
+  const site = await serveGame(), browser = await launch();
+  try {
+    const { town } = budgetTown(), { x, y } = findSite(town, 3, 3);
+    const context = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 740 } });
+    await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [SAVE_KEY, JSON.stringify(town.toSave())]);
+    const { page, errors } = await openGame(context, site.url, 702);
+    page.setDefaultTimeout(5000);
+    await page.evaluate(({ x, y }) => {
+      const game = (window as GameWindow).tilebury;
+      game.setSpeed(0);
+      game.renderer.centerOn(x + 0.5, y + 0.5);
+      game.renderer.pan(0, -180);
+    }, { x, y });
+    await page.clock.resume();
+    const menu = page.locator('#flyout'), build = page.locator('.cat[data-group="build"]');
+    const balance = () => page.evaluate(() => (window as GameWindow).tilebury.town.funds);
+    await page.locator('.rci[data-group="industry"]').tap();
+    assert.match(await menu.innerText(), /Guide only.*Factory.*80 jobs.*Pollution output: 1\.2.*46 happiness points/s);
+    await menu.getByRole('tab', { name: 'Services' }).tap();
+    await menu.locator('[data-tool="park"]').tap();
+    assert.match(await menu.innerText(), /No road needed.*\$150.*\$10\/mo/s);
+    assert.ok(await menu.isVisible());
+    await page.touchscreen.tap(180, 190);
+    assert.ok(await menu.isHidden());
+    assert.equal(await balance(), town.funds);
+    await page.touchscreen.tap(180, 190);
+    assert.equal(await balance(), town.funds - 150);
+    await build.tap();
+    assert.equal(await menu.getByRole('tab', { name: 'Services' }).getAttribute('aria-selected'), 'true');
+    const pen = { pointerType: 'pen', pointerId: 34, button: 0, clientX: 180, clientY: 190 };
+    await page.locator('#view').dispatchEvent('pointerdown', pen);
+    await page.locator('#view').dispatchEvent('pointerup', pen);
+    assert.ok(await menu.isHidden());
+    await page.keyboard.press('Control+z');
+    assert.equal(await balance(), town.funds);
+    await build.click();
+    await page.mouse.click(180, 190);
+    assert.equal(await balance(), town.funds - 150);
+    for (const width of [320, 640, 641, 861, 1151]) {
+      await page.setViewportSize({ width, height: 640 });
+      assert.equal(await build.isVisible(), width <= 640);
+      assert.ok(await page.locator('#toolbar').evaluate(t => t.scrollWidth === t.clientWidth));
+      assert.ok(await page.locator('.rci').evaluateAll(bars => bars.every(b => b.clientWidth >= 24 && b.clientHeight >= 24)));
+    }
+    const cardFits = () => menu.evaluate(fly => {
+      const card = fly.querySelector('.tool-card[aria-hidden=false]')!.getBoundingClientRect();
+      const panel = fly.getBoundingClientRect();
+      return card.top >= panel.top && card.bottom <= panel.bottom && card.left >= panel.left && card.right <= panel.right;
+    });
+    for (const [width, height] of [[740, 360], [844, 390], [915, 412], [568, 320]]) {
+      await page.setViewportSize({ width, height });
+      await page.locator('.rci[data-group="homes"]').tap();
+      assert.ok(await cardFits(), `Homes card at ${width}x${height}`);
+      if (width <= 640) await menu.getByRole('tab', { name: 'Services' }).tap();
+      else await page.locator('.cat[data-group="services"]').tap();
+      await menu.locator('[data-tool="police"]').tap();
+      assert.ok(await cardFits(), `Police card at ${width}x${height}`);
+      await page.keyboard.press('Escape');
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
