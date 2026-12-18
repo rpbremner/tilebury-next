@@ -51,9 +51,11 @@ Updated at the end of every round, so that a new session can pick up the work.
   - F8, shared town figures, paused refresh and version 2 saves.
   - F7 catalog and 3.1/3.2 interface: demand bars open their categories, cards show the selected
     building's own effects and costs, and the inspector explains local jobs and happiness.
+  - F9, action-specific Undo and Redo. Version 2 saves are unchanged.
 - Next for the renderer: G3, the rest of the frame and recovery after losing the WebGL context.
   Turning and zooming can still hitch. Changing the default is a separate decision at G4.
-- Next for the core: F9, undoing one action without rewinding the rest of the town.
+- Next for the core: F10. Use the existing month close for scheduling, the saved news log
+  for events and the catalog for shared unlock messages. Start with one working example.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -183,12 +185,16 @@ Updated at the end of every round, so that a new session can pick up the work.
   can set aside a damaged save, but not one from a newer version. The slot checks for changes
   from another window before writing; that check is not an atomic lock across windows.
 
-## Known behavior the harness records (to be fixed by plan, not by accident)
+## Undo and Redo (F9)
 
-- Undo and redo put back the whole map and the funds as they were before the action, so undoing
-  also takes back the net of any month closed since (fix in F9, which undoes only the action).
-- Removing a burning tree clears its fire immediately so a paused save remains valid. Undoing
-  the removal restores an unlit tree, even before the next fire tick.
+- Keep up to 60 edits in the open city. `src/core/undo.ts` records changed tiles, corners,
+  buildings and the amount paid. Redo uses the original price and stays available if the town
+  can't afford it. Neither direction rewinds time, earnings or random streams.
+- A fire seals the affected history on both stacks; newer independent edits survive. Clearing
+  an active fire ends that history. A fire engine already at work finishes its call even if its
+  station disappears. The Budget replay now records the sealed purchase after a house fire.
+- Future trades should call `Town.sealBuilding` for both participants at settlement. Record the
+  receipt once, before animation. Reloading or replaying an edit must not pay it out again.
 
 ## Decisions
 

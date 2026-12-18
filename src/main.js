@@ -107,10 +107,9 @@ class Game {
   get variantSalt() { return this.town.variantSalt; }
 
   plan(d, hover) { return this.town.plan(d, hover); }
-  pushUndo() { this.town.pushUndo(); }
   afterChange() { this.town.afterChange(); }
-  undo() { this.town.undo(); }
-  redo() { this.town.redo(); }
+  undo() { return this.town.undo(); }
+  redo() { return this.town.redo(); }
 
   // What the town reports, shown and played at once.
   onTownEvent(e) {
@@ -121,12 +120,12 @@ class Game {
       case 'burstTile': this.particles.burstTile(e.x, e.y, e.count); break;
       case 'burned': if (this.selectedId === e.building.id) this.select(e.ruins.id); break;
       case 'undo': case 'redo': this.drag = null; break;
+      case 'month': if (this.mode === 'budget' && e.net) this.refreshCursor(); break;
       case 'changed':
         this.unsaved = true;
         this.saveTimer = Math.min(this.saveTimer, 3);
-        this.planCache = null;
         if (this.selectedId && !this.world.buildings.has(this.selectedId)) this.select(0);
-        if (this.hoverScreen) this.refreshCursor();
+        this.refreshCursor();
         if (this.ui) this.ui.update();
         break;
     }
@@ -143,6 +142,7 @@ class Game {
     this.particles.clear();
     this.selectedId = 0;
     this.drag = null;
+    this.planCache = null;
     const r = this.renderer, n = this.world.n;
     r.resize();
     r.rot = 0;
@@ -211,6 +211,9 @@ class Game {
       return opened;
     }
     this.particles.clear();
+    this.drag = null;
+    this.planCache = null;
+    this.select(0);
     const r = this.renderer;
     r.resize();
     if (camera) {
@@ -366,8 +369,7 @@ class Game {
     if (!this.drag) return;
     const d = this.drag;
     this.drag = null;
-    this.town.commit(d);
-    this.refreshCursor();
+    if (!this.town.commit(d)) this.refreshCursor();
   }
 
   cancelDrag() {

@@ -15,6 +15,7 @@ import { Sim } from './sim.js';
 import { Cars } from './traffic.js';
 import { Fires } from './fire.js';
 import { SAVE_VERSION, checkSave, type NewsLog, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
+import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
 export interface Building {
@@ -63,7 +64,7 @@ export type TownEvent =
   | { type: 'milestone'; residents: number }
   // A building burned down and left ruins.
   | { type: 'burned'; building: Building; ruins: Building }
-  // Undo or redo put the map and funds back to how they were; change is the change in funds.
+  // One edit reversed or reapplied. The change in funds is its refund or charge, zero in Sandbox.
   | { type: 'undo' | 'redo'; change: number };
 
 // A tool action: the tool, and the tiles the drag went from and to. For buildings these are the
@@ -125,11 +126,6 @@ export interface Plan {
   removeIds?: Set<number>;
 }
 
-interface Snapshot {
-  world: ReturnType<World['snapshot']>;
-  funds: number;
-}
-
 const UNDO_STEPS = 60;
 
 export class Town {
@@ -150,8 +146,8 @@ export class Town {
   simAcc = 0;             // game seconds toward the next simulation tick
   variantSalt = 0;        // changes with each building placed, so that neighbours look different
   news: NewsLog = { next: 1, items: [] };
-  readonly undoStack: Snapshot[] = [];
-  readonly redoStack: Snapshot[] = [];
+  readonly undoStack: Edit[] = [];
+  readonly redoStack: Edit[] = [];
   private readonly listeners: Array<(e: TownEvent) => void> = [];
 
   constructor(opts: { settings?: TownSettings } = {}) {
@@ -432,7 +428,6 @@ export class Town {
   // Carries out a tool action, if it changes anything and the town can pay for it. True if it did.
   commit(d: Drag): boolean {
     const p = this.plan(d);
-    const t = TOOL_BY_ID[d.tool];
     if (!p) return false;
     if (!p.count) {
       if (p.reason && p.reason !== 'Road already here') this.refuse(p.reason, 'warn');
@@ -442,8 +437,24 @@ export class Town {
       this.refuse(`Not enough money: that costs ${fmtMoney(p.cost)}`, 'bad');
       return false;
     }
-    this.pushUndo();
-    const w = this.world, n = w.n;
+    const paid = this.mode === 'budget' ? p.cost : 0;
+    const edit = recordEdit(this.world, paid, p.removeIds, () => this.applyPlan(p));
+    this.redoStack.length = 0;
+    // Removing a live fire is a boundary, even when it was only part of a larger drag.
+    if (edit.removed.some(b => b.fire) || edit.tiles.some(([i, , t]) => this.fires.trees.has(i) && !isTreeDeco(t.deco))) {
+      this.undoStack.length = 0;
+    } else {
+      this.undoStack.push(edit);
+      if (this.undoStack.length > UNDO_STEPS) this.undoStack.shift();
+    }
+    this.funds -= paid;
+    this.emit({ type: 'commit', tool: p.tool, cost: p.cost });
+    this.afterChange();
+    return true;
+  }
+
+  private applyPlan(p: Plan): void {
+    const t = TOOL_BY_ID[p.tool], w = this.world, n = w.n;
     if (t.id === 'road') {
       const blocked = p.blocked!.length;
       this.applyHeights(p.changes!);
@@ -500,10 +511,6 @@ export class Town {
       w.version++;
       this.emit({ type: 'sound', name: t.id === 'trees' ? 'place' : 'terrain' });
     }
-    if (this.mode === 'budget') this.funds -= p.cost;
-    this.emit({ type: 'commit', tool: t.id, cost: p.cost });
-    this.afterChange();
-    return true;
   }
 
   // Clears one building, as the inspector's Demolish button does: free, like Bulldoze. True if
@@ -511,62 +518,65 @@ export class Town {
   demolish(id: number): boolean {
     const b = this.world.buildings.get(id);
     if (!b) return false;
-    this.pushUndo();
-    this.world.removeBuilding(b.id);
-    this.emit({ type: 'burst', building: b, count: 8 + b.size * 6 });
-    this.emit({ type: 'sound', name: 'bulldoze' });
-    this.emit({ type: 'commit', tool: 'bulldoze', cost: 0 });
-    this.afterChange();
-    return true;
+    return this.commit({ tool: 'bulldoze', sx: b.x, sy: b.y, ex: b.x, ey: b.y });
   }
 
-  // After any change to the map: burning trees that went with it are forgotten, and the simulation
-  // recomputes its networks and maps.
+  // Refresh the forecast and routes even while paused. No tick, payment or new traffic.
   afterChange(): void {
-    this.fires.forgetGoneTrees();
+    this.fires.forgetGone();
     this.sim.markDirty();
     this.sim.recompute();
+    this.sim.computeCrimeMap();
+    this.sim.rebuildTrips();
+    this.cars.update(0);
     this.emit({ type: 'changed' });
   }
 
   // ---- Undo / redo -------------------------------------------------------
 
-  // Undo and redo restore the whole map and the funds as they were (round F9 limits them to the
-  // action's own changes and price).
-  private snapshot(): Snapshot { return { world: this.world.snapshot(), funds: this.funds }; }
-
-  // Keeps the town as it is now, so that the next change can be undone.
-  pushUndo(): void {
-    this.undoStack.push(this.snapshot());
-    if (this.undoStack.length > UNDO_STEPS) this.undoStack.shift();
-    this.redoStack.length = 0;
+  // On each stack the next edit is at the top. A simulation event makes its last matching
+  // edit and all edits below that one unreachable, but doesn't block newer independent work.
+  private seal(touches: (edit: Edit) => boolean): void {
+    for (const stack of [this.undoStack, this.redoStack]) {
+      const last = stack.findLastIndex(touches);
+      if (last >= 0) stack.splice(0, last + 1);
+    }
   }
 
-  // True if there was something to undo.
-  undo(): boolean {
-    const s = this.undoStack.pop();
-    if (!s) return false;
-    this.redoStack.push(this.snapshot());
-    this.restore(s, 'undo');
-    return true;
+  sealBuilding(id: number): void {
+    this.seal(e => e.added.some(b => b.id === id) || e.removed.some(b => b.id === id));
   }
 
-  // True if there was something to redo.
-  redo(): boolean {
-    const s = this.redoStack.pop();
-    if (!s) return false;
-    this.undoStack.push(this.snapshot());
-    this.restore(s, 'redo');
-    return true;
+  sealTree(tile: number): void {
+    this.seal(e => e.tiles.some(([i]) => i === tile));
   }
 
-  private restore(s: Snapshot, type: 'undo' | 'redo'): void {
-    const before = this.funds;
-    this.world.restore(s.world);
-    this.funds = s.funds;
-    this.emit({ type, change: this.funds - before });
+  undo(): boolean { return this.replay('undo'); }
+  redo(): boolean { return this.replay('redo'); }
+
+  private replay(type: 'undo' | 'redo'): boolean {
+    const undo = type === 'undo';
+    const source = undo ? this.undoStack : this.redoStack, target = undo ? this.redoStack : this.undoStack;
+    const edit = source.at(-1);
+    if (!edit) return false;
+    if (!undo && !this.affords(edit.paid)) {
+      this.refuse(`Not enough money: that costs ${fmtMoney(edit.paid)}`, 'bad');
+      return false;
+    }
+    const conflict = applyEdit(this.world, this.fires.trees, edit, undo);
+    if (conflict) {
+      source.length = 0;
+      this.refuse(`Can't ${type}: ${conflict}`, 'warn');
+      return false;
+    }
+    source.pop();
+    target.push(edit);
+    const change = undo ? edit.paid : 0 - edit.paid;
+    this.funds += change;
+    this.emit({ type, change });
     this.afterChange();
     this.emit({ type: 'sound', name: 'click' });
+    return true;
   }
 }
 

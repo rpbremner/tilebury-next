@@ -28,7 +28,8 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 - **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
 - **Living city**: cars, patrol cars and fire engines with flashing lights, smoke and flames, and a day and night cycle with lit windows and street lights.
 - **Music**: three songs that play in turn, set below the sound effects by default. The menu has volume sliders for music and sound effects, and lets you turn the music off or change songs.
-- **Quality of life**: undo/redo, building inspector, a minimap that turns with the view, autosave in the browser, screenshots, and mouse, keyboard and touch support. Reopening a city restores active fires and building state without advancing the clock or settling another month.
+- **Undo and Redo**: reverse one edit at its original price without rewinding the calendar, earnings or the rest of the town. If a fire makes an earlier edit unsafe to reverse, newer independent edits remain available.
+- **Quality of life**: building inspector, a minimap that turns with the view, autosave in the browser, screenshots, and mouse, keyboard and touch support. Reopening a city restores active fires and building state without advancing the clock or settling another month.
 
 ## Controls
 
@@ -92,6 +93,7 @@ src/storage.ts         Browser save slot, backups and protection for unreadable 
 src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
                        and the events it reports
 src/core/saves.ts      Version 2 save format and validation before loading
+src/core/undo.ts       Recording and reversing the tiles, terrain and buildings changed by an edit
 src/core/rng.ts        Independent random streams for each town, seeded by its map
 src/core/economy.ts    Demand, staffing and monthly figures for the town and its road networks
 src/core/util.js       Seeded random numbers, noise, color, geometry and view-rotation helpers

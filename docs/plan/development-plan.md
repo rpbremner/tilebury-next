@@ -39,7 +39,7 @@ Players see no change apart from bug fixes. Keep the game's behavior identical, 
 | Automatic build, test and publishing | Nothing broken reaches players | GitHub Actions checks types, runs the tests and publishes `main` to GitHub Pages. Rob switches the Pages source to "GitHub Actions" once. |
 | Buildings as data | Farms, levels, unlocks, parks, menus and descriptions all need it | One catalog holds each building's size, levels, unlock rule, purpose text, effects and art. Menus, tooltips, the inspector and the simulation read from it. Art caching leaves room for levels, facing and growth stages. |
 | Versioned saves | Every new feature adds state | Saves carry a version and upgrade steps. Per-building state (farm progress, levels), active fires and the news log are saved. Loading refreshes town figures without advancing time or collecting a month's income. A damaged or newer save is never overwritten. |
-| Undo that reverses only the action | Today Undo rewinds the whole town and the treasury | Undo puts back only what the action changed and refunds its price; everything else keeps its current state |
+| Undo that reverses only the action | A construction edit must not erase later earnings | Undo puts back only what the action changed and refunds its price; everything else keeps its current state |
 | Shared hooks | Features plug in rather than each inventing its own | There's one place where monthly and scheduled things happen, and a saved news log any feature can write to, with a jump to the place. There's also one way to show that something is locked and how to unlock it. |
 
 ## Part 2: Renderer (after S and Rob's approval of the split)
@@ -167,7 +167,7 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
 
 | Bug | Fix with |
 |---|---|
-| Undo rewinds the whole town and the treasury | Part 1, undo |
+| Undo rewinds the whole town and the treasury | Fixed in F9 |
 | Loading a save runs a simulation step, so a month can be charged on load | Part 1, saves |
 | Active fires aren't saved | Part 1, saves |
 | Free Bulldoze is blocked while funds are negative | Part 1 (small) |

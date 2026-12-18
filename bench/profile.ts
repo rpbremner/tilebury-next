@@ -163,9 +163,7 @@ await hitch('place-house', 'place a house', { zoom: 'default', night: 0 }, () =>
   for (let y = n >> 2; y < n; y++) for (let x = n >> 2; x < n; x++) {
     if (w.canPlace(1, x, y, 1) === null && w.hasRoadAccess({ x, y, size: 1 })) {
       g.renderer.centerOn(x, y);
-      g.pushUndo();
-      w.addBuilding(1, x, y, 0, 0);
-      g.afterChange();
+      if (!g.town.commit({ tool: 'house', sx: x, sy: y, ex: x, ey: y })) throw new Error('House placement failed');
       return;
     }
   }
@@ -184,7 +182,7 @@ await hitch('pan', 'pan 8 px a frame', { zoom: 'default', night: 0 }, () => { (w
 
 // Simulation and save costs, timed directly.
 const costs = await page.evaluate((saveKey) => {
-  const g = (window as any).tilebury, w = g.world;
+  const g = (window as any).tilebury;
   let t0 = performance.now();
   for (let i = 0; i < 100; i++) g.sim.step();
   const step = (performance.now() - t0) / 100;
@@ -196,11 +194,11 @@ const costs = await page.evaluate((saveKey) => {
   const save = performance.now() - t0;
   const saveChars = (localStorage.getItem(saveKey) || '').length;
   t0 = performance.now();
-  w.snapshot();
-  const snap = performance.now() - t0;
+  if (!g.town.undo()) throw new Error('No house to undo');
+  const undo = performance.now() - t0;
   return {
     simStepMs: +step.toFixed(3), recomputeMs: +recompute.toFixed(3), saveMs: +save.toFixed(2), saveKB: +(saveChars / 1024).toFixed(0),
-    snapshotMs: +snap.toFixed(2), heapMB: (performance as any).memory ? +((performance as any).memory.usedJSHeapSize / 1e6).toFixed(0) : -1,
+    undoMs: +undo.toFixed(2), heapMB: (performance as any).memory ? +((performance as any).memory.usedJSHeapSize / 1e6).toFixed(0) : -1,
   };
 }, SAVE_KEY);
 console.log('costs', JSON.stringify(costs));

@@ -1,11 +1,18 @@
 /* The city map: terrain, decorations, roads and buildings, plus landscape
-   generation, placement rules, undo snapshots and the map's saved form (read back by saves.ts). */
+   generation, placement rules and the map's saved form (read back by saves.ts). */
 import { bytesToB64, clamp, fbm, hash01, hashInt, makeNoise, mulberry32, smoothstep } from './util.js';
 import { BUILDINGS, DECO_ROCK_MIN, DECO_TREE_MIN, TERRAIN } from './config.js';
 import { footprintRange, generateHeights } from './terrain.js';
 
 // Neighbour directions in world axes: N (-y), E (+x), S (+y), W (-x).
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+
+// The same detached record for a save and for a building taken off the map by an edit.
+export function savedBuilding(b) {
+  const r = { id: b.id, type: b.type, x: b.x, y: b.y, variant: b.variant, occ: b.occ, happy: b.happy, crime: b.crime };
+  if (b.fire > 0) { r.fire = b.fire; r.burn = b.burn; }
+  return r;
+}
 
 export class World {
   constructor(n, seed, style) {
@@ -94,11 +101,11 @@ export class World {
     return null;
   }
 
-  addBuilding(type, x, y, variant, occ, size) {
+  addBuilding(type, x, y, variant, occ, size, id = this.nextId++) {
     const def = BUILDINGS[type];
     const s = size || def.size;
     const b = {
-      id: this.nextId++, type, x, y, size: s, variant: variant | 0,
+      id, type, x, y, size: s, variant: variant | 0,
       occ: occ | 0, happy: 60, road: false, comp: -1, born: -1e9,
       base: footprintRange(this, x, y, s)[1], fire: 0, burn: 0, crime: 0,
     };
@@ -111,6 +118,15 @@ export class World {
     }
     this.buildings.set(b.id, b);
     this.version++;
+    return b;
+  }
+
+  // A checked save or edit already owns this ID. Never reroll the look or rewind the allocator.
+  restoreBuilding(r, size) {
+    const b = this.addBuilding(r.type, r.x, r.y, r.variant, r.occ, size, r.id);
+    b.happy = r.happy;
+    b.crime = r.crime;
+    if (r.fire > 0) { b.fire = r.fire; b.burn = r.burn; }
     return b;
   }
 
@@ -157,34 +173,6 @@ export class World {
     return { roads, bridges };
   }
 
-  // ---- Undo snapshots and saving ---------------------------------------
-
-  snapshot() {
-    return {
-      terrain: this.terrain.slice(), deco: this.deco.slice(), road: this.road.slice(), h: this.h.slice(),
-      buildings: [...this.buildings.values()].map(b => ({ ...b })), nextId: this.nextId,
-    };
-  }
-
-  restore(s) {
-    this.terrain.set(s.terrain);
-    this.deco.set(s.deco);
-    this.road.set(s.road);
-    this.h.set(s.h);
-    this.bld.fill(0);
-    this.buildings.clear();
-    for (const src of s.buildings) {
-      const b = { ...src };
-      this.buildings.set(b.id, b);
-      for (let j = 0; j < b.size; j++) {
-        for (let i = 0; i < b.size; i++) this.bld[(b.y + j) * this.n + (b.x + i)] = b.id;
-      }
-    }
-    this.nextId = s.nextId;
-    this.computeWaterDist();
-    this.version++;
-  }
-
   // The map and its buildings as saved (saves.ts checks and reads them back). Buildings keep their
   // IDs; ruins keep the type that burned down as their variant, which gives their size. A fire and
   // its damage are kept only while the building burns.
@@ -193,11 +181,7 @@ export class World {
       n: this.n, seed: this.seed, style: this.style, relief: this.relief,
       terrain: bytesToB64(this.terrain), deco: bytesToB64(this.deco), road: bytesToB64(this.road), h: bytesToB64(this.h),
       nextId: this.nextId,
-      buildings: [...this.buildings.values()].map((b) => {
-        const r = { id: b.id, type: b.type, x: b.x, y: b.y, variant: b.variant, occ: b.occ, happy: b.happy, crime: b.crime };
-        if (b.fire > 0) { r.fire = b.fire; r.burn = b.burn; }
-        return r;
-      }),
+      buildings: [...this.buildings.values()].map(savedBuilding),
     };
   }
 

@@ -37,6 +37,9 @@ never touch the original's city.
   owns the browser keys and `SaveSlot`. Use `tilebury-next.save.v2` for the city; the old v1
   city is set aside as `tilebury-next.save.v1.backup`, not converted. Load and refresh figures
   without a simulation tick. Leave `tilebury-next.settings.v1` separate.
+- **Undo (F9):** `src/core/undo.ts` records edits, not snapshots of the town. Use `Town.commit`
+  for player edits. When a simulation event makes an edit irreversible, use `Town.sealBuilding`
+  or `Town.sealTree` for the affected IDs or tiles. Never replay a settlement on Redo.
 
 ## Commands
 
