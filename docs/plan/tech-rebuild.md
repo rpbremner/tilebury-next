@@ -15,8 +15,9 @@ behind the renderer choice.
   redirects there), so that the original stays as it is. The two don't share browser storage on
   these addresses, but the rebuild uses storage keys of its own anyway, so that no change of
   address can touch the original's city.
-- Everything else in `development-plan.md` stands: goals, ground rules, the Part 1 pieces and their
-  done criteria, Part 2, the two lanes and the checkpoints.
+- The goals, remaining ground rules, Part 1 and 2 requirements and play checkpoints in
+  `development-plan.md` stand. Rob decides when to split off the renderer. Extract shared code
+  within the rounds that need it, without a separate modularization milestone.
 
 ## The approach in brief
 
@@ -31,9 +32,9 @@ behind the renderer choice.
 3. **Split a browser-free core from the browser shell early.** Seeded streams, the catalog, saves,
    undo, the hooks and most of Part 3 are core work. Making the core run in Node is what makes agent
    changes fast and safe.
-4. **One sample per shared interface, then two lanes.** After the split, the coordinator writes the
-   look and frame-list interfaces with one sample each. The features lane owns the core, data and
-   interface; the renderer lane owns drawing and art.
+4. **One working example before splitting a task.** S supplies the look and frame-list interfaces
+   for drawing. F8 starts with a read-only snapshot of the town's economy so the interface work
+   can proceed while the rest of the save work continues.
 5. **The renderer becomes a frame list with two back ends.** The scene walk emits sprite and effect
    records once; the canvas back end draws them as today (the fallback) and the WebGL2 back end
    batches them. New art is painted once and works in both.
@@ -47,7 +48,8 @@ behind the renderer choice.
   (`tilebury-next.save.v1`) is moved to a backup key once and never loaded or overwritten. The
   original game's keys (`tilebury.save.v1`, `tilebury.settings.v1`), which share the site's
   storage, are never read, moved or written.
-- Building type IDs can be reorganized once in the catalog; from version 2 on they are permanent.
+- Keep the 13 existing building IDs when extracting the catalog. New types get new IDs.
+  From version 2 on, the save format treats all IDs as permanent.
 - Local play uses `npm run dev`; the published site works as before.
 
 ## Technology choices
@@ -96,24 +98,59 @@ identical except where a round says otherwise.
 | F3 | Automatic publishing | An Actions workflow deploys the repository as it is to Pages; Rob switches the Pages source to "GitHub Actions"; the live site is verified. `package.json` and the tool skeleton are in place |
 | F4 | ES modules, esbuild and type checking | Same digests and screenshots as F2; no shared global names left; `tsc --noEmit` and the harness run in CI; the workflow builds before it deploys; README updated |
 | F5 | Browser-free core and the fast tier | The town (state, tools, update, month close) runs in Node without a DOM; interface, sound and particles react to core events. A fast test boots a town, crosses December, charges Budget once and never touches storage. Invariant checks (funds reconcile, IDs and footprints agree, occupants fit) run in every test; the core-import check passes. Free Bulldoze works in debt |
-| S | Shared interfaces, then the lane split | The coordinator commits the look interface (type, variant, size, level, stage, facing, with the numeric sprite-key scheme) and the frame-list interface, each with one sample and a test. Rob agrees to the split |
+| S | Shared drawing interfaces | The coordinator commits the look interface (type, variant, size, level, stage, facing, with the numeric sprite-key scheme) and the frame-list interface, each with one sample and a test. Rob decides when to split off the renderer |
 | F6 | Seeded randomness | Named streams for occupancy, traffic, fire, events and farm results (seeded by tile and trade number); cosmetic particles may stay unseeded. The same seed and inputs give the same digests in Node, and a determinism test compares short seeded runs |
-| F7 | Buildings as data | One catalog holds size, levels, unlock rule, purpose text, effects and art model. Menus, tooltips, the inspector and the simulation read from it; looks follow the interface from S |
-| F8 | Versioned saves | Version 2 format: per-building state, active fires and the news log are saved; loading doesn't advance time; damaged or newer saves are never overwritten; `tilebury-next.save.v1` moves to a backup key, and the original game's `tilebury.` keys are never touched |
+| F7 | Buildings as data | First, put the 13 existing definitions in a typed catalog, preserving IDs and exports. That is enough to start F8 after F6. The catalog and interface lane finishes size, levels, unlocks, purpose, effects and art keys for the simulation, menus, tooltips and inspector. The renderer resolves the keys using S |
+| F8 | Shared town figures, then versioned saves | Commit the snapshot below first. Version 2 saves per-building state, active fires and the news log. Loading refreshes figures without advancing time. Never overwrite a damaged or newer save. Back up `tilebury-next.save.v1` and never touch the original game's `tilebury.` keys |
 | F9 | Undo of one action | Undo reverses only the action's changes and refunds its price, following report 09 section 4.5 (patches, preflight, seals at simulation events) |
-| F10 | Shared hooks | One scheduler with one month-close order (report 09 section 4.6), a saved news log with a jump to the place, and one helper that shows a lock and how to unlock it |
+| F10 | Shared hooks | One scheduler defines the order around the existing `Sim.step` to `Town.endMonth` path (report 09 section 4.6). Keep one settlement per month, a saved news log with a jump to the place, and one helper that shows a lock and how to unlock it |
 
 The plan's small bugs are fixed in the round that touches them: free Bulldoze in debt (F5), loading
 stepping the simulation and unsaved fires (F8), whole-town undo (F9).
 
+### F8: read the town without advancing it
+
+1. **Extract the figures first** (report 09 section 4.3). Reuse the calculation in `Sim.step`
+   for population, capacity, sector jobs, labor, demand, income and upkeep. Include jobs, workers
+   and unemployment by road network. Preserve the timing: demand uses the population before
+   occupancy changes; the bill uses that population and the worker count after staffing. With
+   the same seed and actions, the extraction alone must leave the tick-by-tick results unchanged.
+2. **Hand off one example.** Commit the read-only values for a town with two disconnected road
+   networks: homes without reachable jobs on one and unfilled jobs on the other. The demand bars
+   use the town totals; the inspector uses the selected building's network. Once this example and
+   its interface are merged, the catalog and interface lane can start 3.1 and 3.2 without editing
+   `sim.js` or waiting for the rest of F8, F9 or F10.
+3. **Refresh on load and paused edits.** Replace the extra simulation step on load with a refresh
+   of derived figures. Repeat it without changing occupancy, random streams, clock, funds or events.
+   Save one tick before December closes. Reopening paused in the browser and loading in Node must
+   show the same figures and no payment. The next tick closes December once, enters January and
+   applies the net only in Budget mode. Cutting a road while paused updates local job advice.
+
+### Live figures and closed months
+
+- **Interface:** keep the on-screen monthly forecast live (`income - upkeep`), including after
+  edits and Undo. Do not replace it with the last settled bill.
+- **Balance analysis (B1):** reuse the ledger subscribed through `Town.on`. The `month` event
+  names the new month; `net` belongs to the one just closed. Use the town's current statistics
+  for comparisons and adopt F8's snapshot when available. Never recalculate taxes in the tool.
+  At B1 integration, compare identical replays with and without an extra observer. Monthly
+  results, funds and town state must match. Record the revision, seed, settings and actions,
+  and flag local changes to the core, the balance tool or its shared helpers in `tests/fast/lib/`.
+- **Undo (F9):** reverse only the purchase or edit, never a settled month. Reconcile funds
+  using purchases and undo/redo changes as well as monthly nets.
+- **Scheduling (F10):** `Town.endMonth(net)` remains the only place that advances the calendar,
+  pays the net in Budget mode and emits `month`. Scheduled features use this path, not another
+  timer. Reading the result must never trigger a second settlement.
+
 ## Part 2: renderer lane
 
-Starts after S, in its own session, branch and worktree.
+G1 can start after S is merged and Rob approves the renderer split, independently of the core
+and balance work. The renderer has its own session, branch and worktree.
 
 | Round | Purpose | Done when |
 | --- | --- | --- |
 | G1 | Frame list on the canvas renderer | The scene walk emits sprite and effect records and the canvas back end draws them; screenshots identical to F2's; `render.js` and `sprites.js` split |
-| G2 | WebGL2 sprites | Atlases (a texture array per sprite size) painted by the existing art code, spread over frames or in a worker; one instanced draw in back-to-front order; dusk in one pass; behind a switch. Pixel comparison with the canvas back end in the same run, within an anti-aliasing tolerance |
+| G2 | WebGL2 sprites | Atlases (a texture array per sprite size) painted by the existing art code, spread over frames or in a worker; one instanced draw in back-to-front order; dusk in one pass; behind a switch. Compare pixels with canvas in the same run, within an anti-aliasing tolerance. [Measure speed separately](#performance-benchmarking) |
 | G3 | The rest of the frame in WebGL2 | Ground tiles as textures; ripples, foam, street lights, particles, data views, previews, selection, status icons and screenshots; context loss handled |
 | G4 | Rob looks | WebGL2 becomes the default if Rob agrees; canvas remains the fallback |
 | G5 | Ground on the GPU | Terrain, water, roads (with the 3.8 bridge look), shadows and data views drawn directly; the WebGL2 path drops the ground image cache |
@@ -125,14 +162,34 @@ continues with 3.8 bridges, 3.7 variety and feature art, as in the plan's order.
 
 ## Lanes, merging and checkpoints
 
-- F1 to F5 and S run as one lane in this session, because every round touches files across the game.
-- After S, a second session takes the renderer lane and owns `src/view/`. The features lane owns
-  `src/core/`, `src/ui/` and the catalog data; it finishes F6 to F10, then starts Part 3 (3.1 and
-  3.2, then 3.3 sheep farms). Features use placeholder art until the renderer lane draws it.
-- One coordinator merges finished rounds into `main` and runs the full test suite after every merge;
-  Actions then publishes. Helper branches live hours, not days.
-- Checkpoints with Rob: the Pages switch (F3), the lane split (S), the first playable features as in
-  the plan, and WebGL2 as the default (G4).
+| Lane | Start condition | Owns |
+| --- | --- | --- |
+| Renderer | S merged and Rob approves the split | `src/view/`, G1 to G5, then feature art and animation |
+| Core | F6 and the initial F7 catalog merged | F8 to F10 in order, including `sim.js`, `town.ts` and the shared helper `tests/fast/lib/towns.ts` |
+| Catalog and interface | First F8 snapshot and example merged | Remaining F7 data and descriptions, then 3.1 and 3.2 in `src/ui/` while core work continues. Use art keys, not edits to the renderer |
+| Balance | F6 available | B1 and follow-up measurements outside the game. Compare like-for-like runs on the same revision. No other lane waits for these results |
+
+**Integration.** One owner per shared file. The coordinator merges each shared interface and
+example before dependent contributors branch from it. Use a branch and worktree per contributor;
+sequence edits that need the same file. Keep branches short, hours rather than days. Contributors
+put handoff notes in their commits. Only the coordinator updates `AGENTS.md`, `README.md` and
+`docs/status.md` at integration, merges into `main` and runs the full suite after each merge.
+Push only with Rob's approval; Actions publishes after the checks pass.
+
+**Sheep trades (3.3).** Agree on the receipt fields before finalizing F8's per-building save
+format. Build the feature after the menus and descriptions. Start from one Shop trade with two
+distinct records:
+
+- **Saved receipt:** the farm tile and trade number identify the exchange. At month close the
+  simulation records the partner, closing month and item (a secondhand fiddle) and adds it once.
+  The barn and news log read this outcome.
+- **Temporary trip:** the renderer owns the flock, route and animation timing. Never save the
+  route or award anything on arrival. A blocked road, missing Shop, reload or skipped animation
+  must leave the receipt and item intact.
+
+Use placeholder art for the first playable trade. Add a fifth or sixth effort only when the
+sample lets it finish independently. Keep Rob's checkpoints: Pages (F3), the renderer split
+after S, the first playable menus and features, and approval before WebGL2 becomes default (G4).
 
 ## Test and measurement tiers
 
@@ -143,6 +200,23 @@ continues with 3.8 bridges, 3.7 variety and feature art, as in the plan's order.
   timings on a local GPU, simulation CPU per fixed run, month-close time and save size.
 - Screenshot goldens are compared on Rob's laptop (Edge, real GPU); CI compares digests and runs
   smoke tests, since its software rendering differs slightly in pixels.
+
+### Performance benchmarking
+
+1. **Reserve the machine.** The coordinator schedules one benchmark at a time across all sessions
+   and worktrees on the same computer. Before warm-up, confirm that other benchmarks, heavy balance
+   simulations and browser-intensive jobs have finished. Queue new ones until the comparison ends.
+   Ordinary coding and review can continue.
+2. **Take a fresh G1 baseline.** The original G1 and F6/F7 profiles overlapped, so their timings
+   are provisional. Measure G1 with Canvas again before judging G2 with WebGL2. Keep non-renderer
+   code, city seed, scenario, camera settings, viewport, browser and warm-up identical. Use the
+   same laptop plugged in at the same power setting.
+3. **Run both orders.** Time G1 then G2, then repeat with G2 first and G1 second. Record the
+   revision, active renderer, start and finish times and run order for each profile. Compare frame
+   rates, frame times and hitches within each pair. If the winner changes with the order, report
+   the result as inconclusive.
+4. **Flag interference.** If competing work overlaps a run, mark that comparison provisional.
+   Repeat it on a quiet machine before claiming a speedup or regression.
 
 ## Risks and notes
 

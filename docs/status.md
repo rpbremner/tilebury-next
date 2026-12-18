@@ -4,7 +4,8 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Now
 
-- The foundation and renderer now have separate rounds (`docs/plan/tech-rebuild.md`).
+- The [technical plan](plan/tech-rebuild.md#lanes-merging-and-checkpoints) separates core,
+  renderer, catalog and interface, and balance work. There is no separate modularization round.
 - Done:
   - F1, the plan and rules in the repository.
   - F2, the characterization harness (`npm run test:browser`, `npm run golden`) and the
@@ -69,14 +70,8 @@ Updated at the end of every round, so that a new session can pick up the work.
   to 830,000 pixels each, over the drawn map), while the frames and every digest were right. The
   next eight passed exactly, two of them run side by side, and Windows logged no display driver
   reset. Other sessions were using the laptop at the time; the cause isn't known.
-- Commands on Rob's laptop: Autopilot isn't available in Code there, and every command run through
-  the agent's PowerShell tool asks Rob first ("allow once" only). Commands run in the session's
-  visible terminal panel are allowed for the project, so routine work (checks, tests, commits)
-  goes there; pushes are still asked for first. Helper agents' commands ask too, so command-heavy
-  work isn't delegated. The terminal panel sometimes drops the first character of a command sent
-  to it, so commands there start with a space.
-- Suggestion for Rob: the published site works over HTTPS, so "Enforce HTTPS" can be switched on
-  in the repository's Pages settings; the github.io address redirects to the plain HTTP one today.
+- Tilebury Coordination in Scout owns integration and the benchmark schedule. Publishing requires
+  Rob's separate approval. The published site has HTTPS enforcement enabled.
 
 ## The shared interfaces (S and G1)
 
@@ -132,6 +127,18 @@ Updated at the end of every round, so that a new session can pick up the work.
 - `bench/profile.ts --renderer webgl2` distinguishes real batches from fallback frames. Compare
   both renderers on the same town before drawing conclusions about speed.
 
+## Pending renderer handoff (G3, not in this build)
+
+- December 18: compared `bd364f2` with `84888d4` on the same large city (seed 31337, 2,890
+  buildings), using G3's profiler and WebGL2 for both. The four local profiles, labeled
+  `coord3f8f-1-g2` through `coord3f8f-4-g2`, ran G2, G3, G3, G2 on AC power.
+- Both orders improved the worst frame when zooming in (233.5 to 66.6 ms; 183.4 to 66.9 ms)
+  and turning at default zoom (216.9 to 150.1 ms; 183.5 to 116.8 ms). Hitches remain.
+  Peak script time increased at dusk and on house placement in both pairs. The worst frame
+  on placement changed direction between pairs, so that result is inconclusive.
+- Before integration, review those costs and the first-frame dawn/dusk fix in both renderers.
+  Reconcile the G3 profiler with F9's real placement and Undo path, not the old map snapshot.
+
 ## Seeded randomness (F6)
 
 - Each town has separate streams for occupancy, traffic, fires, events and planted trees. The same
@@ -183,6 +190,15 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Decisions
 
+- December 18, 2026: Rob approved both treatments for each of the seven city reactions in
+  `adaptations/shortlist-round-2.md` as candidates to try. Keep all 14 available. This is
+  approval of the ideas, not a requirement to show both versions of a gag at once.
+- December 18, 2026: use the current `sheep-trading-content.md` as the starting catalog.
+  It has 44 items across the 12 existing building types, not the archived 241-item draft.
+  Keep the text editable after play. Both creative references are in the separate Tilebury
+  Enhancement Plan folder. Neither feature is implemented yet.
+- December 18, 2026: keep the three existing songs. Defer new soundtrack work until a playable
+  music unlock actually needs it. The first sheep trade does not depend on new music.
 - December 17, 2026: Rob approved the tech rebuild approach in `docs/plan/tech-rebuild.md`. Old
   saves don't need to keep loading and the game doesn't need to open from disk; touch on phones
   stays.

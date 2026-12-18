@@ -1,6 +1,6 @@
 # Tilebury development plan
 
-December 17, 2026. For the coding agent working in the Tilebury repository (`rpbremner/tilebury`; the live build is commit `cf4c7b3`).
+December 17, 2026. Work in `rpbremner/tilebury-next`, not the original game. [The technical plan](tech-rebuild.md) records the rebuild's save and launch requirements and the engineering steps behind this plan.
 
 This plan says what to build, why, and in what order. How to build it is up to you: propose an approach, keep each change small, and check with Rob where noted. Work in short rounds that each end with something merged and tested, and give Rob something to play whenever a feature first works. Rob's build rules are kept outside this repository; `AGENTS.md` summarizes the ones that apply here.
 
@@ -15,6 +15,8 @@ This plan says what to build, why, and in what order. How to build it is up to y
 These are Rob's decisions.
 
 - **Silly and visual beats complicated.** Tilebury should be fun to watch. Prefer a simple chance-based mechanic with a good animation to a system the player has to manage. Ship a small first version, let Rob play it, then grow what he likes.
+- **Design the joke before designing the system.** Describe what the player sees happening in their town, in ordinary language. Let the inhabitants take an absurd situation completely seriously. Follow the premise one step further when that makes it funnier. Give the player enough evidence to discover the joke without explaining it. Do not require dialogue, signage, headlines, mechanical benefits, numerical triggers or reversal conditions unless they are essential to the idea itself.
+  - If words help, give them a believable speaker and a reason to exist in the town. A news report can reveal something the player missed rather than captioning the action. Let the speaker and situation set the voice, not sound preferences from older briefs or reports.
 - **No chores.** Nothing needs a click to resolve. Fires, events and the like are handled automatically by what's built; if something is missing, the alert says what to build and where.
 - **Hidden odds.** Never show probabilities or chance meters.
 - **Locked things stay visible.** Locked songs and buildings appear in their lists with a lock and a plain instruction for unlocking them.
@@ -23,7 +25,7 @@ These are Rob's decisions.
 - **New effects need a working building** (a road and staff). Leave existing buildings' effects as they are unless a feature needs to change them.
 - **Text:** new text is in American English. Use fictional names only; the lab must not use names, places or creatures from Stranger Things.
 
-## Part 1: Foundation (first)
+## Part 1: Foundation
 
 Players see no change apart from bug fixes. Keep the game's behavior identical, and prove it with the tests below.
 
@@ -36,11 +38,11 @@ Players see no change apart from bug fixes. Keep the game's behavior identical, 
 | TypeScript, gradually | Catch mistakes before they run | Type checking runs on every change. Files move to TypeScript as they're rewritten, building data and the save format first. |
 | Automatic build, test and publishing | Nothing broken reaches players | GitHub Actions checks types, runs the tests and publishes `main` to GitHub Pages. Rob switches the Pages source to "GitHub Actions" once. |
 | Buildings as data | Farms, levels, unlocks, parks, menus and descriptions all need it | One catalog holds each building's size, levels, unlock rule, purpose text, effects and art. Menus, tooltips, the inspector and the simulation read from it. Art caching leaves room for levels, facing and growth stages. |
-| Versioned saves | Every new feature adds state | Saves carry a version and upgrade steps. Per-building state (farm progress, levels), active fires and the news log are saved, and old saves migrate. Loading doesn't advance time, and a damaged or newer save is never overwritten. |
+| Versioned saves | Every new feature adds state | Saves carry a version and upgrade steps. Per-building state (farm progress, levels), active fires and the news log are saved. Loading refreshes town figures without advancing time or collecting a month's income. A damaged or newer save is never overwritten. |
 | Undo that reverses only the action | Today Undo rewinds the whole town and the treasury | Undo puts back only what the action changed and refunds its price; everything else keeps its current state |
 | Shared hooks | Features plug in rather than each inventing its own | There's one place where monthly and scheduled things happen, and a saved news log any feature can write to, with a jump to the place. There's also one way to show that something is locked and how to unlock it. |
 
-## Part 2: Renderer (alongside the features, once modules and tests are in)
+## Part 2: Renderer (after S and Rob's approval of the split)
 
 A separate analysis measured the current drawing on Rob's laptop. Every building, tree and car is a separate canvas call, drawn from 100 to 450 separate images, and dusk draws every sprite twice. Turning or zooming redraws cached ground images, causing hitches of 130 to 270 ms, and a large map holds 70 to 118 MiB of that cache. Most features below add sprites (more looks, levels, farms, crowds, squirrels), so drawing moves to the GPU:
 
@@ -67,6 +69,7 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
   - Better items appear as the town grows.
   - Each item leans toward music, money, space or weird.
   - A pop-up shows the item, the farm's inspector lists what's in the barn, and the news log records the trade.
+  - The farm gets the item exactly once, when the month closes. The flock shows the trip. Cutting the road, demolishing the Shop or reloading can interrupt the animation, but can't cancel or repeat the trade.
 - **Transformation.** From the third trade, any trade may transform the farm; by the sixth, it will.
   - The result is chance, weighted by what's in the barn. It's usually ordinary (a wool mill or a petting farm), sometimes a special.
   - The farm changes in place, across its whole plot, with a puff of dust and scattering sheep.
@@ -96,6 +99,7 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
 ### 3.5 Random events (report 6)
 - Start with "Release the squirrels": a test button that sends squirrels onto the roads near a park, briefly blocks a few tiles and slightly dips nearby happiness. It comes with start and end messages, and an "Odd events" switch like the one for fires.
 - Scenes are short and visible, and end on their own: no fire, ruins or chain reactions, and no clicking to shoo anything.
+  - Here, "no chain reactions" means a random event must not set off other events. It doesn't rule out a visible comic follow-up that the player can trace back to what they built.
 - After Rob plays it, he strikes from the report's 26 scenes. Add the ones he keeps, with random timing.
 
 ### 3.6 Stadium match days and Town Hall taxes (report 7)
@@ -128,19 +132,24 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
 
 ## Order and checkpoints
 
+**Four lanes can run in parallel.** Extract shared code in the round that first needs it. There is no separate modularization round. The key handoff is the first part of F8, not the end of the foundation.
+
 | Step | Lane | What | Rob |
 |---|---|---|---|
-| 1 | Both | Part 1 | Switches the Pages source once |
-| 2 | Features | 3.1 menus and bars, 3.2 clear purpose | Tries the menus |
+| 1 | Core | After seeded randomness (F6) and the first 13-building catalog (F7) are merged, start saves (F8), then Undo (F9) and scheduling (F10) | Switches the Pages source once |
+| After S | Renderer and art | Use the shared drawing interfaces (S) for Part 2, then 3.8 bridges, 3.7 variety and art as features need it | Approves the split before G1 and looks before WebGL2 becomes the default |
+| After F6 | Balance analysis | Compare building choices with doing nothing in the real simulation. Use its monthly results, without changing the economy or holding up development | Judges the tradeoffs by playing |
+| 2, during F8 | Catalog and interface | Once the shared figures below are available, finish the catalog, then build 3.1 menus and demand bars and 3.2 descriptions and inspector | Tries the menus as soon as they work, including on touch |
 | 3 | Features | 3.3 sheep farms | Plays when farms first trade, and again when they transform |
 | 4 | Features | 3.4, houses that grow | Plays |
 | 5 | Features | 3.5, the squirrels | Plays, then picks scenes |
 | 6 | Features | 3.6, match days and Town Hall taxes | Plays |
 | 7 | Features | 3.4, titles, unlocks and the other building levels | Plays |
 | 8 | Features | 3.7, bigger parks | Plays |
-| From 2 | Renderer and art | Part 2, then 3.8 bridges and 3.7 variety, then art for farms, specials, levels and parks as features need it | Looks before WebGL2 becomes the default |
 
-- **Two lanes at once:** both can run if each owns its files. The features lane owns the simulation, data and interface; the second lane owns the renderer and art. Features can use placeholder art until the art lane catches up.
+- **First F8 handoff:** let the game read population, demand, income, upkeep and jobs and workers by road network without advancing time. Commit one example with two disconnected neighborhoods. The demand bars explain the town totals; the inspector explains the building's own neighborhood. Neither needs to wait for the rest of F8, F9 or F10.
+- **Ownership:** one owner per shared file. The coordinator merges into `main` and updates the shared documentation. Contributors leave handoff notes in their commits. If two changes need the same file, do them in order.
+- **Sheep farms (step 3):** share a saved receipt for a secondhand fiddle and a separate, temporary trip to the Shop. The barn reads the receipt. The renderer owns the flock and its artwork. Use placeholder art for the first playable trade. Split into a fifth or sixth effort only if the work can finish independently.
 - **Rough sizes** in hours of build rounds:
 
   | Piece | Hours |
@@ -152,7 +161,7 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
   | Each other feature's first version | A few (the reports' estimates) |
   | All of it | About 40 to 75 |
 
-  Running two lanes at once shortens the calendar time.
+  These are estimates of effort, not elapsed time. Parallel work can shorten the wait, but the number of sessions alone doesn't tell us how much.
 
 ## Bugs to fix along the way
 
