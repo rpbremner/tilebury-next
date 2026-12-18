@@ -5,7 +5,7 @@
 import { BT, BUILDINGS, HEIGHT_STEP, LAND_Z, isTreeDeco } from './config.js';
 import { DIRS } from './world.js';
 import { groundZ } from './terrain.js';
-import { buildingLook, buildingTop } from './sprites.js';
+import { buildingLook, buildingTop } from '../view/sprites.js';
 
 const FIRE_RATE = 1 / 60000;   // chance per second that a building of fire risk 1 catches fire
 const FIRE_GROW = 1 / 25;      // intensity (0..1) gained per second while nobody fights the fire

@@ -3,9 +3,9 @@
    view rotations the parts are sorted back to front and painted with canvas paths into an
    offscreen sprite, cached per zoom "bucket". Night variants are painted separately so lit
    windows glow. */
-import { convexHull, hash01, hashInt, hexRgb, lerp, mixRgb, mulberry32, rgbCss, rotX, rotY, scaleRgb } from './util.js';
-import { BT, BUILDINGS, DECO_ROCK_MIN, ZK, isTreeDeco } from './config.js';
-import { decodeTreeDeco } from './world.js';
+import { convexHull, hash01, hashInt, hexRgb, lerp, mixRgb, mulberry32, rgbCss, rotX, rotY, scaleRgb } from '../core/util.js';
+import { BT, BUILDINGS, DECO_ROCK_MIN, ZK, isTreeDeco } from '../core/config.js';
+import { decodeTreeDeco } from '../core/world.js';
 
 export const NIGHT_RGB = [12, 20, 48];
 export const NIGHT_MIX = 0.62;

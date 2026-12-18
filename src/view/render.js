@@ -8,10 +8,10 @@
    depth order, diagonal by diagonal: buildings wider than one tile are cut into half-tile
    columns, each drawn at the depth of the front-most footprint tile in that column, so any
    footprint size sorts correctly against its neighbours. Overlays and previews go last. */
-import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgbCss, rotRectX, rotRectY, rotX, rotY, scaleRgb, unrotX, unrotY } from './util.js';
-import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from './config.js';
-import { DIRS } from './world.js';
-import { footprintRange, groundZ, surfaceZ } from './terrain.js';
+import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgbCss, rotRectX, rotRectY, rotX, rotY, scaleRgb, unrotX, unrotY } from '../core/util.js';
+import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from '../core/config.js';
+import { DIRS } from '../core/world.js';
+import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
 import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingLook, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, decoSprite, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket, vehicleSprite } from './sprites.js';
 
 const K2 = 2 * ZK;

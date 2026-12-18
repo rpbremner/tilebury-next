@@ -1,7 +1,7 @@
 /* Mouse, touch and keyboard handling. Left drag uses the current tool (or pans
    with the Select tool); right/middle drag pans; wheel or pinch zooms. */
-import { clamp } from './util.js';
-import { TOOLS, TOOL_BY_ID } from './config.js';
+import { clamp } from '../core/util.js';
+import { TOOLS, TOOL_BY_ID } from '../core/config.js';
 
 export class Input {
   constructor(game, canvas) {

@@ -1,6 +1,6 @@
 /* Sound: tiny synthesised sound effects (Web Audio; no audio files needed) and background music. */
-import { clamp } from './util.js';
-import { MUSIC_GAP, MUSIC_TRACKS } from './config.js';
+import { clamp } from '../core/util.js';
+import { MUSIC_GAP, MUSIC_TRACKS } from '../core/config.js';
 
 // Volume slider position (0 to 100%) to gain. 100% is the loudest: the songs as mastered, and the
 // sound effects at full strength. Halving the slider lowers the level by about 10 dB, which sounds
