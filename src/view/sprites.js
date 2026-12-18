@@ -1193,14 +1193,21 @@ export function drawVehicle(p, kind, colorIdx, dir, flash) {
 
 // ---- Offscreen images -------------------------------------------------------
 
+export function spriteLayout(B, size, height) {
+  const padPx = Math.ceil(B * 0.14) + 2;
+  return {
+    width: Math.ceil(size * B + padPx * 2),
+    height: Math.ceil(size * B / 2 + height * ZK * B + padPx * 2),
+    ax: padPx + size * B / 2,
+    ay: padPx + height * ZK * B,
+  };
+}
+
 /** @param {(p: SpritePainter) => void} paint */
 export function renderSprite(B, size, height, paint, night, lights, seed, rot) {
-  const padPx = Math.ceil(B * 0.14) + 2;
-  const w = size * B + padPx * 2;
-  const h = size * B / 2 + height * ZK * B + padPx * 2;
-  const canvas = makeCanvas(w, h);
+  const layout = spriteLayout(B, size, height), { ax, ay } = layout;
+  const canvas = makeCanvas(layout.width, layout.height);
   const g = canvas.getContext('2d');
-  const ax = padPx + size * B / 2, ay = padPx + height * ZK * B;
   g.lineJoin = 'round';
   paint(new SpritePainter(g, B, ax, ay, night, lights, seed, rot, size));
   return { canvas, ax, ay, B };

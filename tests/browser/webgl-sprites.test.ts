@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { HEIGHT_STEP, LAND_Z } from '../../src/core/config.js';
 import { launch, openGame } from './lib/browser.ts';
+import { PICTURE_TOLERANCE } from './lib/characterize.ts';
 import { installHarness } from './lib/page-lib.ts';
 import { serveGame } from './lib/server.ts';
 
@@ -42,7 +44,7 @@ test('Canvas requires no WebGL context and still draws if the opt-in context is 
 
 // Run in one page without advancing the clock. Count actual GPU submissions so
 // a failed shader or two Canvas frames cannot pass the picture comparison.
-function compareSprites() {
+function compareSprites({ ground, step }: { ground: number; step: number }) {
   const w = window as any, g = w.tilebury, r = g.renderer;
   if (!r.webgl) throw new Error('WebGL2 sprites were requested but did not initialize');
   const backend = r.webgl, proto = WebGL2RenderingContext.prototype;
@@ -67,9 +69,10 @@ function compareSprites() {
     b.born = g.clock - (b === stadium ? 0.07 : 1);
     b.occ = b.id % 2;  // both lit and unlit variants
   }
-  const cx = stadium.x + 2, cy = stadium.y + 2;
-  g.cars.list.push({ kind: 'fire', color: 0, siren: true, dir: 2, x: cx, y: cy + 2.2, z: 0.3, alpha: 0.55 });
-  g.particles.add('smoke', cx, cy, 1.8, 0, 0, 0, 0.3, 0, 0.6, 1, stadium);
+  const cx = stadium.x + 2, cy = stadium.y + 2, z = ground + stadium.base * step;
+  const car = { kind: 'fire', color: 0, siren: true, dir: 2, x: stadium.x - 0.5, y: stadium.y - 0.5, z, alpha: 0.55 };
+  g.cars.list.push(car);
+  g.particles.add('smoke', cx, cy, z + 1.8, 0, 0, 0, 0.3, 0, 0.6, 1, stadium);
   g.setTool('house');
   g.setHover({ x: x + 15.5, y: y + 16.5 }, null);
 
@@ -84,31 +87,13 @@ function compareSprites() {
     calls = instances = uploads = 0;
     r.render(0);
   }
-  const views = [];
-  function pair(name: string, night: number) {
-    g.nightFactor = () => night;
-    let warm = 0, peakUploads = 0;
-    do {
-      render();
-      peakUploads = Math.max(peakUploads, uploads);
-      if (++warm > 64) throw new Error(`${name}: GPU batch never became ready`);
-    } while (!calls);
-    // Finish any ground tiles scheduled across frames, then freeze this same
-    // town, camera, light and effects for both complete pictures.
-    for (let i = 0; i < 8; i++) render();
-    r.webgl = null;
-    render();
-    const expected = pixels();
-    r.webgl = backend;
-    render();
-    const got = pixels();
-    let peak = 0, total = 0, outliers = 0, over8 = 0, over16 = 0;
+  function compare(expected: Uint8ClampedArray, got: Uint8ClampedArray) {
+    let peak = 0, total = 0, outliers = 0;
     for (let i = 0; i < expected.length; i += 4) {
       const delta = Math.max(Math.abs(got[i] - expected[i]), Math.abs(got[i + 1] - expected[i + 1]), Math.abs(got[i + 2] - expected[i + 2]));
       total += delta;
       peak = Math.max(peak, delta);
       if (delta > 8) {
-        over8++;
         // Software Canvas and WebGL filter differently at a subpixel edge.
         // Estimate its contrast from the reference, not the image under test.
         let contrast = 0;
@@ -119,9 +104,26 @@ function compareSprites() {
         }
         if (delta > 8 + contrast / 8) outliers++;
       }
-      if (delta > 16) over16++;
     }
-    return { name, calls, instances, uploads, warm, peakUploads, peak, over8, over16, outliers, mean: total / (width * height) };
+    return { peak, outliers, mean: total / (width * height) };
+  }
+  const views = [];
+  function pair(name: string, night: number) {
+    g.nightFactor = () => night;
+    // Allow both the ground tiles and the next lighting state to finish.
+    let warm = 0, peakUploads = 0, prepaint = 0;
+    do {
+      render();
+      peakUploads = Math.max(peakUploads, uploads);
+      if (calls && uploads) prepaint++;
+      if (++warm > 64) throw new Error(`${name}: GPU batch never became ready`);
+    } while (warm < 8 || !calls || uploads);
+    r.webgl = null;
+    render();
+    const expected = pixels();
+    r.webgl = backend;
+    render();
+    return { name, calls, instances, uploads, peakUploads, prepaint, ...compare(expected, pixels()) };
   }
   for (let rot = 0; rot < 4; rot++) {
     r.rot = rot;
@@ -129,11 +131,22 @@ function compareSprites() {
     r.setZoomNow(27.75);
     views.push(pair(`day ${rot}`, 0), pair(`dusk ${rot}`, 0.5), pair(`night ${rot}`, 1));
   }
+  r.rot = 2;  // face the intersection so the stadium cannot hide the fire engine
   r.centerOn(cx, cy);
   r.setZoomNow(68.5);
-  g.particles.add('flame', cx, cy, 1.5, 0, 0, 0, 0.32, 0, 0.9, 1, stadium);
-  views.push(pair('fire at dusk', 0.4), pair('night cutoff', 0.999));
-  return views;
+  g.particles.add('flame', cx, cy, z + 1.5, 0, 0, 0, 0.32, 0, 0.9, 1, stadium);
+  views.push(pair('fire at dusk', 0.4));
+  const intact = pixels();
+  car.alpha = 0;
+  render();
+  const missingCar = compare(intact, pixels());
+  car.alpha = 0.55;
+  views.push(pair('night cutoff', 0.999));
+  r.rot = 3;
+  r.setZoomNow(145);
+  r.centerOn(x + 18, y + 9);
+  views.push(pair('closest bucket', 0.5));
+  return { views, missingCar };
 }
 
 test('one instanced draw matches Canvas on the same frames, including dusk and fire', async (t) => {
@@ -142,15 +155,20 @@ test('one instanced draw matches Canvas on the same frames, including dusk and f
   try {
     const context = await browser.newContext({ viewport: { width: 864, height: 600 }, deviceScaleFactor: 1.5 });
     const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness]);
-    const views = await page.evaluate(compareSprites);
-    for (const v of views) t.diagnostic(JSON.stringify(v));
+    const { views, missingCar } = await page.evaluate(compareSprites, { ground: LAND_Z, step: HEIGHT_STEP });
+    const matches = (v: typeof missingCar) =>
+      v.peak <= PICTURE_TOLERANCE.delta && v.outliers <= PICTURE_TOLERANCE.pixels && v.mean < 0.5;
+    t.diagnostic(`${views.length} pairs, peak channel difference ${Math.max(...views.map(v => v.peak))}, ` +
+      `worst mean ${Math.max(...views.map(v => v.mean)).toFixed(3)}, most outliers ${Math.max(...views.map(v => v.outliers))}`);
     assert.deepEqual(errors, []);
-    assert.ok(views[0].warm > 1 && views[0].peakUploads > 0, 'cold atlas filled across frames');
+    assert.ok(!matches(missingCar), `missed a missing fading vehicle: ${JSON.stringify(missingCar)}`);
+    assert.ok(views[0].prepaint > 1, 'painting the next lighting state spans multiple frames');
     for (const v of views) {
       assert.equal(v.calls, 1, v.name);
       assert.ok(v.instances > 1, v.name);
+      assert.ok(v.peakUploads <= 8, `${v.name}: exceeded the per-frame upload budget`);
       assert.equal(v.uploads, 0, `${v.name}: static sprites uploaded twice`);
-      assert.ok(v.peak <= 48 && v.outliers <= 50 && v.mean < 0.5, JSON.stringify(v));
+      assert.ok(matches(v), JSON.stringify(v));
     }
     await context.close();
   } finally {

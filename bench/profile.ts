@@ -1,6 +1,6 @@
 // Frame rate, where the frame time goes, and the hitches that remain, in a developed city on the
 // real GPU. Writes a JSON result to bench/results/ for bench/compare.ts.
-//   node bench/profile.ts [--size large|medium] [--label name]
+//   node bench/profile.ts [--size large|medium] [--label name] [--renderer canvas|webgl2]
 import { execSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { cpus } from 'node:os';
@@ -11,9 +11,11 @@ import { openBench, setView, VIEW } from './lib.ts';
 
 const arg = (name: string, def: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const SIZE = arg('size', 'large'), LABEL = arg('label', 'run');
+const RENDERER = arg('renderer', 'canvas');
+if (RENDERER !== 'canvas' && RENDERER !== 'webgl2') throw new Error('Expected --renderer canvas or webgl2');
 
 const site = await serveGame();
-const { browser, page, errors, city } = await openBench(site.url, SIZE);
+const { browser, page, errors, city } = await openBench(site.url + (RENDERER === 'webgl2' ? '?renderer=webgl2' : ''), SIZE);
 console.log(`${SIZE} map ${city.n}x${city.n}: ${city.buildings} buildings, ${city.roads} road tiles, ${city.trees} tree tiles; viewport ${VIEW.width}x${VIEW.height} at ${VIEW.dpr}x`);
 
 // Times each named part of the frame, and the frame intervals.
@@ -33,14 +35,22 @@ await page.evaluate(() => {
   wrap(g.cars, 'update', 'cars.update');
   wrap(g.particles, 'update', 'particles.update');
   wrap(g.ui, 'update', 'ui.update');
+  if (r.webgl) {
+    const proto = WebGL2RenderingContext.prototype, draw = proto.drawArraysInstanced;
+    proto.drawArraysInstanced = function (mode, first, count, instances) {
+      P.batches++;
+      draw.call(this, mode, first, count, instances);
+    };
+  }
   const orig = g.frame;
   g.frame = function (now: number) {
     if (P.pan) r.pan(P.pan, 0);
     P.cur = {};
+    P.batches = 0;
     const t0 = performance.now();
     orig.call(this, now);
     const js = performance.now() - t0;
-    if (P.on) P.frames.push({ now, js, parts: P.cur });
+    if (P.on) P.frames.push({ now, js, parts: P.cur, batches: P.batches });
     if (P.count) P.countFrames++;
   };
   const METHODS = ['drawImage', 'fill', 'fillRect', 'stroke'];
@@ -65,7 +75,9 @@ await page.evaluate(() => {
       fps: +(iv.length / (iv.reduce((s, v) => s + v, 0) / 1000 || 1)).toFixed(1), meanMs: avg(iv), p95: q(iv, 0.95), worst: q(iv, 1),
       over33: iv.filter((v) => v > 33).length, jsMean: avg(js), jsP95: q(js, 0.95), parts,
       cars: g.cars.list.length, particles: g.particles.list.length, zoom: +r.zoom.toFixed(1), pop: g.sim.stats.pop,
-      memory: { groundMiB: +(ground * MiB).toFixed(1), spriteMiB: +(sprite * MiB).toFixed(1), sprites },
+      frames: F.length, batched: F.filter((f: { batches: number }) => f.batches === 1).length,
+      memory: { groundMiB: +(ground * MiB).toFixed(1), spriteMiB: +(sprite * MiB).toFixed(1), sprites,
+        atlasMiB: +((r.webgl?.atlas?.bytes ?? 0) * MiB).toFixed(1) },
     };
   };
   (window as any).__countOn = () => {
@@ -99,7 +111,9 @@ const measure = async (key: string, label: string, o: { zoom: string | number; n
   await page.waitForTimeout(1000);
   s.calls = await page.evaluate(() => (window as any).__countOff());
   views[key] = s;
-  console.log(`${label.padEnd(34)} ${String(s.fps).padStart(5)} fps  mean ${String(s.meanMs).padStart(6)} ms  p95 ${String(s.p95).padStart(6)}  script ${String(s.jsMean).padStart(6)} ms  drawImage ${s.calls.drawImage ?? 0}/frame  images ${s.memory.groundMiB}+${s.memory.spriteMiB} MiB`);
+  if (RENDERER === 'webgl2' && !s.batched) errors.push(`${key}: no WebGL2 sprite batches`);
+  const batches = RENDERER === 'webgl2' ? `  atlas ${s.memory.atlasMiB} MiB  batched ${s.batched}/${s.frames}` : '';
+  console.log(`${label.padEnd(34)} ${String(s.fps).padStart(5)} fps  mean ${String(s.meanMs).padStart(6)} ms  p95 ${String(s.p95).padStart(6)}  script ${String(s.jsMean).padStart(6)} ms  drawImage ${s.calls.drawImage ?? 0}/frame  images ${s.memory.groundMiB}+${s.memory.spriteMiB} MiB${batches}`);
 };
 await measure('default-day', 'default zoom, day', { zoom: 'default', night: 0 });
 await measure('default-dusk', 'default zoom, dusk', { zoom: 'default', night: 0.5 });
@@ -179,7 +193,7 @@ const gpu = await page.evaluate(() => {
 let commit = 'unknown';
 try { commit = execSync('git rev-parse --short HEAD', { cwd: REPO }).toString().trim(); } catch { /* not a checkout */ }
 const result = {
-  label: LABEL, date: new Date().toISOString(), commit, size: SIZE, city,
+  label: LABEL, date: new Date().toISOString(), commit, size: SIZE, city, renderer: RENDERER,
   machine: { cpu: cpus()[0]?.model ?? 'unknown', gpu, browser: browser.version(), viewport: VIEW },
   views, hitches, costs, errors,
 };

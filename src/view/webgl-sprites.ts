@@ -92,6 +92,8 @@ export class WebGLSprites {
   private atlas: SpriteAtlas | null = null;
   private data = new Float32Array(0);
   private failed = false;
+  private lastReady = 0;
+  private fire = false;
 
   static create(sprites: SpriteCache, flame: HTMLCanvasElement): WebGLSprites | null {
     const gl = document.createElement('canvas').getContext('webgl2', {
@@ -152,7 +154,15 @@ export class WebGLSprites {
   draw(list: FrameList, frame: CanvasBackend, ctx: CanvasRenderingContext2D): boolean {
     if (this.failed || this.gl.isContextLost()) return false;
     try {
-      return this.batch(list, frame, ctx);
+      const ready = this.batch(list, frame, ctx);
+      if (ready) this.lastReady = frame.bucket;
+      else if (!this.atlas?.full && this.lastReady && this.lastReady !== frame.bucket && this.sprites.byBucket.has(this.lastReady)) {
+        // Like the ground tiles, use the previous size at the current zoom
+        // while the target bucket is painted. Never present a partial batch.
+        frame.k *= frame.bucket / this.lastReady;
+        frame.bucket = this.lastReady;
+      }
+      return ready;
     } catch (error) {
       if (!(error instanceof GLFailure)) throw error;
       this.failed = true;
@@ -184,22 +194,39 @@ export class WebGLSprites {
       check(gl);
     }
 
+    let end = this.instances(list, frame, atlas);
+    if (atlas.hasWork) {
+      const missing = atlas.needsImages;
+      const ready = atlas.fill();
+      if (!atlas.full) check(gl);
+      if (!ready) return false;
+      // The last uploads (or a repack) supplied addresses we didn't have.
+      if (missing) end = this.instances(list, frame, atlas);
+    }
+    if (end > STRIDE) this.submit(ctx, d, end);
+    frame.drawn = list.count;
+    return true;
+  }
+
+  private instances(list: FrameList, frame: CanvasBackend, atlas: SpriteAtlas): number {
     // Reserve the first quad for the opaque background on frames with additive fire.
-    const a = this.data;
-    let end = STRIDE, fire = false;
+    const a = this.data, d = frame.dpr;
+    let end = STRIDE;
+    this.fire = false;
     for (let i = frame.drawn; i < list.count; i++) {
       const kind = list.kind[i], alpha = list.alpha[i];
       if (kind === SPRITE || kind === SLICE) {
         const key = list.key[i], light = list.light[i];
-        const base = atlas.get(viewSprite(key, frame.day ? LIGHT_DAY : light));
-        if (!base) return false;
-        const box = frame.project(base, list.a[i], list.b[i], list.z[i], list, i);
+        const shape = atlas.measure(key);
+        const box = frame.project(shape, list.a[i], list.b[i], list.z[i], list, i);
         if (!box) continue;
+        const dayKey = viewSprite(key, LIGHT_DAY), nightKey = viewSprite(key, light);
         const dusk = frame.day && frame.dark;
-        const dark = dusk ? atlas.get(viewSprite(key, light)) : null;
-        if (dusk && !dark) return false;
+        const base = atlas.get(frame.day ? dayKey : nightKey, dusk ? undefined : (frame.day ? nightKey : dayKey));
+        const dark = dusk ? atlas.get(nightKey) : null;
+        if (!base || (dusk && !dark)) continue;
         a[end] = box.x; a[end + 1] = box.y; a[end + 2] = box.w; a[end + 3] = box.h;
-        a[end + 4] = box.sx; a[end + 5] = box.sw; a[end + 6] = base.canvas.width; a[end + 7] = base.canvas.height;
+        a[end + 4] = box.sx; a[end + 5] = box.sw; a[end + 6] = shape.canvas.width; a[end + 7] = shape.canvas.height;
         a[end + 8] = base.x; a[end + 9] = base.y; a[end + 10] = base.layer;
         a[end + 11] = frame.day ? alpha : frame.darkAlpha(key, alpha);
         if (dark) {
@@ -215,7 +242,7 @@ export class WebGLSprites {
           const w = p.r * 2.2, h = p.r * 3;
           a[end] = p.x - w / 2; a[end + 1] = p.y - h * 0.85; a[end + 2] = w; a[end + 3] = h;
           a[end + 6] = FIRE;
-          fire = true;
+          this.fire = true;
         } else {
           const r = p.r + 0.5 / d, color = frame.particleColor(kind);
           a[end] = p.x - r; a[end + 1] = p.y - r; a[end + 2] = a[end + 3] = 2 * r;
@@ -228,8 +255,12 @@ export class WebGLSprites {
       }
       end += STRIDE;
     }
-    if (end === STRIDE) return true;
-    if (fire) {
+    return end;
+  }
+
+  private submit(ctx: CanvasRenderingContext2D, d: number, end: number): void {
+    const gl = this.gl, c = gl.canvas, { width, height } = ctx.canvas, a = this.data;
+    if (this.fire) {
       // Lighter needs the actual destination to saturate correctly before the
       // next sprite. Avoid copying the ground into GL on ordinary frames.
       gl.activeTexture(gl.TEXTURE2);
@@ -237,7 +268,7 @@ export class WebGLSprites {
       gl.activeTexture(gl.TEXTURE0);
       a[2] = width / d; a[3] = height / d; a[6] = BACKDROP;
     }
-    const start = fire ? 0 : STRIDE;
+    const start = this.fire ? 0 : STRIDE;
     gl.uniform2f(this.screen, 2 * d / width, -2 * d / height);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, a, start, end - start);
@@ -245,7 +276,5 @@ export class WebGLSprites {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(c, 0, 0);
     ctx.setTransform(d, 0, 0, d, 0, 0);
-    frame.drawn = list.count;
-    return true;
   }
 }
