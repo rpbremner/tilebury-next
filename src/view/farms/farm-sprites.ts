@@ -1,0 +1,81 @@
+/* The farm art's interface for the renderer, mirroring what sprite-cache.ts and sprites.js give
+   for the existing looks: paint a sprite from its key, and the massing boxes, shadow shapes and
+   top height of a look. Nothing calls this in the game yet (see model.ts for the integration
+   notes); the preview in preview/farms uses it as the renderer would. */
+import {
+  LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, lookFacing, lookFamily, lookShape, lookSize, lookStage, lookType,
+  lookVariant, makeLook, spriteLight, spriteLook, viewKey,
+} from '../../core/look.ts';
+import { convexHull, rotX, rotY } from '../../core/util.js';
+import { renderSprite } from '../sprites.js';
+import { ART, LOOK_ANIMAL } from './model.ts';
+import { SHEEP_FARM_HEIGHT, paintSheepFarm, sheepFarmMassing } from './sheep-farm.ts';
+import { paintAnimalSprite } from './sheep.ts';
+
+const SHADOW_DX = 0.3, SHADOW_DY = -0.45;   // as in sprites.js
+
+// A farm building's look: its art, size, growth stage and facing.
+export function farmLook(art: number, size: number, stage: number, facing: number, variant = 0): number {
+  return makeLook(LOOK_BUILDING, art, variant, size, 1, stage, facing);
+}
+
+// Whether this module paints the look (a farm building or an animal).
+export function ownsLook(look: number): boolean {
+  const family = lookFamily(look);
+  return family === LOOK_ANIMAL || (family === LOOK_BUILDING && lookType(look) === ART.SHEEP_FARM);
+}
+
+export function farmHeight(look: number): number {
+  return SHEEP_FARM_HEIGHT[lookSize(look)] || 1.6;
+}
+
+export function paintFarmSprite(key: number, B: number): ReturnType<typeof renderSprite> {
+  const look = spriteLook(key);
+  if (lookFamily(look) === LOOK_ANIMAL) return paintAnimalSprite(key, B);
+  const light = spriteLight(key), size = lookSize(look), stage = lookStage(look), vc = lookVariant(look);
+  return renderSprite(B, size, farmHeight(look), (p) => paintSheepFarm(p, vc, size, stage), light !== LIGHT_DAY,
+    light === LIGHT_LIT, lookType(look) * 97 + vc, lookFacing(look));
+}
+
+export function farmMassing(look: number): number[][] {
+  return sheepFarmMassing(lookSize(look), lookStage(look));
+}
+
+const boxCache = new Map<number, number[][]>();
+// Massing boxes in view-local coordinates [a0, b0, a1, b1, h], seen with camera rotation rot.
+export function farmViewBoxes(look: number, rot: number): number[][] {
+  const key = viewKey(look, rot);
+  let boxes = boxCache.get(key);
+  if (!boxes) {
+    const size = lookSize(look), view = lookFacing(key);
+    boxes = farmMassing(look).map(([x, y, w, d, h]) => {
+      const a0 = rotX(view, size, x, y), a1 = rotX(view, size, x + w, y + d);
+      const b0 = rotY(view, size, x, y), b1 = rotY(view, size, x + w, y + d);
+      return [Math.min(a0, a1), Math.min(b0, b1), Math.max(a0, a1), Math.max(b0, b1), h];
+    });
+    boxCache.set(key, boxes);
+  }
+  return boxes;
+}
+
+// Shadow polygons in view-local coordinates, as buildingShadowShapes gives for other buildings.
+export function farmShadowShapes(look: number, rot: number): number[][][] {
+  return farmViewBoxes(look, rot).map(([a0, b0, a1, b1, h]) => {
+    const sx = SHADOW_DX * h, sy = SHADOW_DY * h;
+    return convexHull([
+      [a0, b0], [a1, b0], [a1, b1], [a0, b1],
+      [a0 + sx, b0 + sy], [a1 + sx, b0 + sy], [a1 + sx, b1 + sy], [a0 + sx, b1 + sy],
+    ]) as number[][];
+  });
+}
+
+const topCache = new Map<number, number>();
+export function farmTop(look: number): number {
+  const key = lookShape(look);
+  let top = topCache.get(key);
+  if (top === undefined) {
+    top = Math.max(...farmMassing(look).map((m) => m[4]));
+    topCache.set(key, top);
+  }
+  return top;
+}
