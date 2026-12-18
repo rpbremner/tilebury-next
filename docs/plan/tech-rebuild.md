@@ -15,8 +15,9 @@ behind the renderer choice.
   redirects there), so that the original stays as it is. The two don't share browser storage on
   these addresses, but the rebuild uses storage keys of its own anyway, so that no change of
   address can touch the original's city.
-- Everything else in `development-plan.md` stands: goals, ground rules, the Part 1 pieces and their
-  done criteria, Part 2, the two lanes and the checkpoints.
+- The goals, remaining ground rules, Part 1 and 2 requirements and play checkpoints in
+  `development-plan.md` stand. Rob decides separately when to split off the renderer and when
+  to start Round M.
 
 ## The approach in brief
 
@@ -31,9 +32,9 @@ behind the renderer choice.
 3. **Split a browser-free core from the browser shell early.** Seeded streams, the catalog, saves,
    undo, the hooks and most of Part 3 are core work. Making the core run in Node is what makes agent
    changes fast and safe.
-4. **One sample per shared interface, then two lanes.** After the split, the coordinator writes the
-   look and frame-list interfaces with one sample each. The features lane owns the core, data and
-   interface; the renderer lane owns drawing and art.
+4. **One working example before splitting a task.** S supplies the look and frame-list interfaces
+   for drawing. Round M applies the same approach to the result of closing a month. Split further
+   only where two people or agents can then work independently.
 5. **The renderer becomes a frame list with two back ends.** The scene walk emits sprite and effect
    records once; the canvas back end draws them as today (the fallback) and the WebGL2 back end
    batches them. New art is painted once and works in both.
@@ -96,19 +97,43 @@ identical except where a round says otherwise.
 | F3 | Automatic publishing | An Actions workflow deploys the repository as it is to Pages; Rob switches the Pages source to "GitHub Actions"; the live site is verified. `package.json` and the tool skeleton are in place |
 | F4 | ES modules, esbuild and type checking | Same digests and screenshots as F2; no shared global names left; `tsc --noEmit` and the harness run in CI; the workflow builds before it deploys; README updated |
 | F5 | Browser-free core and the fast tier | The town (state, tools, update, month close) runs in Node without a DOM; interface, sound and particles react to core events. A fast test boots a town, crosses December, charges Budget once and never touches storage. Invariant checks (funds reconcile, IDs and footprints agree, occupants fit) run in every test; the core-import check passes. Free Bulldoze works in debt |
-| S | Shared interfaces, then the lane split | The coordinator commits the look interface (type, variant, size, level, stage, facing, with the numeric sprite-key scheme) and the frame-list interface, each with one sample and a test. Rob agrees to the split |
+| S | Shared drawing interfaces | The coordinator commits the look interface (type, variant, size, level, stage, facing, with the numeric sprite-key scheme) and the frame-list interface, each with one sample and a test. Rob decides when to split off the renderer |
 | F6 | Seeded randomness | Named streams for occupancy, traffic, fire, events and farm results (seeded by tile and trade number); cosmetic particles may stay unseeded. The same seed and inputs give the same digests in Node, and a determinism test compares short seeded runs |
 | F7 | Buildings as data | One catalog holds size, levels, unlock rule, purpose text, effects and art model. Menus, tooltips, the inspector and the simulation read from it; looks follow the interface from S |
+| M | Modularization: one month-end result | The browser game and a balance observer can read the same result without a second calculation or any change to the town. See the start conditions below |
 | F8 | Versioned saves | Version 2 format: per-building state, active fires and the news log are saved; loading doesn't advance time; damaged or newer saves are never overwritten; `tilebury-next.save.v1` moves to a backup key, and the original game's `tilebury.` keys are never touched |
 | F9 | Undo of one action | Undo reverses only the action's changes and refunds its price, following report 09 section 4.5 (patches, preflight, seals at simulation events) |
-| F10 | Shared hooks | One scheduler with one month-close order (report 09 section 4.6), a saved news log with a jump to the place, and one helper that shows a lock and how to unlock it |
+| F10 | Shared hooks | One scheduler uses the same month close as M, with one order (report 09 section 4.6), a saved news log with a jump to the place, and one helper that shows a lock and how to unlock it |
 
 The plan's small bugs are fixed in the round that touches them: free Bulldoze in debt (F5), loading
 stepping the simulation and unsaved fires (F8), whole-town undo (F9).
 
+### Round M: modularization (planned, not started)
+
+**Start only with Rob's separate go-ahead** after S, F6 and the first F7 catalog are together on
+`main`. The catalog prerequisite is the 13 existing definitions with their IDs and public exports
+preserved, not the later levels, unlocks or art. Keep those three assignments unchanged.
+
+1. **Use the existing month close.** `Sim.step` calculates income and upkeep. `Town.endMonth(net)`
+   advances the calendar, pays the net once in Budget mode and emits the `month` event. Keep that
+   single path. The game and the balance simulator should read the result through `Town.on`, not
+   run their own timers or recalculate taxes.
+2. **Commit one example before dividing the work.** A Budget town closes December 2026 with $100
+   in the treasury, $30 income and $10 upkeep. The result is $120 and one event:
+   `{ type: 'month', month: 0, year: 2027, net: 20 }`. The date names the new month (January is
+   zero); the net belongs to December. In Sandbox the same net is reported without changing funds.
+3. **Prove the two readers are independent.** With the same starting commit, seed and actions,
+   compare the game's result with a browser-free run of the real town. Attaching or removing the
+   balance observer must leave the sequence of monthly results, funds and town state unchanged.
+   Keep the observer outside the core. A small reader is enough; the full simulator need not be ready.
+
+**Stop there.** If the existing event is sufficient, keep it. No new economics, save format, undo
+rules, general scheduler or news system in M. F8, F9 and F10 retain those responsibilities.
+
 ## Part 2: renderer lane
 
-Starts after S, in its own session, branch and worktree.
+G1 can start after S is merged and Rob approves the renderer split. It does not wait for M.
+The renderer has its own session, branch and worktree.
 
 | Round | Purpose | Done when |
 | --- | --- | --- |
@@ -125,14 +150,22 @@ continues with 3.8 bridges, 3.7 variety and feature art, as in the plan's order.
 
 ## Lanes, merging and checkpoints
 
-- F1 to F5 and S run as one lane in this session, because every round touches files across the game.
-- After S, a second session takes the renderer lane and owns `src/view/`. The features lane owns
-  `src/core/`, `src/ui/` and the catalog data; it finishes F6 to F10, then starts Part 3 (3.1 and
-  3.2, then 3.3 sheep farms). Features use placeholder art until the renderer lane draws it.
+- The renderer owns `src/view/`; the core, catalog and interface can be split by task. Name one
+  owner for each shared file. The coordinator commits any shared interface and example first.
+  Each contributor then starts a separate branch and worktree from that commit. If two changes
+  still need the same file, sequence them rather than asking both contributors to edit it.
+- Aim for four to six parallel efforts only when they can finish independently. Keep the Part 3
+  order: menus and descriptions (3.1 and 3.2), then sheep farms (3.3). Do not build a framework
+  for features that have no second user yet.
+- **Example for 3.3, not work for M:** commit one sample trip with the farm, destination Shop,
+  road route, departure and return times, and a secondhand fiddle. The simulation owns the trade
+  and adds the item once. Animation follows the route, the barn interface displays the item and
+  the artist supplies the flock. All three can use the sample before trading works. Placeholder
+  art keeps the first playable trade independent of final art.
 - One coordinator merges finished rounds into `main` and runs the full test suite after every merge;
   Actions then publishes. Helper branches live hours, not days.
-- Checkpoints with Rob: the Pages switch (F3), the lane split (S), the first playable features as in
-  the plan, and WebGL2 as the default (G4).
+- Checkpoints with Rob: the Pages switch (F3), the renderer split after S, the separate decision
+  to start M, the first playable features as in the plan, and WebGL2 as the default (G4).
 
 ## Test and measurement tiers
 

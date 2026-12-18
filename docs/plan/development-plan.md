@@ -40,7 +40,7 @@ Players see no change apart from bug fixes. Keep the game's behavior identical, 
 | Undo that reverses only the action | Today Undo rewinds the whole town and the treasury | Undo puts back only what the action changed and refunds its price; everything else keeps its current state |
 | Shared hooks | Features plug in rather than each inventing its own | There's one place where monthly and scheduled things happen, and a saved news log any feature can write to, with a jump to the place. There's also one way to show that something is locked and how to unlock it. |
 
-## Part 2: Renderer (alongside the features, once modules and tests are in)
+## Part 2: Renderer (after S and Rob's approval of the split)
 
 A separate analysis measured the current drawing on Rob's laptop. Every building, tree and car is a separate canvas call, drawn from 100 to 450 separate images, and dusk draws every sprite twice. Turning or zooming redraws cached ground images, causing hitches of 130 to 270 ms, and a large map holds 70 to 118 MiB of that cache. Most features below add sprites (more looks, levels, farms, crowds, squirrels), so drawing moves to the GPU:
 
@@ -130,7 +130,9 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
 
 | Step | Lane | What | Rob |
 |---|---|---|---|
-| 1 | Both | Part 1 | Switches the Pages source once |
+| 1 | Foundation | Part 1, including the shared drawing interfaces (S) | Switches the Pages source once |
+| After S | Renderer and art | Part 2, then 3.8 bridges and 3.7 variety, then art as features need it. No need to wait for M. | Approves the split before G1 and looks before WebGL2 becomes the default |
+| Within 1 | Round M: modularization | Let the game and the balance simulator read the same month-end result without duplicating the economic rules | Gives a separate go-ahead before M starts |
 | 2 | Features | 3.1 menus and bars, 3.2 clear purpose | Tries the menus |
 | 3 | Features | 3.3 sheep farms | Plays when farms first trade, and again when they transform |
 | 4 | Features | 3.4, houses that grow | Plays |
@@ -138,9 +140,10 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
 | 6 | Features | 3.6, match days and Town Hall taxes | Plays |
 | 7 | Features | 3.4, titles, unlocks and the other building levels | Plays |
 | 8 | Features | 3.7, bigger parks | Plays |
-| From 2 | Renderer and art | Part 2, then 3.8 bridges and 3.7 variety, then art for farms, specials, levels and parks as features need it | Looks before WebGL2 becomes the default |
 
-- **Two lanes at once:** both can run if each owns its files. The features lane owns the simulation, data and interface; the second lane owns the renderer and art. Features can use placeholder art until the art lane catches up.
+- **Round M is planned, not started.** Keep S, seeded randomness (F6) and the first building catalog (F7) in their current scope. Start M only after all three are merged into `tilebury-next`'s `main` and Rob approves the start. Use the existing month close as the first example. Do not change gameplay or split every system up front.
+- **Parallel work:** give each shared file one owner. Before splitting a feature, commit one example that everyone can work from. Aim for four to six independent efforts when the work allows it. If two tasks need the same edits, do them in order. One coordinator merges into `main`.
+- **Sheep farms (step 3, not M):** agree on one sample trip to a Shop and back with a fiddle. The trading rules, flock animation, barn interface and artwork can then proceed separately. Use placeholder art so Rob can play the first trade as soon as it works.
 - **Rough sizes** in hours of build rounds:
 
   | Piece | Hours |
@@ -152,7 +155,7 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
   | Each other feature's first version | A few (the reports' estimates) |
   | All of it | About 40 to 75 |
 
-  Running two lanes at once shortens the calendar time.
+  These are the original effort estimates, before M. Parallel work can shorten elapsed time, but the number of sessions alone doesn't tell us how much.
 
 ## Bugs to fix along the way
 
