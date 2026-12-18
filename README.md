@@ -91,6 +91,8 @@ src/core/traffic.js    Traffic, police patrols and fire engines
 src/core/fire.js       Fires: outbreaks, spread, fire engine call-outs and ruins
 src/core/look.ts       Looks: what each drawn thing is, as one number, and the numeric keys of its sprites
 src/view/sprites.js    Procedural isometric art for each view direction, and the sprite cache
+src/view/frame.ts      The frame list (what a frame draws, as records) and the canvas back end that
+                       draws it
 src/view/render.js     Camera, view rotation and canvas renderer
 src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs

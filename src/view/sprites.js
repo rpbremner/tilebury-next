@@ -7,9 +7,9 @@ import { convexHull, hash01, hashInt, hexRgb, lerp, mixRgb, mulberry32, rgbCss, 
 import { BT, BUILDINGS, DECO_ROCK_MIN, ZK, isTreeDeco } from '../core/config.js';
 import { decodeTreeDeco } from '../core/world.js';
 import {
-  LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, LOOK_DECO, LOOK_VEHICLE, VEHICLE_KINDS, buildingLook, decoLook,
-  lookFacing, lookFamily, lookShape, lookSize, lookStage, lookType, lookVariant, spriteKey, spriteLight, spriteLook,
-  vehicleLook, viewKey,
+  LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, LOOK_DECO, LOOK_VEHICLE, VEHICLE_KINDS, buildingLook, lookFacing,
+  lookFamily, lookShape, lookSize, lookStage, lookType, lookVariant, spriteKey, spriteLight, spriteLook, vehicleLook,
+  viewKey,
 } from '../core/look.ts';
 
 export const NIGHT_RGB = [12, 20, 48];
@@ -1258,10 +1258,6 @@ function paintSprite(key, B) {
 
 export function buildingSprite(cache, b, bucket, night, rot) {
   return cache.get(spriteKey(buildingLook(b), rot, night ? (b.occ > 0 ? LIGHT_LIT : LIGHT_DARK) : LIGHT_DAY), bucket);
-}
-
-export function decoSprite(cache, deco, bucket, night) {
-  return cache.get(spriteKey(decoLook(deco), 0, night ? LIGHT_DARK : LIGHT_DAY), bucket);
 }
 
 // A vehicle of a kind and color heading in world direction dir (0-3), seen with camera rotation

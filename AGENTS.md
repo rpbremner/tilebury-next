@@ -23,6 +23,10 @@ never touch the original's city.
   it, `src/ui/` is the interface, input and sound, and `src/main.js` is the browser shell: it owns
   storage and the frame loop, turns the town's events into toasts, sounds and particles, and passes
   the town's state through to the view, the interface and `window.tilebury`.
+- **Shared interfaces (round S):** `src/core/look.ts` says what each drawn thing is (its look:
+  one number holding family, type, variant, size, level, stage and facing) and makes the numeric
+  keys of its sprites. `src/view/frame.ts` holds the frame list, the records the scene walk emits
+  each frame, and the canvas back end that draws them.
 
 ## Commands
 
@@ -90,6 +94,8 @@ never touch the original's city.
   objects, which lets the renderer draw all the ground first.
 - No allocations in per-frame loops (drawing, traffic, particles): reuse arrays, and look sprites up
   by number, not by text key.
+- Sprite keys are made only by `src/core/look.ts`, which checks each of a look's fields against its
+  range. Both lanes rely on its layout, so a change to it goes through the coordinating session.
 - The core (`src/core/`) runs without a browser: it imports only from `src/core/`, and never uses
   the page, storage, sound, canvases or animation frames (`npm test` checks both). It reports what
   happens as events, and listeners act on each one at once. Until seeded streams (round F6), the

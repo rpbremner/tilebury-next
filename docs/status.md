@@ -24,20 +24,64 @@ Updated at the end of every round, so that a new session can pick up the work.
     Budget towns across December with the rules and the balance of the funds checked after every
     step, a run with the browser's storage blocked, a save round trip, the order of the tools'
     events, and the core-import check. Free Bulldoze works in debt. Same digests and pictures as F4.
-- Next: S, the shared interfaces: the look interface and the frame-list interface, each with one
-  sample and a test. The lane split that follows needs Rob's agreement.
-- Seen once in F5, in seven browser runs: the rotation-2 pictures differed from the baseline
-  (thousands of pixels, by up to 48 of 255) while every digest matched, and the same code passed
-  on the next run. The cause isn't known; with the state identical, it is in the drawing, most
-  likely the GPU anti-aliasing an edge differently. If it happens again, run the test again before
-  looking for a change in the code.
+  - S, the shared interfaces (below). Same digests and pictures as F5. Speed on Rob's laptop,
+    measured back to back with the commit before S (`bench/compare.ts`): nothing more than 10%
+    worse except the longest script frame while turning the whole map (81 to 97 ms), a figure that
+    varies from run to run (80 ms in S's first run). Against `bench/baseline-large.json` (F2),
+    `compare.ts` flagged twelve figures, among them the simulation step and saving, which S doesn't
+    touch: the laptop's figures vary that much between sessions, so compare runs made back to back.
+    To bench an older commit, build it in a worktree of its own and set `TILEBURY_SITE` to its
+    `dist/` (the result then names the checkout's commit, not the one built).
+- Next: the lane split, which is Rob's decision (see the open questions). Then F6, seeded
+  randomness, in the features lane, and G1 in the renderer lane.
+- Seen twice, in F5 (one of seven browser runs) and in S (one of five): in one run, the rotation-2
+  pictures differed from the baseline while every digest matched, and the same code passed on the
+  next run. In S all three rotation-2 pictures differed (day, dusk and night: 3,000 to 6,000
+  pixels, by up to 48 of 255) and the other rotations matched. The cause isn't known; with the
+  state identical, it is in the drawing, perhaps the GPU anti-aliasing edges differently. If it
+  happens again, run the test again before looking for a change in the code.
 - Commands on Rob's laptop: Autopilot isn't available in Code there, and every command run through
   the agent's PowerShell tool asks Rob first ("allow once" only). Commands run in the session's
   visible terminal panel are allowed for the project, so routine work (checks, tests, commits)
   goes there; pushes are still asked for first. Helper agents' commands ask too, so command-heavy
-  work isn't delegated.
+  work isn't delegated. The terminal panel sometimes drops the first character of a command sent
+  to it, so commands there start with a space.
 - Suggestion for Rob: the published site works over HTTPS, so "Enforce HTTPS" can be switched on
   in the repository's Pages settings; the github.io address redirects to the plain HTTP one today.
+
+## The shared interfaces (round S)
+
+- **Looks** (`src/core/look.ts`). A look is one whole number: what a drawn thing is (its family,
+  type, variant, size, level, stage and facing), each field checked against its range. A sprite
+  key is the look turned to the camera, with the light (day, dark, or dark with the lights on).
+  Keys stay below 2^28, so V8 keeps them unboxed and a lookup allocates nothing; the family is the
+  top field, so building keys can't reach those of trees, rocks and vehicles (report 02's
+  collision at building type 16 is gone). Every sprite is keyed this way, and the sprite cache
+  paints a sprite from its key alone. Both lanes use the layout, so changes to it go through the
+  coordinator.
+  - Facing f turns a model so that its side that faces north at facing 0 faces direction f
+    (north -y, east +x, south +y, west -x, numbered as cars' directions are). Facing and the
+    camera's rotation combine into one view, (facing + rotation) & 3, as cars' directions always
+    did, so art needs nothing for facing: a sprite is painted for its view.
+  - Buildings are level 1, stage 0 and facing 0 until 3.4, 3.3 and 3.7 add those fields to the
+    records; `buildingLook` is where they go in. Levels count from 1, as the plan does.
+  - Families 4 to 7 are free for new kinds of drawn things, and the layout has two spare bits
+    before keys would reach 2^30, where V8 would stop keeping them unboxed.
+  - Report 09 section 4.11 still applies to the first round that changes a building's look in
+    place (a farm's stage or a building's level): shadows are baked into the ground image tiles,
+    which are drawn again only where the map's tiles change, so a new look under the same building
+    ID needs the snapshot that section describes.
+- **The frame list** (`src/view/frame.ts`). The records the scene walk emits each frame (sprites
+  so far: view key, light, position, depth and opacity), kept in typed arrays that are reused
+  every frame, and the canvas back end that draws them as the renderer always has.
+  - Only trees and rocks go through it. The renderer still draws buildings, building columns, cars
+    and particles itself, so before each of them it has the back end draw the records added so far
+    (`CanvasBackend.flush`), which keeps the drawing order. G1 moves the rest to the list and drops
+    those flushes, with effects (flames, puffs, glows) as records of their own kinds.
+  - The back end draws dusk as trees and cars always were: the day sprite while the night factor
+    is below 0.999, the dark one over it above 0.001, at an opacity of the night factor. Buildings
+    differ only from 0.999 to 1, where their dark sprite is drawn opaque; G1 should keep that when
+    it moves them.
 
 ## Known behavior the harness records (to be fixed by plan, not by accident)
 
@@ -67,4 +111,6 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Open questions for Rob
 
-- None.
+- The lane split after S (`docs/plan/tech-rebuild.md`, "Lanes, merging and checkpoints"): whether
+  a second session takes the renderer lane (G1 to G5, owning `src/view/`) now, later or not at
+  all, while this one goes on with the features lane (F6 to F10, then Part 3).

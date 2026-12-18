@@ -35,7 +35,6 @@ export const VEHICLE_KINDS = ['car', 'police', 'fire'];
 const VEHICLE_TYPE: Readonly<Record<string, number>> = { car: 0, police: 1, fire: 2 };
 
 export const LOOK_BITS = 26;
-export const SPRITE_KEY_BITS = LOOK_BITS + 2;
 
 function check(field: string, value: number, lo: number, hi: number): void {
   if (!(Number.isInteger(value) && value >= lo && value <= hi)) throw new RangeError(`look ${field} ${value} is not a whole number from ${lo} to ${hi}`);

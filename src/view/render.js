@@ -12,8 +12,9 @@ import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgb
 import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from '../core/config.js';
 import { DIRS } from '../core/world.js';
 import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
-import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, decoSprite, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket, vehicleSprite } from './sprites.js';
-import { buildingLook } from '../core/look.ts';
+import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket, vehicleSprite } from './sprites.js';
+import { CanvasBackend, FrameList } from './frame.ts';
+import { LIGHT_DARK, buildingLook, decoLook, viewKey } from '../core/look.ts';
 
 const K2 = 2 * ZK;
 export const GRASS_COLORS = ['#9dd068', '#95cb62', '#8dc55d', '#86bf58', '#7eb853', '#77b14f'];
@@ -72,6 +73,8 @@ export class Renderer {
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.game = game;
     this.sprites = new SpriteCache();
+    this.frameList = new FrameList();     // what the scene walk draws in a frame (see frame.ts)
+    this.backend = new CanvasBackend();   // draws it
     this.glow = makeGlowSprite();
     this.flame = makeFlameSprite();
     this.noRoadIcon = makeNoRoadIcon();
@@ -1405,9 +1408,11 @@ export class Renderer {
   drawObjects(r, night) {
     const game = this.game, world = game.world, N = this.N, v = this.v, rot = this.rot;
     const bucket = pickBucket(v.T * this.dpr), k = v.T / bucket;
-    const cache = this.sprites;
+    const cache = this.sprites, frameList = this.frameList, out = this.backend;
     const day = night < 0.999, dark = night > 0.001, nightA = Math.min(1, night);
     this.setScreen();
+    frameList.clear();
+    out.begin(this.ctx, cache, v, this.w, this.h, bucket, k, night);
     const slices = this.sliceBuckets, cars = this.carBuckets, parts = this.partBuckets;
     for (const arr of slices.values()) arr.length = 0;
     for (const arr of cars.values()) arr.length = 0;
@@ -1455,15 +1460,20 @@ export class Renderer {
         const b = d - a, i = this.wtile(a, b), id = world.bld[i];
         if (id) {
           const bl = world.buildings.get(id);
-          if (bl.size === 1 && this.onScreen(a, b, 7 * v.zk + v.T)) this.drawBuilding(bl, a, b, k, bucket, night, null, null, 0);
+          if (bl.size === 1 && this.onScreen(a, b, 7 * v.zk + v.T)) {
+            out.flush(frameList);
+            this.drawBuilding(bl, a, b, k, bucket, night, null, null, 0);
+          }
         }
         const dv = world.deco[i];
         if (dv && this.onScreen(a, b, v.T)) {
           const z = LAND_Z + HEIGHT_STEP * (this.vh(a, b) + this.vh(a + 1, b) + this.vh(a + 1, b + 1) + this.vh(a, b + 1)) / 4;
-          if (day) this.blit(decoSprite(cache, dv, bucket, false), a, b, z, k, 1, 1);
-          if (dark) this.blit(decoSprite(cache, dv, bucket, true), a, b, z, k, nightA, 1);
+          frameList.sprite(viewKey(decoLook(dv), 0), LIGHT_DARK, a, b, z, d, 1);
         }
       }
+      // Trees and rocks go through the frame list, but buildings, vehicles and particles are still
+      // drawn here, so the records before each of them are drawn first (see frame.ts).
+      out.flush(frameList);
       const sl = slices.get(d);
       if (sl) {
         // A building's columns at the same depth come one after another: draw them in one go.
