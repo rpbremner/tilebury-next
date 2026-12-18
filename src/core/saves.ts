@@ -211,11 +211,7 @@ function checkWorld(o: unknown): World {
       need(finite(r.fire) && r.fire > 0 && r.fire <= 1 && def.fireRisk > 0, `building ${r.id}'s fire`);
       need(finite(r.burn) && r.burn >= 0, `building ${r.id}'s fire damage`);
     }
-    w.nextId = r.id;
-    const b = w.addBuilding(r.type, r.x, r.y, r.variant, r.occ, burned.size);
-    b.happy = r.happy;
-    b.crime = r.crime;
-    if (finite(r.fire) && finite(r.burn)) { b.fire = r.fire; b.burn = r.burn; }
+    w.restoreBuilding(r, burned.size);
   }
   w.nextId = o.nextId;
   return w;

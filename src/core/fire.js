@@ -81,7 +81,13 @@ export class Fires {
     const lit = [];
     for (const [i, left] of this.trees) {
       if (!isTreeDeco(world.deco[i]) || world.bld[i] || world.road[i]) { this.trees.delete(i); continue; }
-      if (left <= dt) { world.deco[i] = 0; this.trees.delete(i); changed = true; continue; }
+      if (left <= dt) {
+        this.town.sealTree(i);
+        world.deco[i] = 0;
+        this.trees.delete(i);
+        changed = true;
+        continue;
+      }
       this.trees.set(i, left - dt);
       const x = i % n, y = (i / n) | 0, damp = 1 - 0.5 * Math.min(1, m.fire[i]);
       for (let d = 0; d < 4; d++) {
@@ -94,8 +100,14 @@ export class Fires {
         } else if (isTreeDeco(world.deco[j]) && !this.trees.has(j) && this.town.rng.fire() < 0.022 * damp * dt) lit.push(j);
       }
     }
-    for (const j of lit) if (this.trees.size < 80) this.trees.set(j, TREE_BURN);
+    for (const j of lit) this.igniteTree(j);
     return changed;
+  }
+
+  igniteTree(i) {
+    if (this.trees.size >= 80 || this.trees.has(i)) return;
+    this.town.sealTree(i);
+    this.trees.set(i, TREE_BURN);
   }
 
   // A strong fire can jump to buildings and trees on the tiles around it.
@@ -112,7 +124,7 @@ export class Fires {
           const nb = world.buildings.get(id);
           if (nb && nb.fire <= 0 && this.town.rng.fire() < 0.012 * b.fire * BUILDINGS[nb.type].fireRisk * damp * dt) this.ignite(nb);
         } else if (isTreeDeco(world.deco[i]) && !this.trees.has(i) && this.trees.size < 80 && this.town.rng.fire() < 0.03 * b.fire * damp * dt) {
-          this.trees.set(i, TREE_BURN);
+          this.igniteTree(i);
         }
       }
     }
@@ -121,6 +133,7 @@ export class Fires {
   ignite(b) {
     const town = this.town;
     if (b.fire > 0 || !(BUILDINGS[b.type].fireRisk > 0) || !town.settings.fires) return;
+    town.sealBuilding(b.id);
     b.fire = 0.25;
     b.burn = 0;
     this.call(b);
@@ -162,6 +175,7 @@ export class Fires {
 
   destroy(b) {
     const town = this.town, world = town.world;
+    town.sealBuilding(b.id);
     town.cars.recallFor(b.id);
     world.removeBuilding(b.id);
     const r = world.addBuilding(BT.RUINS, b.x, b.y, b.type, 0, b.size);
@@ -187,11 +201,13 @@ export class Fires {
     return { acc: this.acc, trees: [...this.trees] };
   }
 
-  // Forgets burning trees whose tile no longer holds a tree to burn, after a change to the map
-  // (cleared, built over, paved, flooded, or undone). The next fire tick would forget them too,
-  // without drawing a random number; forgetting them at once keeps the flames and the save right.
-  forgetGoneTrees() {
+  // Don't wait for another tick: a paused town must show and save only live fires.
+  forgetGone() {
     const world = this.town.world;
+    for (let i = this.burning.length - 1; i >= 0; i--) {
+      const b = this.burning[i];
+      if (world.buildings.get(b.id) !== b) this.burning.splice(i, 1);
+    }
     for (const i of this.trees.keys()) {
       if (!isTreeDeco(world.deco[i]) || world.bld[i] || world.road[i]) this.trees.delete(i);
     }

@@ -187,6 +187,37 @@ export class Sim {
     };
   }
 
+  clearTrips() {
+    const trips = this.trips;
+    trips.homes.length = 0;
+    trips.weights.length = 0;
+    trips.total = 0;
+    trips.byComp.clear();
+  }
+
+  addTrips(b, def) {
+    if (!b.road || b.fire > 0) return;
+    const trips = this.trips;
+    if (def.kind === 'res') {
+      if (b.occ > 0) { trips.homes.push(b); trips.total += b.occ; trips.weights.push(trips.total); }
+      return;
+    }
+    const work = b.occ > 0 && def.jobs, shop = b.type === BT.SHOP || b.type === BT.MALL;
+    const fun = b.type === BT.PARK || def.kind === 'civic';
+    if (!work && !shop && !fun) return;
+    let g = trips.byComp.get(b.comp);
+    if (!g) { g = { work: [], shops: [], fun: [] }; trips.byComp.set(b.comp, g); }
+    if (work) g.work.push(b);
+    if (shop) g.shops.push(b);
+    if (fun) g.fun.push(b);
+  }
+
+  // Road networks may have been renumbered and restored buildings are new objects.
+  rebuildTrips() {
+    this.clearTrips();
+    for (const b of this.town.world.buildings.values()) this.addTrips(b, BUILDINGS[b.type]);
+  }
+
   step() {
     const town = this.town, world = town.world;
     if (this.dirty || !this.maps) this.recompute();
@@ -200,16 +231,7 @@ export class Sim {
     const { fill, jobless, demand } = market;
     const staffed = new Float64Array(this.compCount);
 
-    const trips = this.trips;
-    trips.homes.length = 0;
-    trips.weights.length = 0;
-    trips.total = 0;
-    trips.byComp.clear();
-    const group = (c) => {
-      let g = trips.byComp.get(c);
-      if (!g) { g = { work: [], shops: [], fun: [] }; trips.byComp.set(c, g); }
-      return g;
-    };
+    this.clearTrips();
     let happySum = 0, happyWeight = 0, workers = 0, crimeSum = 0, crimeWeight = 0;
     for (const b of world.buildings.values()) {
       const def = BUILDINGS[b.type], ci = this.centre(b);
@@ -254,13 +276,7 @@ export class Sim {
       b.crime += (level - b.crime) * 0.15;
       if (def.kind === 'res') { crimeSum += b.crime * Math.max(1, b.occ); crimeWeight += Math.max(1, b.occ); }
 
-      if (b.road && b.fire <= 0) {
-        if (def.kind === 'res') {
-          if (b.occ > 0) { trips.homes.push(b); trips.total += b.occ; trips.weights.push(trips.total); }
-        } else if (b.occ > 0 && def.jobs) group(b.comp).work.push(b);
-        if (b.type === BT.SHOP || b.type === BT.MALL) group(b.comp).shops.push(b);
-        else if (b.type === BT.PARK || def.kind === 'civic') group(b.comp).fun.push(b);
-      }
+      this.addTrips(b, def);
     }
 
     // The month's bill: taxes on the population as sampled and on the workers after staffing.

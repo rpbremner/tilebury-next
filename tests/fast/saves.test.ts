@@ -18,7 +18,7 @@ function burningTown() {
   run(town, ledger, 0.5, 1, () => town.sim.tick >= 20);
   const house = town.world.buildingAt(x + 2, y + 2), n = town.world.n, tree = (y + 3) * n + x + 9;
   town.fires.ignite(house);
-  town.fires.trees.set(tree, 5);
+  town.fires.igniteTree(tree);
   run(town, ledger, 0.5, 1, () => town.sim.tick >= 24);
   assert.ok(house.fire > 0 && house.burn > 0 && town.fires.trees.has(tree), 'burning');
   assert.ok(town.demolish(town.world.buildingAt(x + 6, y + 5).id));
@@ -70,23 +70,35 @@ test('reopening with fires off puts out the saved fires', () => {
   assertRules(copy, undefined, 'fires off');
 });
 
-test('a burning tree cleared, built over, paved or undone while paused leaves a save that reopens', () => {
+test('clearing a burning tree while paused is final and leaves a save that reopens', () => {
   const clear: Record<string, (t: Town, x: number, y: number) => unknown> = {
     bulldozed: (t, x, y) => assert.ok(use(t, 'bulldoze', x + 9, y + 3)),
     'built over': (t, x, y) => assert.ok(use(t, 'house', x + 9, y + 3)),
     paved: (t, x, y) => assert.ok(use(t, 'road', x + 9, y + 3)),
-    undone: (t) => assert.ok(t.undo() && t.undo()),
   };
   for (const [how, act] of Object.entries(clear)) {
     const { town, x, y, tree } = burningTown(), tick = town.sim.tick;
     act(town, x, y);
     assert.equal(town.fires.trees.has(tree), false, how);
+    assert.equal(town.undo(), false, how);
+    assert.equal(town.redo(), false, how);
     const copy = new Town();
     copy.fromSave(plain(town.toSave()));
     assert.deepEqual([...copy.fires.trees], [...town.fires.trees], how);
     assert.equal(copy.sim.tick, tick);
     assertRules(copy, undefined, how);
   }
+});
+
+test('Undo can restore the shop but cannot remove a tree that caught fire before the demolition', () => {
+  const { town, tree } = burningTown();
+  const fires = town.fires.toSave();
+  assert.ok(town.undo());
+  assert.equal(town.undo(), false);
+  const copy = new Town();
+  copy.fromSave(plain(town.toSave()));
+  assert.ok(copy.fires.trees.has(tree));
+  assert.deepEqual(copy.fires.toSave(), fires);
 });
 
 test('reopening a burning town sends engines again at the next fire tick, once, with no alarm', () => {
