@@ -4,7 +4,7 @@
       "map": "e118aaefa75694fc",
       "buildings": "dfaacb7c907c5f80",
       "economy": "95336d2c9031a0f6",
-      "stats": "4eac9e4043f69f70",
+      "stats": "b07f4582831fb341",
       "maps": "647705698a5e2473",
       "cars": "876f51b8ad65c4b3",
       "fires": "b4b3d27f1ed767ea",
@@ -50,9 +50,9 @@
     },
     "reopened": {
       "map": "e118aaefa75694fc",
-      "buildings": "f16686c01bb18f5e",
-      "economy": "03b0a7e6c2aafb28",
-      "stats": "a1f5e3d426661064",
+      "buildings": "fa3caa4384899ff3",
+      "economy": "256adacb095995ff",
+      "stats": "466479681b1636fb",
       "maps": "d752225187b0f415",
       "cars": "876f51b8ad65c4b3",
       "fires": "b4b3d27f1ed767ea",
@@ -69,31 +69,31 @@
         "particles": 0,
         "month": 6,
         "year": 2028,
-        "tick": 481
+        "tick": 480
       }
     },
     "ran-after-reopening": {
       "map": "e118aaefa75694fc",
-      "buildings": "93057d03d04a328a",
-      "economy": "3cce41a4f09e9b2c",
-      "stats": "f315728ccb1219e1",
-      "maps": "07b698c00e534a66",
-      "cars": "9480851d2bb517e3",
+      "buildings": "daca5862a6c1800a",
+      "economy": "8ca48f085a850737",
+      "stats": "26dd558788c394e1",
+      "maps": "3d3c6d0524b91fb9",
+      "cars": "082fa23ab534ba29",
       "fires": "fa62d86701657913",
       "particles": "d4a3df8e05661106",
       "undo": "8cc8ac5498d5df3b",
       "info": {
-        "pop": 506,
-        "funds": 47566,
+        "pop": 512,
+        "funds": 47571,
         "buildings": 49,
         "burning": 0,
         "ruins": 0,
         "roads": 112,
-        "cars": 33,
+        "cars": 32,
         "particles": 44,
         "month": 4,
         "year": 2029,
-        "tick": 641
+        "tick": 640
       }
     }
   },
@@ -102,7 +102,7 @@
       "map": "c215e297ba5e1b4c",
       "buildings": "3b3ef3229251bd42",
       "economy": "516d372af57ab9e4",
-      "stats": "72eda4b631131368",
+      "stats": "e69ecc641f21414d",
       "maps": "b0967be0ee7b99bb",
       "cars": "876f51b8ad65c4b3",
       "fires": "b4b3d27f1ed767ea",

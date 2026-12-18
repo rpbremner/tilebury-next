@@ -227,7 +227,8 @@ export class Town {
   }
 
   // Carries on from a saved town (d as parsed from the save, so not yet trusted), exactly as it
-  // was saved. Returns false for a save in another format; throws on a damaged one.
+  // was saved: no time passes, nothing is paid, and the figures are refreshed for the town as it
+  // stands. Returns false for a save in another format; throws on a damaged one.
   fromSave(d: any): boolean {
     if (d.v !== 1) return false;
     this.resetWorld(World.deserialize(d.world), d.rng);

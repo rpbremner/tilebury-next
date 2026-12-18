@@ -177,6 +177,8 @@ export class Fires {
     this.trees.clear();
     this.burning.length = 0;
     this.town.cars.recallAll('fire');
+    // Workplaces that were burning have jobs again, even while the game is paused.
+    this.town.sim.refresh();
   }
 
   // Inspector line for a burning building.

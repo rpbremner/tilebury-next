@@ -70,6 +70,24 @@ test('staff still leaving a burning workplace, or one cut off from the roads, co
   assert.ok(staff > 0);
 });
 
+test('switching fires off while paused gives a burning workplace its jobs back at once', () => {
+  const { town, ledger } = budgetTown();
+  const { x, y } = buildTown(town, ledger);
+  run(town, ledger, 0.5, 1, () => town.sim.tick >= 2 * TICKS_PER_MONTH);
+  const sim = town.sim, factory: Building = town.world.buildingAt(x + 10, y + 2), jobs = sim.figures.jobs;
+  town.fires.ignite(factory);
+  sim.step();
+  assert.equal(sim.figures.jobs, jobs - 80);
+  const tick = sim.tick;
+  // As the shell does when the player turns fires off.
+  town.settings.fires = false;
+  town.fires.extinguishAll();
+  assertRules(town, ledger, 'fires off');
+  assert.equal(sim.tick, tick);
+  assert.equal(sim.figures.jobs, jobs);
+  assert.equal(sim.stats.jobs, jobs);
+});
+
 test('an edit made while paused updates the figures at once, and moves nothing else', () => {
   const { town, ledger, home, shop } = twoNetworkTown();
   const sim = town.sim, x = home.x, y = home.y, e = x + 11;

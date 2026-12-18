@@ -158,8 +158,6 @@ class Game {
       const d = JSON.parse(raw);
       if (!this.town.fromSave(d)) return false;
       this.particles.clear();
-      // Reopening a save runs one simulation tick, as it always has (to be fixed in round F8).
-      this.sim.step();
       const r = this.renderer;
       r.resize();
       if (d.camera) {

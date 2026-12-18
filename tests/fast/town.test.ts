@@ -4,10 +4,11 @@
 // always hold, the balance of the funds among them, are checked after every step.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Town } from '../../src/core/town.ts';
+import { Town, type TownEvent } from '../../src/core/town.ts';
 import type { RandomState } from '../../src/core/rng.ts';
+import { figuresNow } from '../../src/core/economy.ts';
 import { TICKS_PER_MONTH } from '../../src/core/config.js';
-import { START_YEAR, assertRules, budgetTown, buildTown, findSite, run, use, type Ledger } from './lib/towns.ts';
+import { Ledger, START_YEAR, assertRules, budgetTown, buildTown, findSite, run, use } from './lib/towns.ts';
 
 // Builds a Budget town and runs it from January until it is a few ticks into the next year.
 function crossDecember(): { town: Town; ledger: Ledger } {
@@ -81,6 +82,41 @@ test('a save round trip keeps the map, the buildings and the money', () => {
   assertRules(copy, undefined, 'reopened');
   // A save in another format is not loaded.
   assert.equal(new Town().fromSave({ ...saved, v: 2 }), false);
+});
+
+test('a town saved a tick before December closes reopens as it was, and the next tick closes December once', () => {
+  for (const mode of ['budget', 'sandbox']) {
+    const town = new Town({ settings: { fires: false, dayNight: true } });
+    town.newCity({ name: 'December', size: 'small', style: 'river', relief: 'rolling', mode, seed: 4242, year: START_YEAR });
+    const ledger = new Ledger(town);
+    buildTown(town, ledger);
+    run(town, ledger, 0.5, 1, () => town.sim.tick >= 12 * TICKS_PER_MONTH - 1);
+    assert.equal(town.month, 11, mode);
+    const saved = JSON.parse(JSON.stringify(town.toSave()));
+    const shown = figuresNow(town.world.buildings, town.sim.compCount, town.sim.stats.roads, town.sim.stats.bridges);
+
+    // Reopening, twice, then refreshing again: no tick, payment, event or random draw, and the
+    // figures for the town as it was saved.
+    const copy = new Town({ settings: { fires: false, dayNight: true } }), heard: TownEvent[] = [];
+    copy.on((e) => heard.push(e));
+    assert.ok(copy.fromSave(saved));
+    assert.ok(copy.fromSave(structuredClone(saved)));
+    copy.sim.refresh();
+    assert.deepEqual(heard, [], mode);
+    assert.deepEqual(copy.toSave(), saved, mode);
+    assert.deepEqual(copy.sim.figures, shown, mode);
+    assertRules(copy, undefined, `${mode}, reopened`);
+
+    // The next tick closes December once, enters January, and pays the same net as the town that
+    // was never closed, in Budget mode only.
+    const after = new Ledger(copy);
+    copy.update(0.5, 1);
+    town.update(0.5, 1);
+    const net = ledger.months.at(-1)!.net;
+    assert.deepEqual(after.months, [{ month: 0, year: START_YEAR + 1, net, tick: 12 * TICKS_PER_MONTH }], mode);
+    assert.equal(copy.funds, mode === 'budget' ? saved.funds + net : 0, mode);
+    assertRules(copy, after, `${mode}, January`);
+  }
 });
 
 test('a seeded town replays exactly, even after New City, without drawing from Math.random', (t) => {
