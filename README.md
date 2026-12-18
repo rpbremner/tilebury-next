@@ -90,10 +90,11 @@ src/core/sim.js        Road networks, population, jobs, happiness, crime, servic
 src/core/traffic.js    Traffic, police patrols and fire engines
 src/core/fire.js       Fires: outbreaks, spread, fire engine call-outs and ruins
 src/core/look.ts       Looks: what each drawn thing is, as one number, and the numeric keys of its sprites
-src/view/sprites.js    Procedural isometric art for each view direction, and the sprite cache
-src/view/frame.ts      The frame list (what a frame draws, as records) and the canvas back end that
-                       draws it
-src/view/render.js     Camera, view rotation and canvas renderer
+src/view/sprites.js    Procedural isometric art and icons
+src/view/sprite-cache.ts  Sprite lookup and painting by numeric key and zoom bucket
+src/view/scene.ts      Back-to-front order of buildings, trees, rocks, vehicles and particles
+src/view/frame.ts      Reusable sprite, column and effect records and the canvas back end
+src/view/render.js     Camera, ground, street lights, overlays, previews and frame composition
 src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
 src/ui/input.js        Mouse, touch and keyboard

@@ -4,7 +4,7 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Now
 
-- Working on Part 1 of the tech rebuild (`docs/plan/tech-rebuild.md`).
+- The foundation and renderer now have separate rounds (`docs/plan/tech-rebuild.md`).
 - Done:
   - F1, the plan and rules in the repository.
   - F2, the characterization harness (`npm run test:browser`, `npm run golden`) and the
@@ -32,8 +32,10 @@ Updated at the end of every round, so that a new session can pick up the work.
     touch: the laptop's figures vary that much between sessions, so compare runs made back to back.
     To bench an older commit, build it in a worktree of its own and set `TILEBURY_SITE` to its
     `dist/` (the result then names the checkout's commit, not the one built).
-- Next: the lane split, which is Rob's decision (see the open questions). Then F6, seeded
-  randomness, in the features lane, and G1 in the renderer lane.
+  - G1, the complete canvas scene list, on the renderer branch from S (`7008bc7`). The game
+    still uses canvas. No gameplay, artwork or baseline changes.
+- Next for the renderer: G2, WebGL2 sprites behind a switch. Use the same records and compare
+  with canvas in the same run. Keep ground, previews and other overlays on canvas for now.
 - Seen twice, in F5 (one of seven browser runs) and in S (one of five): in one run, the rotation-2
   pictures differed from the baseline while every digest matched, and the same code passed on the
   next run. In S all three rotation-2 pictures differed (day, dusk and night: 3,000 to 6,000
@@ -49,7 +51,7 @@ Updated at the end of every round, so that a new session can pick up the work.
 - Suggestion for Rob: the published site works over HTTPS, so "Enforce HTTPS" can be switched on
   in the repository's Pages settings; the github.io address redirects to the plain HTTP one today.
 
-## The shared interfaces (round S)
+## The shared interfaces (S and G1)
 
 - **Looks** (`src/core/look.ts`). A look is one whole number: what a drawn thing is (its family,
   type, variant, size, level, stage and facing), each field checked against its range. A sprite
@@ -71,17 +73,27 @@ Updated at the end of every round, so that a new session can pick up the work.
     place (a farm's stage or a building's level): shadows are baked into the ground image tiles,
     which are drawn again only where the map's tiles change, so a new look under the same building
     ID needs the snapshot that section describes.
-- **The frame list** (`src/view/frame.ts`). The records the scene walk emits each frame (sprites
-  so far: view key, light, position, depth and opacity), kept in typed arrays that are reused
-  every frame, and the canvas back end that draws them as the renderer always has.
-  - Only trees and rocks go through it. The renderer still draws buildings, building columns, cars
-    and particles itself, so before each of them it has the back end draw the records added so far
-    (`CanvasBackend.flush`), which keeps the drawing order. G1 moves the rest to the list and drops
-    those flushes, with effects (flames, puffs, glows) as records of their own kinds.
-  - The back end draws dusk as trees and cars always were: the day sprite while the night factor
-    is below 0.999, the dark one over it above 0.001, at an opacity of the night factor. Buildings
-    differ only from 0.999 to 1, where their dark sprite is drawn opaque; G1 should keep that when
-    it moves them.
+- **The frame list** (`src/view/frame.ts`). `render.js` adds street light glows first.
+  `scene.ts` then visits each diagonal from back to front: single-tile buildings and decorations,
+  wide building slices, vehicles, then particles. The canvas back end consumes the list once.
+  Keep that order, including ties. An anchored flame or puff goes in front of its building.
+  - Sprite records include the view key, light, position, depth, opacity and vertical scale.
+    Slices also carry inclusive half-tile columns. Snap shared edges to device pixels, but
+    include the full sprite padding at the outside edges. `Renderer.depthAt` uses the same
+    depths for picking. Effect records carry position, depth, opacity and radius.
+  - The day sprite is visible below 0.999 night, the dark one above 0.001. At 0.999 and above
+    buildings are fully opaque; trees and cars still use the night factor for the dark pass.
+  - `src/view/sprite-cache.ts` chooses the size bucket and paints a sprite from its key with
+    the original artwork in `sprites.js`. The placement preview always uses the day image.
+
+## G1 comparison with S (December 17, 2026)
+
+- `npm run verify` matched the town digests and all 13 pictures recorded on S. In 16 additional
+  views at 1.5 device scale, all four rotations matched pixel for pixel with a growing stadium,
+  a fading fire engine, anchored effects and a placement preview. No tolerance changes.
+- Large-city profiles (seed 31337, Edge, default zoom): dusk ran at 15.2 fps on S then 11.6 on
+  G1. In reverse order it ran at 15.4 on G1 then 12.6 on S. No comparison flag over 10% repeated
+  in both pairs. The variation does not establish a speedup or a repeatable slowdown.
 
 ## Known behavior the harness records (to be fixed by plan, not by accident)
 
@@ -111,6 +123,5 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Open questions for Rob
 
-- The lane split after S (`docs/plan/tech-rebuild.md`, "Lanes, merging and checkpoints"): whether
-  a second session takes the renderer lane (G1 to G5, owning `src/view/`) now, later or not at
-  all, while this one goes on with the features lane (F6 to F10, then Part 3).
+- G1 ran separately after S. The later renderer decision is whether WebGL2 should become the
+  default after Rob sees it (G4). Canvas remains the fallback.
