@@ -89,11 +89,14 @@ export class WebGLSprites {
   private readonly sprites: SpriteCache;
   private readonly screen: WebGLUniformLocation;
   private readonly texel: WebGLUniformLocation;
-  private atlas: SpriteAtlas | null = null;
+  private active: SpriteAtlas | null = null;
+  private spare: SpriteAtlas | null = null;
+  private spareUsed = 0;
   private data = new Float32Array(0);
   private failed = false;
-  private lastReady = 0;
   private fire = false;
+  private backgroundWidth = 0;
+  private backgroundHeight = 0;
 
   static create(sprites: SpriteCache, flame: HTMLCanvasElement): WebGLSprites | null {
     const gl = document.createElement('canvas').getContext('webgl2', {
@@ -150,25 +153,48 @@ export class WebGLSprites {
     check(gl);
   }
 
+  get reservedBytes(): number { return (this.active?.bytes ?? 0) + (this.spare?.bytes ?? 0); }
+  get imageBytes(): number { return (this.active?.imageBytes ?? 0) + (this.spare?.imageBytes ?? 0); }
+
+  // An idle GPU view still needs its matching Canvas images if the next
+  // frame falls back. Retire the previous zoom size once the gesture settles.
+  evict(now: number): void {
+    if (this.spare && now - this.spareUsed > 5000) {
+      this.gl.deleteTexture(this.spare.texture);
+      this.spare = null;
+    }
+    if (this.failed) this.sprites.evict(now);
+    else this.sprites.evict(now, this.active?.bucket, this.spare?.bucket);
+  }
+
   // False leaves the whole unconsumed list for Canvas, including on cold frames.
   draw(list: FrameList, frame: CanvasBackend, ctx: CanvasRenderingContext2D): boolean {
-    if (this.failed || this.gl.isContextLost()) return false;
+    if (this.failed) return false;
+    if (this.gl.isContextLost()) {
+      this.failed = true;
+      console.info('WebGL2 context lost; using Canvas sprites');
+      return false;
+    }
     try {
-      const ready = this.batch(list, frame, ctx);
-      if (ready) this.lastReady = frame.bucket;
-      else if (!this.atlas?.full && this.lastReady && this.lastReady !== frame.bucket && this.sprites.byBucket.has(this.lastReady)) {
-        // Like the ground tiles, use the previous size at the current zoom
-        // while the target bucket is painted. Never present a partial batch.
-        frame.k *= frame.bucket / this.lastReady;
-        frame.bucket = this.lastReady;
-      }
-      return ready;
+      return this.batch(list, frame, ctx);
     } catch (error) {
       if (!(error instanceof GLFailure)) throw error;
       this.failed = true;
       console.warn('Using Canvas sprites:', error);
       return false;
     }
+  }
+
+  private target(bucket: number): SpriteAtlas {
+    if (this.active?.bucket === bucket) return this.active;
+    const gl = this.gl;
+    this.spareUsed = performance.now();
+    if (this.spare?.bucket !== bucket) {
+      if (this.spare) gl.deleteTexture(this.spare.texture);
+      this.spare = new SpriteAtlas(gl, required(gl.createTexture()), bucket, this.sprites);
+      check(gl);
+    }
+    return this.spare;
   }
 
   private batch(list: FrameList, frame: CanvasBackend, ctx: CanvasRenderingContext2D): boolean {
@@ -180,13 +206,8 @@ export class WebGLSprites {
       }
       gl.viewport(0, 0, width, height);
     }
-    if (this.atlas?.bucket !== frame.bucket) {
-      if (this.atlas) gl.deleteTexture(this.atlas.texture);
-      this.atlas = new SpriteAtlas(gl, required(gl.createTexture()), frame.bucket, this.sprites);
-      gl.uniform1f(this.texel, 1 / this.atlas.side);
-      check(gl);
-    }
-    const atlas = this.atlas;
+    const atlas = this.target(frame.bucket);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, atlas.texture);
     atlas.begin();
     if ((list.count + 1) * STRIDE > this.data.length) {
       this.data = new Float32Array((list.kind.length + 1) * STRIDE);
@@ -198,12 +219,29 @@ export class WebGLSprites {
     if (atlas.hasWork) {
       const missing = atlas.needsImages;
       const ready = atlas.fill();
-      if (!atlas.full) check(gl);
-      if (!ready) return false;
+      if (!ready) {
+        if (atlas.full || !this.active || atlas === this.active) return false;
+        // Keep drawing the previous size at the live camera transform until
+        // every image in the new size is ready. Don't spend a second budget.
+        const prev = this.active, k = frame.k;
+        frame.k = k * frame.bucket / prev.bucket;
+        prev.begin();
+        end = this.instances(list, frame, prev);
+        frame.k = k;
+        if (prev.needsImages) return false;
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, prev.texture);
+        if (end > STRIDE) this.submit(ctx, d, end, prev);
+        frame.drawn = list.count;
+        return true;
+      }
       // The last uploads (or a repack) supplied addresses we didn't have.
       if (missing) end = this.instances(list, frame, atlas);
     }
-    if (end > STRIDE) this.submit(ctx, d, end);
+    if (atlas !== this.active) {
+      this.spare = this.active;
+      this.active = atlas;
+    }
+    if (end > STRIDE) this.submit(ctx, d, end, atlas);
     frame.drawn = list.count;
     return true;
   }
@@ -258,17 +296,24 @@ export class WebGLSprites {
     return end;
   }
 
-  private submit(ctx: CanvasRenderingContext2D, d: number, end: number): void {
+  private submit(ctx: CanvasRenderingContext2D, d: number, end: number, atlas: SpriteAtlas): void {
     const gl = this.gl, c = gl.canvas, { width, height } = ctx.canvas, a = this.data;
     if (this.fire) {
       // Lighter needs the actual destination to saturate correctly before the
       // next sprite. Avoid copying the ground into GL on ordinary frames.
       gl.activeTexture(gl.TEXTURE2);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ctx.canvas);
+      if (this.backgroundWidth !== width || this.backgroundHeight !== height) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        check(gl);
+        this.backgroundWidth = width;
+        this.backgroundHeight = height;
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, ctx.canvas);
       gl.activeTexture(gl.TEXTURE0);
       a[2] = width / d; a[3] = height / d; a[6] = BACKDROP;
     }
     const start = this.fire ? 0 : STRIDE;
+    gl.uniform1f(this.texel, 1 / atlas.side);
     gl.uniform2f(this.screen, 2 * d / width, -2 * d / height);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, a, start, end - start);

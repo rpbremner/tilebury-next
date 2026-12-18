@@ -31,8 +31,8 @@ export class SpriteCache implements SpriteSource {
     return s;
   }
 
-  evict(now: number): void {
-    for (const [b, e] of this.byBucket) if (now - e.used > 5000) this.byBucket.delete(b);
+  evict(now: number, active = 0, spare = 0): void {
+    for (const [b, e] of this.byBucket) if (b !== active && b !== spare && now - e.used > 5000) this.byBucket.delete(b);
   }
 
   clear(): void { this.byBucket.clear(); }

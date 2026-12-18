@@ -1,4 +1,4 @@
-import { spriteLook } from '../core/look.ts';
+import { LOOK_BUILDING, lookFamily, spriteKey, spriteLight, spriteLook } from '../core/look.ts';
 import type { Sprite } from './frame.ts';
 import { spriteBounds, type SpriteCache } from './sprite-cache.ts';
 
@@ -8,12 +8,13 @@ interface Slot { x: number; y: number; layer: number }
 interface Shelf extends Slot { h: number }
 interface Image extends Slot {
   key: number; w: number; h: number; used: number; ready: boolean;
+  queued: boolean; noRoom: boolean;
 }
 
-// Only the current size is resident. Leave room for the ground and the browser
-// even at the largest zoom (six 2048 x 2048 RGBA pages).
+// Per size, up to six 2048 x 2048 RGBA pages at the closest zoom.
 const MAX_BYTES = 96 * 1024 * 1024;
 const IMAGES_PER_FRAME = 8;
+const PIXELS_PER_FRAME = 1024 * 1024;
 
 function tallestFirst(a: Image, b: Image): number { return b.h - a.h; }
 
@@ -23,11 +24,13 @@ export class SpriteAtlas {
   readonly bucket: number;
   readonly side: number;
   readonly bytes: number;
+  imageBytes = 0;
   private readonly heights: Int32Array;
   private readonly shelves: Shelf[] = [];
   private readonly images = new Map<number, Image>();
   private readonly bounds = new Map<number, Sprite>();
   private readonly ahead: Image[] = [];
+  private readonly turns: Image[] = [];
   private readonly missing: Image[] = [];
   private readonly sprites: SpriteCache;
   private frame = 0;
@@ -72,10 +75,18 @@ export class SpriteAtlas {
     let image = this.images.get(key);
     if (!image) {
       const { width, height } = this.measure(spriteLook(key)).canvas;
-      image = { key, w: width, h: height, x: 0, y: 0, layer: -1, used: 0, ready: false };
+      image = { key, w: width, h: height, x: 0, y: 0, layer: -1, used: 0, ready: false, queued: false, noRoom: false };
       this.images.set(key, image);
     }
     return image;
+  }
+
+  private queue(key: number, queue: Image[]): void {
+    const s = this.image(key);
+    if (!s.ready && !s.queued && !s.noRoom && s.used !== this.frame) {
+      s.queued = true;
+      queue.push(s);
+    }
   }
 
   // Mark each visible image once, even if many buildings or slices use it.
@@ -86,45 +97,62 @@ export class SpriteAtlas {
       image.used = this.frame;
       this.visible++;
       if (!image.ready) this.missing.push(image);
+      const look = spriteLook(key);
+      if (lookFamily(look) === LOOK_BUILDING) {
+        this.queue(spriteKey(look, 1, spriteLight(key)), this.turns);
+        this.queue(spriteKey(look, 3, spriteLight(key)), this.turns);
+      }
     }
-    if (nextLight !== undefined && !this.images.has(nextLight)) this.ahead.push(this.image(nextLight));
+    if (nextLight !== undefined) this.queue(nextLight, this.ahead);
     return image.ready ? image : null;
   }
 
   get needsImages(): boolean { return this.missing.length > 0; }
-  get hasWork(): boolean { return this.needsImages || this.ahead.length > 0; }
+  get hasWork(): boolean { return this.needsImages || this.ahead.length > 0 || this.turns.length > 0; }
 
   // If turning or panning has filled the array with old looks, repack just
   // the visible set. Never overwrite a slot and submit its old address.
   fill(): boolean {
     if (this.full && !this.changed && this.visible === this.previous) return false;
-    this.full = false;
-    if (!this.pack()) {
+    // A failed packing left partial reservations. Start fresh even if the
+    // smaller view happens to use only those already reserved addresses.
+    if (this.full || !this.pack()) {
       this.heights.fill(0);
-      this.shelves.length = this.missing.length = this.ahead.length = 0;
+      this.shelves.length = this.missing.length = this.ahead.length = this.turns.length = 0;
+      this.imageBytes = 0;
+      const cached = this.sprites.byBucket.get(this.bucket);
       for (const s of this.images.values()) {
         s.layer = -1;
-        s.ready = false;
+        s.ready = s.queued = s.noRoom = false;
         if (s.used === this.frame) this.missing.push(s);
+        else cached?.map.delete(s.key);
       }
       if (!this.pack()) {
+        if (!this.full) console.info('Visible sprites exceed the texture budget; using Canvas for this view');
         this.full = true;
-        console.info('Visible sprites exceed the texture budget; using Canvas for this view');
         return false;
       }
+      this.full = false;
     }
-    let left = IMAGES_PER_FRAME;
+    let left = IMAGES_PER_FRAME, pixels = PIXELS_PER_FRAME;
     for (const s of this.missing) {
-      if (!left) return false;
+      if (!left || (pixels < s.w * s.h && left < IMAGES_PER_FRAME)) return false;
       this.upload(s);
+      pixels -= s.w * s.h;
       left--;
     }
-    // Spend spare budget painting the opposite light ahead of dusk or dawn.
-    // Speculative work may never displace visible images.
-    while (left && this.ahead.length) {
-      const s = this.ahead.pop()!;
-      if (s.ready || !this.place(s)) continue;
+    // The next light takes priority over the adjacent camera views. Neither
+    // can evict visible images or use more than the spare painting budget.
+    while (left && (this.ahead.length || this.turns.length)) {
+      const queue = this.ahead.length ? this.ahead : this.turns;
+      const s = queue[queue.length - 1];
+      if (pixels < s.w * s.h && left < IMAGES_PER_FRAME) break;
+      queue.pop();
+      s.queued = false;
+      if (s.ready) continue;
+      if (!this.place(s)) { s.noRoom = true; continue; }
       this.upload(s);
+      pixels -= s.w * s.h;
       left--;
     }
     return true;
@@ -134,6 +162,7 @@ export class SpriteAtlas {
     const gl = this.gl, { canvas } = this.sprites.get(s.key, this.bucket);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, s.x, s.y, s.layer, s.w, s.h, 1, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     s.ready = true;
+    this.imageBytes += 4 * s.w * s.h;
   }
 
   private pack(): boolean {

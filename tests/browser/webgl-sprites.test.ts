@@ -1,6 +1,8 @@
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
-import { HEIGHT_STEP, LAND_Z } from '../../src/core/config.js';
+import { BT, HEIGHT_STEP, LAND_Z } from '../../src/core/config.js';
+import { LIGHT_LIT, buildingLook, viewKey } from '../../src/core/look.ts';
+import type { FrameList } from '../../src/view/frame.ts';
 import { launch, openGame } from './lib/browser.ts';
 import { PICTURE_TOLERANCE } from './lib/characterize.ts';
 import { installHarness } from './lib/page-lib.ts';
@@ -42,24 +44,42 @@ test('Canvas requires no WebGL context and still draws if the opt-in context is 
   }
 });
 
-// Run in one page without advancing the clock. Count actual GPU submissions so
-// a failed shader or two Canvas frames cannot pass the picture comparison.
-function compareSprites({ ground, step }: { ground: number; step: number }) {
-  const w = window as any, g = w.tilebury, r = g.renderer;
-  if (!r.webgl) throw new Error('WebGL2 sprites were requested but did not initialize');
-  const backend = r.webgl, proto = WebGL2RenderingContext.prototype;
-  let calls = 0, instances = 0, uploads = 0;
-  const draw = proto.drawArraysInstanced;
+// Count actual GPU submissions so two Canvas frames can't pass the comparison.
+function monitorGL(): void {
+  const stats = { calls: 0, instances: 0, uploads: 0, software: false };
+  (window as any).__gl = stats;
+  const proto = WebGL2RenderingContext.prototype, draw = proto.drawArraysInstanced;
+  let identified = false;
   proto.drawArraysInstanced = function (mode, first, count, n) {
-    calls++; instances += n;
+    if (!identified) {
+      const ext = this.getExtension('WEBGL_debug_renderer_info');
+      stats.software = !!ext && String(this.getParameter(ext.UNMASKED_RENDERER_WEBGL)).includes('SwiftShader');
+      identified = true;
+    }
+    stats.calls++; stats.instances += n;
     draw.call(this, mode, first, count, n);
     const error = this.getError();
     if (error) throw new Error(`WebGL error ${error}`);
   };
   proto.texSubImage3D = new Proxy(proto.texSubImage3D, {
-    apply(send, gl, args) { uploads++; return Reflect.apply(send, gl, args); },
+    apply(send, gl, args) { stats.uploads++; return Reflect.apply(send, gl, args); },
   });
+}
 
+function checkMessages(t: TestContext, errors: string[], software: boolean): void {
+  // SwiftShader must read the GL layer back to composite it on software
+  // Canvas. Report that performance diagnostic, but never excuse a GL error.
+  const unexpected = errors.filter(e => !(software && e.startsWith('console warning: [.WebGL-') &&
+    e.includes('GL Driver Message (OpenGL, Performance,') && e.includes('GPU stall due to ReadPixels')));
+  if (unexpected.length < errors.length) t.diagnostic(`SwiftShader: ${errors.length - unexpected.length} ReadPixels stalls`);
+  assert.deepEqual(unexpected, []);
+}
+
+// Draw both pictures in one page without advancing the clock.
+function compareSprites({ ground, step, offices, light }: { ground: number; step: number; offices: number[]; light: number }) {
+  const w = window as any, g = w.tilebury, r = g.renderer, stats = w.__gl;
+  if (!r.webgl) throw new Error('WebGL2 sprites were requested but did not initialize');
+  const backend = r.webgl;
   w.__harness.start();
   const { site: [x, y] } = w.__harness.sandboxTown();
   g.setSpeed(0);
@@ -84,7 +104,7 @@ function compareSprites({ ground, step }: { ground: number; step: number }) {
     return ctx.getImageData(0, 0, width, height).data;
   };
   function render() {
-    calls = instances = uploads = 0;
+    stats.calls = stats.instances = stats.uploads = 0;
     r.render(0);
   }
   function compare(expected: Uint8ClampedArray, got: Uint8ClampedArray) {
@@ -114,16 +134,16 @@ function compareSprites({ ground, step }: { ground: number; step: number }) {
     let warm = 0, peakUploads = 0, prepaint = 0;
     do {
       render();
-      peakUploads = Math.max(peakUploads, uploads);
-      if (calls && uploads) prepaint++;
+      peakUploads = Math.max(peakUploads, stats.uploads);
+      if (stats.calls && stats.uploads) prepaint++;
       if (++warm > 64) throw new Error(`${name}: GPU batch never became ready`);
-    } while (warm < 8 || !calls || uploads);
+    } while (warm < 8 || !stats.calls || stats.uploads);
     r.webgl = null;
     render();
     const expected = pixels();
     r.webgl = backend;
     render();
-    return { name, calls, instances, uploads, peakUploads, prepaint, ...compare(expected, pixels()) };
+    return { name, calls: stats.calls, instances: stats.instances, uploads: stats.uploads, peakUploads, prepaint, ...compare(expected, pixels()) };
   }
   for (let rot = 0; rot < 4; rot++) {
     r.rot = rot;
@@ -146,7 +166,35 @@ function compareSprites({ ground, step }: { ground: number; step: number }) {
   r.setZoomNow(145);
   r.centerOn(x + 18, y + 9);
   views.push(pair('closest bucket', 0.5));
-  return { views, missingCar };
+
+  // At this zoom a page holds three office sprites. Sixteen day images
+  // fit; switching to six day/night pairs requires repacking; 32 can't fit.
+  g.particles.clear();
+  r.hideOverlays = true;
+  const mid = g.world.n / 2;
+  r.centerOn(mid, mid, 0);
+  let count = offices.length;
+  r.scene.emit = (_: unknown, __: unknown, list: FrameList) => {
+    for (let i = 0; i < count; i++) {
+      const dx = (i - count / 2) * 0.22;
+      list.sprite(offices[i], light, mid + dx, mid - dx, 0, i, 1, 0.32);
+    }
+  };
+  views.push(pair('packed', 0));
+  count = 6;
+  views.push(pair('repacked', 0.5));
+  count = offices.length;
+  r.webgl = null;
+  render();
+  const expected = pixels();
+  r.webgl = backend;
+  render();
+  const overBudget = { calls: stats.calls, ...compare(expected, pixels()) };
+  count = 4;
+  views.push(pair('after pressure', 0));
+  g.nightFactor = () => 0.5;
+  render();
+  return { views, missingCar, overBudget, firstDuskCalls: stats.calls, software: stats.software };
 }
 
 test('one instanced draw matches Canvas on the same frames, including dusk and fire', async (t) => {
@@ -154,14 +202,19 @@ test('one instanced draw matches Canvas on the same frames, including dusk and f
   const browser = await launch();
   try {
     const context = await browser.newContext({ viewport: { width: 864, height: 600 }, deviceScaleFactor: 1.5 });
-    const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness]);
-    const { views, missingCar } = await page.evaluate(compareSprites, { ground: LAND_Z, step: HEIGHT_STEP });
+    const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
+    const offices = Array.from({ length: 16 }, (_, i) => viewKey(buildingLook({ type: BT.OFFICE, variant: i % 4 }), i >> 2));
+    const { views, missingCar, overBudget, firstDuskCalls, software } = await page.evaluate(compareSprites,
+      { ground: LAND_Z, step: HEIGHT_STEP, offices, light: LIGHT_LIT });
     const matches = (v: typeof missingCar) =>
       v.peak <= PICTURE_TOLERANCE.delta && v.outliers <= PICTURE_TOLERANCE.pixels && v.mean < 0.5;
     t.diagnostic(`${views.length} pairs, peak channel difference ${Math.max(...views.map(v => v.peak))}, ` +
       `worst mean ${Math.max(...views.map(v => v.mean)).toFixed(3)}, most outliers ${Math.max(...views.map(v => v.outliers))}`);
-    assert.deepEqual(errors, []);
+    checkMessages(t, errors, software);
     assert.ok(!matches(missingCar), `missed a missing fading vehicle: ${JSON.stringify(missingCar)}`);
+    assert.equal(overBudget.calls, 0, 'oversized scene uses Canvas, not a partial batch');
+    assert.ok(matches(overBudget), JSON.stringify(overBudget));
+    assert.equal(firstDuskCalls, 1, 'repacked images are prepainted for the next dusk');
     assert.ok(views[0].prepaint > 1, 'painting the next lighting state spans multiple frames');
     for (const v of views) {
       assert.equal(v.calls, 1, v.name);
@@ -170,6 +223,72 @@ test('one instanced draw matches Canvas on the same frames, including dusk and f
       assert.equal(v.uploads, 0, `${v.name}: static sprites uploaded twice`);
       assert.ok(matches(v), JSON.stringify(v));
     }
+    await context.close();
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+test('an idle view keeps its paint cache and batches a turn and a zoom reversal', async (t) => {
+  const site = await serveGame();
+  const browser = await launch();
+  try {
+    const context = await browser.newContext({ viewport: { width: 864, height: 600 }, deviceScaleFactor: 1.5 });
+    const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
+    const resume = await page.evaluateHandle(() => {
+      const w = window as any, g = w.tilebury, r = g.renderer, stats = w.__gl;
+      w.__harness.start();
+      const { site: [x, y] } = w.__harness.sandboxTown();
+      g.frame = () => {};  // only advance the cache clock
+      g.particles.clear();
+      g.nightFactor = () => 0;
+      for (const b of g.world.buildings.values()) b.born = -1;
+      r.setZoomNow(27.75);
+      r.centerOn(x + 17, y + 13);
+      let paints = 0;
+      const get = r.sprites.get;
+      r.sprites.get = function (key: number, bucket: number) {
+        if (!this.byBucket.get(bucket)?.map.has(key)) paints++;
+        return get.call(this, key, bucket);
+      };
+      function frame() {
+        paints = stats.calls = stats.uploads = 0;
+        r.render(0);
+        return { paints, draws: stats.calls, uploads: stats.uploads };
+      }
+      function settle() {
+        for (let i = 0; i < 64; i++) {
+          const f = frame();
+          if (f.draws && !f.uploads) return;
+        }
+        throw new Error('The sprite array did not settle');
+      }
+      settle();
+      const bucket = r.backend.bucket;
+      return () => {
+        frame();
+        const retained = r.sprites.byBucket.has(bucket);
+        r.rot = 1;
+        r.centerOn(x + 17, y + 13);
+        const turn = frame();
+        settle();
+        r.setZoomNow(39);
+        const zoom = frame();
+        r.setZoomNow(27.75);
+        return { retained, turn, zoom, back: frame(), software: stats.software };
+      };
+    });
+    await page.clock.fastForward(8000);
+    const result = await resume.evaluate(run => run());
+    assert.ok(result.retained, 'active cache survived the idle interval');
+    for (const f of [result.turn, result.zoom, result.back]) {
+      assert.equal(f.draws, 1, JSON.stringify(result));
+      assert.ok(f.paints <= 8, JSON.stringify(result));
+    }
+    assert.ok(result.zoom.uploads > 0, 'warming a different size');
+    assert.equal(result.back.uploads, 0, 'zoom reversal reused the ready array');
+    checkMessages(t, errors, result.software);
     await context.close();
   } finally {
     await browser.close();

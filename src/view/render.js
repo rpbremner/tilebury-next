@@ -358,7 +358,11 @@ export class Renderer {
       ctx.fillRect(0, 0, this.w, this.h);
     }
     const now = performance.now();
-    if (now - this.lastEvict > 2000) { this.sprites.evict(now); this.lastEvict = now; }
+    if (now - this.lastEvict > 2000) {
+      if (this.webgl) this.webgl.evict(now);
+      else this.sprites.evict(now);
+      this.lastEvict = now;
+    }
   }
 
   drawSky(night) {
