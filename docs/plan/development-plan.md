@@ -15,6 +15,8 @@ This plan says what to build, why, and in what order. How to build it is up to y
 These are Rob's decisions.
 
 - **Silly and visual beats complicated.** Tilebury should be fun to watch. Prefer a simple chance-based mechanic with a good animation to a system the player has to manage. Ship a small first version, let Rob play it, then grow what he likes.
+- **Design the joke before designing the system.** Describe what the player sees happening in their town, in ordinary language. Let the inhabitants take an absurd situation completely seriously. Follow the premise one step further when that makes it funnier. Give the player enough evidence to discover the joke without explaining it. Do not require dialogue, signage, headlines, mechanical benefits, numerical triggers or reversal conditions unless they are essential to the idea itself.
+  - If words help, give them a believable speaker and a reason to exist in the town. A news report can reveal something the player missed rather than captioning the action. Let the speaker and situation set the voice, not sound preferences from older briefs or reports.
 - **No chores.** Nothing needs a click to resolve. Fires, events and the like are handled automatically by what's built; if something is missing, the alert says what to build and where.
 - **Hidden odds.** Never show probabilities or chance meters.
 - **Locked things stay visible.** Locked songs and buildings appear in their lists with a lock and a plain instruction for unlocking them.
@@ -97,6 +99,7 @@ A separate analysis measured the current drawing on Rob's laptop. Every building
 ### 3.5 Random events (report 6)
 - Start with "Release the squirrels": a test button that sends squirrels onto the roads near a park, briefly blocks a few tiles and slightly dips nearby happiness. It comes with start and end messages, and an "Odd events" switch like the one for fires.
 - Scenes are short and visible, and end on their own: no fire, ruins or chain reactions, and no clicking to shoo anything.
+  - Here, "no chain reactions" means a random event must not set off other events. It doesn't rule out a visible comic follow-up that the player can trace back to what they built.
 - After Rob plays it, he strikes from the report's 26 scenes. Add the ones he keeps, with random timing.
 
 ### 3.6 Stadium match days and Town Hall taxes (report 7)
