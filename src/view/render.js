@@ -12,7 +12,8 @@ import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgb
 import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from '../core/config.js';
 import { DIRS } from '../core/world.js';
 import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
-import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingLook, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, decoSprite, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket, vehicleSprite } from './sprites.js';
+import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, SpriteCache, buildingShadowShapes, buildingSprite, buildingTop, buildingViewBoxes, decoSprite, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon, pickBucket, vehicleSprite } from './sprites.js';
+import { buildingLook } from '../core/look.ts';
 
 const K2 = 2 * ZK;
 export const GRASS_COLORS = ['#9dd068', '#95cb62', '#8dc55d', '#86bf58', '#7eb853', '#77b14f'];
@@ -1038,8 +1039,8 @@ export class Renderer {
     const gz = (a, b) => K2 * (LAND_Z + this.vh(a, b) * HEIGHT_STEP);
     for (const bl of world.buildings.values()) {
       const s = bl.size, va = this.bva(bl), vb = this.bvb(bl), c = this.chunkAt(g, va, vb);
-      const look = buildingLook(bl), top = K2 * (LAND_Z + bl.base * HEIGHT_STEP);
-      for (const hull of buildingShadowShapes(bl.type, look.vc, look.size, rot)) {
+      const top = K2 * (LAND_Z + bl.base * HEIGHT_STEP);
+      for (const hull of buildingShadowShapes(buildingLook(bl), rot)) {
         const p = P(c, 'shadow');
         p.moveTo(va + hull[0][0] - top, vb + hull[0][1] - top);
         for (let i = 1; i < hull.length; i++) p.lineTo(va + hull[i][0] - top, vb + hull[i][1] - top);
@@ -1476,10 +1477,10 @@ export class Renderer {
       const cs = cars.get(d);
       if (cs) {
         for (const c of cs) {
-          const a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y), vd = (c.dir + rot) & 3;
+          const a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
           const kind = c.kind || 'car', flash = !!c.siren && blink;
-          if (day) this.blit(vehicleSprite(cache, kind, c.color, vd, bucket, false, flash), a - 0.5, b - 0.5, c.z, k, c.alpha, 1);
-          if (dark) this.blit(vehicleSprite(cache, kind, c.color, vd, bucket, true, flash), a - 0.5, b - 0.5, c.z, k, c.alpha * nightA, 1);
+          if (day) this.blit(vehicleSprite(cache, kind, c.color, c.dir, rot, bucket, false, flash), a - 0.5, b - 0.5, c.z, k, c.alpha, 1);
+          if (dark) this.blit(vehicleSprite(cache, kind, c.color, c.dir, rot, bucket, true, flash), a - 0.5, b - 0.5, c.z, k, c.alpha * nightA, 1);
         }
       }
       const ps = parts.get(d);
@@ -1534,8 +1535,7 @@ export class Renderer {
       if (!burning && (b.road || b.type === BT.PARK || b.type === BT.RUINS)) continue;
       const s = b.size, va = this.bva(b), vb = this.bvb(b);
       if (va > r.a1 + 1 || vb > r.b1 + 1 || va + s < r.a0 || vb + s < r.b0) continue;
-      const look = buildingLook(b);
-      const top = buildingTop(b.type, look.vc, look.size);
+      const top = buildingTop(buildingLook(b));
       const p = this.P(va + s / 2, vb + s / 2, LAND_Z + b.base * HEIGHT_STEP + top + 0.3 + bob);
       ctx.globalAlpha = pulse;
       ctx.drawImage(burning ? this.fireIcon : this.noRoadIcon, p[0] - size / 2, p[1] - size / 2, size, size);
@@ -1653,8 +1653,8 @@ export class Renderer {
 
   // Screen-space outline of a building, from its massing boxes.
   silhouette(b) {
-    const look = buildingLook(b), va = this.bva(b), vb = this.bvb(b), z0 = LAND_Z + b.base * HEIGHT_STEP;
-    let boxes = buildingViewBoxes(b.type, look.vc, look.size, this.rot);
+    const va = this.bva(b), vb = this.bvb(b), z0 = LAND_Z + b.base * HEIGHT_STEP;
+    let boxes = buildingViewBoxes(buildingLook(b), this.rot);
     if (!boxes.length) boxes = [[0, 0, b.size, b.size, 0.15]];
     const pts = [];
     for (const [a0, b0, a1, b1, h] of boxes) {

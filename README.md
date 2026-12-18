@@ -89,6 +89,7 @@ src/core/terrain.js    Ground heights: hill generation, landscaping tools and ro
 src/core/sim.js        Road networks, population, jobs, happiness, crime, services, demand and budget
 src/core/traffic.js    Traffic, police patrols and fire engines
 src/core/fire.js       Fires: outbreaks, spread, fire engine call-outs and ruins
+src/core/look.ts       Looks: what each drawn thing is, as one number, and the numeric keys of its sprites
 src/view/sprites.js    Procedural isometric art for each view direction, and the sprite cache
 src/view/render.js     Camera, view rotation and canvas renderer
 src/view/particles.js  Dust, factory smoke, and the flames and soot of fires

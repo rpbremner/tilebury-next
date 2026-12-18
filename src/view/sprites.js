@@ -6,6 +6,11 @@
 import { convexHull, hash01, hashInt, hexRgb, lerp, mixRgb, mulberry32, rgbCss, rotX, rotY, scaleRgb } from '../core/util.js';
 import { BT, BUILDINGS, DECO_ROCK_MIN, ZK, isTreeDeco } from '../core/config.js';
 import { decodeTreeDeco } from '../core/world.js';
+import {
+  LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, LOOK_DECO, LOOK_VEHICLE, VEHICLE_KINDS, buildingLook, decoLook,
+  lookFacing, lookFamily, lookShape, lookSize, lookStage, lookType, lookVariant, spriteKey, spriteLight, spriteLook,
+  vehicleLook, viewKey,
+} from '../core/look.ts';
 
 export const NIGHT_RGB = [12, 20, 48];
 export const NIGHT_MIX = 0.62;
@@ -1060,14 +1065,16 @@ function buildingMassing(type, vc, size) {
 }
 
 const viewBoxCache = new Map();
-// Massing boxes in view-local coordinates [a0, b0, a1, b1, h] for one view rotation.
-export function buildingViewBoxes(type, vc, size, rot) {
-  const key = ((type * 64 + vc) * 8 + size) * 4 + rot;
+// Massing boxes in view-local coordinates [a0, b0, a1, b1, h] of a building's look (see
+// src/core/look.ts), seen with camera rotation rot.
+export function buildingViewBoxes(look, rot) {
+  const key = viewKey(look, rot);
   let boxes = viewBoxCache.get(key);
   if (!boxes) {
-    boxes = buildingMassing(type, vc, size).map(([x, y, w, d, h]) => {
-      const a0 = rotX(rot, size, x, y), a1 = rotX(rot, size, x + w, y + d);
-      const b0 = rotY(rot, size, x, y), b1 = rotY(rot, size, x + w, y + d);
+    const size = lookSize(look), view = lookFacing(key);
+    boxes = buildingMassing(lookType(look), lookVariant(look), size).map(([x, y, w, d, h]) => {
+      const a0 = rotX(view, size, x, y), a1 = rotX(view, size, x + w, y + d);
+      const b0 = rotY(view, size, x, y), b1 = rotY(view, size, x + w, y + d);
       return [Math.min(a0, a1), Math.min(b0, b1), Math.max(a0, a1), Math.max(b0, b1), h];
     });
     viewBoxCache.set(key, boxes);
@@ -1076,12 +1083,13 @@ export function buildingViewBoxes(type, vc, size, rot) {
 }
 
 const shadowShapeCache = new Map();
-// Shadow polygons per building variant and view, in view-local coordinates, computed once.
-export function buildingShadowShapes(type, vc, size, rot) {
-  const key = ((type * 64 + vc) * 8 + size) * 4 + rot;
+// Shadow polygons of a building's look seen with camera rotation rot, in view-local coordinates,
+// computed once.
+export function buildingShadowShapes(look, rot) {
+  const key = viewKey(look, rot);
   let shapes = shadowShapeCache.get(key);
   if (!shapes) {
-    shapes = buildingViewBoxes(type, vc, size, rot).map(([a0, b0, a1, b1, h]) => {
+    shapes = buildingViewBoxes(look, rot).map(([a0, b0, a1, b1, h]) => {
       const sx = SHADOW_DX * h, sy = SHADOW_DY * h;
       return convexHull([
         [a0, b0], [a1, b0], [a1, b1], [a0, b1],
@@ -1095,22 +1103,16 @@ export function buildingShadowShapes(type, vc, size, rot) {
 
 const buildingTopCache = new Map();
 
-export function buildingTop(type, vc, size) {
-  const key = (type * 64 + vc) * 8 + size;
+// Height of the top of a building's look.
+export function buildingTop(look) {
+  const key = lookShape(look);
   let top = buildingTopCache.get(key);
   if (top === undefined) {
-    const boxes = buildingMassing(type, vc, size);
+    const boxes = buildingMassing(lookType(look), lookVariant(look), lookSize(look));
     top = boxes.length ? Math.max(...boxes.map(m => m[4])) : 0.3;
     buildingTopCache.set(key, top);
   }
   return top;
-}
-
-// Art variant and footprint of a building record. Ruins keep the burned building's type as
-// their variant; their look comes from it too.
-export function buildingLook(b) {
-  const def = BUILDINGS[b.type];
-  return { vc: b.type === BT.RUINS ? b.variant & 3 : b.variant % def.variants, size: b.size || def.size };
 }
 
 // ---- Trees, rocks, vehicles -------------------------------------------------
@@ -1201,16 +1203,18 @@ function drawVehicle(p, kind, colorIdx, dir, flash) {
 
 // ---- Cache -----------------------------------------------------------------
 
+// Sprites by key (see src/core/look.ts) and size, painted when first asked for. Sprites are
+// looked up by number, so that drawing a frame makes no strings or objects.
 export class SpriteCache {
   constructor() { this.byBucket = new Map(); }
 
-  get(key, bucket, size, height, paint, night, lights, seed, rot) {
+  get(key, bucket) {
     let entry = this.byBucket.get(bucket);
     if (!entry) { entry = { used: 0, map: new Map() }; this.byBucket.set(bucket, entry); }
     entry.used = performance.now();
     let s = entry.map.get(key);
     if (!s) {
-      s = renderSprite(bucket, size, height, paint, night, lights, seed, rot);
+      s = paintSprite(key, bucket);
       entry.map.set(key, s);
     }
     return s;
@@ -1235,26 +1239,35 @@ function renderSprite(B, size, height, paint, night, lights, seed, rot) {
   return { canvas, ax, ay, B };
 }
 
-// Sprites are looked up by number, so that drawing a frame makes no key strings: buildings below
-// 100000, trees and rocks from 100000, vehicles from 200000.
+// Paints the sprite of a key at bucket size B: its look, turned to face the camera, in its light.
+function paintSprite(key, B) {
+  const look = spriteLook(key), light = spriteLight(key), night = light !== LIGHT_DAY;
+  const type = lookType(look), vc = lookVariant(look), size = lookSize(look), view = lookFacing(look);
+  switch (lookFamily(look)) {
+    case LOOK_BUILDING:
+      return renderSprite(B, size, BUILDINGS[type].height, (p) => paintModel(p, type, vc, size), night, light === LIGHT_LIT, type * 97 + vc, view);
+    case LOOK_DECO:
+      return renderSprite(B, 1, 1.05, isTreeDeco(type) ? (p) => drawTreeCluster(p, type) : (p) => drawRocks(p, type), night, false, type, 0);
+    case LOOK_VEHICLE: {
+      const flash = lookStage(look) === 1;
+      return renderSprite(B, 1, 0.4, (p) => drawVehicle(p, VEHICLE_KINDS[type], vc, view, flash), night, false, vc, 0);
+    }
+  }
+  throw new RangeError(`no sprite has the key ${key}`);
+}
+
 export function buildingSprite(cache, b, bucket, night, rot) {
-  const def = BUILDINGS[b.type], type = b.type;
-  const vc = type === BT.RUINS ? b.variant & 3 : b.variant % def.variants, size = b.size || def.size;
-  const lights = night && b.occ > 0;
-  const key = (((type * 64 + vc) * 8 + size) * 4 + rot) * 3 + (night ? (lights ? 2 : 1) : 0);
-  return cache.get(key, bucket, size, def.height, (p) => paintModel(p, type, vc, size), night, lights, type * 97 + vc, rot);
+  return cache.get(spriteKey(buildingLook(b), rot, night ? (b.occ > 0 ? LIGHT_LIT : LIGHT_DARK) : LIGHT_DAY), bucket);
 }
 
 export function decoSprite(cache, deco, bucket, night) {
-  const paint = isTreeDeco(deco) ? (p) => drawTreeCluster(p, deco) : (p) => drawRocks(p, deco);
-  return cache.get(100000 + deco * 2 + (night ? 1 : 0), bucket, 1, 1.05, paint, night, false, deco, 0);
+  return cache.get(spriteKey(decoLook(deco), 0, night ? LIGHT_DARK : LIGHT_DAY), bucket);
 }
 
-const VEHICLE_KINDS = { car: 0, police: 1, fire: 2 };
-
-export function vehicleSprite(cache, kind, colorIdx, viewDir, bucket, night, flash) {
-  const key = 200000 + ((VEHICLE_KINDS[kind] * 16 + colorIdx) * 4 + viewDir) * 4 + (night ? 2 : 0) + (flash ? 1 : 0);
-  return cache.get(key, bucket, 1, 0.4, (p) => drawVehicle(p, kind, colorIdx, viewDir, flash), night, false, colorIdx, 0);
+// A vehicle of a kind and color heading in world direction dir (0-3), seen with camera rotation
+// rot; flash: emergency lights on.
+export function vehicleSprite(cache, kind, color, dir, rot, bucket, night, flash) {
+  return cache.get(spriteKey(vehicleLook(kind, color, flash, dir), rot, night ? LIGHT_DARK : LIGHT_DAY), bucket);
 }
 
 // Toolbar and inspector picture: the building painted at a fixed size from the default view.

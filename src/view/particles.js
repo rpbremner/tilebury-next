@@ -3,8 +3,9 @@
    so until seeded streams (round F6) they must be made at the same points in each frame: bursts
    as the town reports them, then fire effects after the town's update, then the update here. */
 import { BT, HEIGHT_STEP, LAND_Z } from '../core/config.js';
+import { buildingLook } from '../core/look.ts';
 import { groundZ } from '../core/terrain.js';
-import { FACTORY_SMOKE, buildingLook, buildingTop } from './sprites.js';
+import { FACTORY_SMOKE, buildingTop } from './sprites.js';
 
 const PARTICLE_CAP = 800;
 const SMOKE_CAP = 450;          // factory smoke stops being added past this many particles, leaving room for fires
@@ -63,7 +64,7 @@ export class Particles {
     const world = this.game.world, fires = this.game.fires;
     for (const b of fires.burning) {
       if (!(b.fire > 0) || world.buildings.get(b.id) !== b) continue;
-      const look = buildingLook(b), top = buildingTop(b.type, look.vc, look.size), s = b.size;
+      const top = buildingTop(buildingLook(b)), s = b.size;
       const z0 = LAND_Z + b.base * HEIGHT_STEP;
       for (let k = randomCount(dt * (4 + 9 * b.fire) * s); k > 0; k--) {
         this.add('flame', b.x + 0.12 + Math.random() * (s - 0.24), b.y + 0.12 + Math.random() * (s - 0.24),
