@@ -33,7 +33,7 @@ test('characterization', async (t) => {
     const { save, shown } = run.reopened!;
     assert.ok(save, 'the page kept its save');
     const saved = JSON.parse(save), town = new Town();
-    assert.ok(town.fromSave(saved));
+    town.fromSave(saved);
     const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
     assert.deepEqual(plain(shown), plain({
       figures: town.sim.figures, stats: town.sim.stats, funds: town.funds, month: town.month, year: town.year, tick: town.sim.tick,

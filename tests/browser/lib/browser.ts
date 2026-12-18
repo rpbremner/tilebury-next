@@ -28,7 +28,7 @@ export function watch(page: Page): string[] {
 }
 
 // The game's storage keys (src/main.js).
-export const SAVE_KEY = 'tilebury-next.save.v1';
+export const SAVE_KEY = 'tilebury-next.save.v2';
 export const SETTINGS_KEY = 'tilebury-next.settings.v1';
 
 // Seed Math.random for the initial map choice and repeatable particles, and mute the page.

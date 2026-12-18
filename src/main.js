@@ -13,8 +13,9 @@ import { UI } from './ui/ui.js';
 
 // Storage keys of this version. The original Tilebury keeps its city under 'tilebury.save.v1'.
 // The two are published on different sites, but these keys never touch the original's, so that
-// no change of address can read or overwrite its city.
-const SAVE_KEY = 'tilebury-next.save.v1';
+// no change of address can read or overwrite its city. Saves from before version 2 of the saved
+// town, under 'tilebury-next.save.v1', are never loaded.
+const SAVE_KEY = 'tilebury-next.save.v2';
 const SETTINGS_KEY = 'tilebury-next.settings.v1';
 
 function loadSettings() {
@@ -156,7 +157,7 @@ class Game {
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return false;
       const d = JSON.parse(raw);
-      if (!this.town.fromSave(d)) return false;
+      this.town.fromSave(d);
       this.particles.clear();
       const r = this.renderer;
       r.resize();

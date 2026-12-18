@@ -60,28 +60,31 @@ test('the town never touches the browser\'s storage', () => {
     assert.throws(() => localStorage.getItem('any'), /localStorage was used/);
     const { town } = crossDecember();
     const copy = new Town();
-    assert.ok(copy.fromSave(JSON.parse(JSON.stringify(town.toSave()))));
+    copy.fromSave(JSON.parse(JSON.stringify(town.toSave())));
     copy.update(0.5, 1);
   } finally {
     restore();
   }
 });
 
-test('a save round trip keeps the map, the buildings and the money', () => {
+test('a save round trip keeps the map, every building and the money', () => {
   const { town } = crossDecember();
   const saved = town.toSave();
   const copy = new Town();
-  assert.equal(copy.fromSave(JSON.parse(JSON.stringify(saved))), true);
+  copy.fromSave(JSON.parse(JSON.stringify(saved)));
   assert.deepEqual(copy.toSave(), saved);
   for (const k of ['terrain', 'deco', 'road', 'h', 'waterDist', 'shade'] as const) assert.deepEqual(copy.world[k], town.world[k], k);
-  const buildings = (t: Town) => [...t.world.buildings.values()].map((b) => [b.type, b.x, b.y, b.size, b.variant, b.occ, b.base]);
+  const buildings = (t: Town) => [...t.world.buildings.values()]
+    .map((b) => [b.id, b.type, b.x, b.y, b.size, b.variant, b.occ, b.happy, b.crime, b.fire, b.burn, b.base]);
   assert.deepEqual(buildings(copy), buildings(town));
-  for (const k of ['name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone'] as const) assert.equal(copy[k], town[k], k);
+  assert.equal(copy.world.nextId, town.world.nextId);
+  for (const k of ['name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'simAcc', 'variantSalt'] as const) assert.equal(copy[k], town[k], k);
   // Loading carries on where the town was saved: no time passes.
   assert.equal(copy.sim.tick, town.sim.tick);
   assertRules(copy, undefined, 'reopened');
-  // A save in another format is not loaded.
-  assert.equal(new Town().fromSave({ ...saved, v: 2 }), false);
+  // A save from another version is refused.
+  assert.throws(() => new Town().fromSave({ ...saved, v: 1 }), { name: 'SaveError', kind: 'older' });
+  assert.throws(() => new Town().fromSave({ ...saved, v: 3 }), { name: 'SaveError', kind: 'newer' });
 });
 
 test('a town saved a tick before December closes reopens as it was, and the next tick closes December once', () => {
@@ -99,8 +102,8 @@ test('a town saved a tick before December closes reopens as it was, and the next
     // figures for the town as it was saved.
     const copy = new Town({ settings: { fires: false, dayNight: true } }), heard: TownEvent[] = [];
     copy.on((e) => heard.push(e));
-    assert.ok(copy.fromSave(saved));
-    assert.ok(copy.fromSave(structuredClone(saved)));
+    copy.fromSave(saved);
+    copy.fromSave(structuredClone(saved));
     copy.sim.refresh();
     assert.deepEqual(heard, [], mode);
     assert.deepEqual(copy.toSave(), saved, mode);
@@ -156,18 +159,17 @@ test('planting, occupancy, traffic and fires advance only their own random strea
   only('fire', () => town.fires.update(0.5));
 });
 
-test('reopening resumes each stream; pre-stream saves start from the map seed', () => {
+test('reopening resumes each random stream, and a save without them is refused', () => {
   const { town } = budgetTown(0);
   const draw = (t: Town) => [t.rng.occupancy(), t.rng.traffic(), t.rng.fire(), t.rng.events(), t.rng.trees()];
   const first = draw(town);
   assert.equal(new Set(first).size, first.length);
   town.rng.traffic();
   const saved = town.toSave(), copy = new Town();
-  assert.ok(copy.fromSave(JSON.parse(JSON.stringify(saved))));
+  copy.fromSave(JSON.parse(JSON.stringify(saved)));
   assert.deepEqual(draw(copy), draw(town));
-  assert.ok(copy.fromSave({ ...saved, rng: undefined }));
-  assert.deepEqual(draw(copy), first);
-  assert.throws(() => copy.fromSave({ ...saved, rng: { ...saved.rng, traffic: -1 } }), /Corrupt save/);
+  assert.throws(() => copy.fromSave({ ...saved, rng: undefined }), { name: 'SaveError', kind: 'damaged' });
+  assert.throws(() => copy.fromSave({ ...saved, rng: { ...saved.rng, traffic: -1 } }), { name: 'SaveError', kind: 'damaged' });
 });
 
 test('a sheep trade repeats by map seed, tile and trade number, regardless of order or reload', () => {
@@ -185,7 +187,7 @@ test('a sheep trade repeats by map seed, tile and trade number, regardless of or
   town.rng.events();
   assert.deepEqual(trade(town, 123, 3), result);
   const copy = new Town();
-  assert.ok(copy.fromSave(town.toSave()));
+  copy.fromSave(town.toSave());
   assert.deepEqual(trade(copy, 123, 3), result);
 });
 

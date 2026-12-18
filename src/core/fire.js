@@ -11,7 +11,7 @@ const FIRE_GROW = 1 / 25;      // intensity (0..1) gained per second while nobod
 const FIRE_FIGHT = 1 / 7;      // intensity removed per second by each fire engine on site
 const FIRE_RUIN = 26;          // intensity-seconds of burning that bring down a 1x1 building
 const TREE_BURN = 9;           // seconds a clump of trees burns
-const FIRE_TICK = 0.5;
+export const FIRE_TICK = 0.5;
 export const ENGINES_PER_STATION = 2;
 
 export class Fires {
@@ -179,6 +179,30 @@ export class Fires {
     this.town.cars.recallAll('fire');
     // Workplaces that were burning have jobs again, even while the game is paused.
     this.town.sim.refresh();
+  }
+
+  // The fires as saved (saves.ts): game seconds toward the next fire tick, and the burning trees as
+  // [tile, seconds left], in the order they burn. Burning buildings keep their own fire and damage.
+  toSave() {
+    return { acc: this.acc, trees: [...this.trees] };
+  }
+
+  // Forgets burning trees whose tile no longer holds a tree to burn, after a change to the map
+  // (cleared, built over, paved, flooded, or undone). The next fire tick would forget them too,
+  // without drawing a random number; forgetting them at once keeps the flames and the save right.
+  forgetGoneTrees() {
+    const world = this.town.world;
+    for (const i of this.trees.keys()) {
+      if (!isTreeDeco(world.deco[i]) || world.bld[i] || world.road[i]) this.trees.delete(i);
+    }
+  }
+
+  // Carries on with saved fires, after reset() and once the buildings are back. Engines are called
+  // again at the next fire tick, and alarms aren't sounded again.
+  restore(saved) {
+    this.acc = saved.acc;
+    for (const [tile, left] of saved.trees) this.trees.set(tile, left);
+    for (const b of this.town.world.buildings.values()) if (b.fire > 0) this.burning.push(b);
   }
 
   // Inspector line for a burning building.
