@@ -514,41 +514,60 @@ test('a lost context never presents a partial frame, then restores the edited to
   }
 });
 
-test('road and house edits at mixed light show the settled ground immediately in both renderers', async t => {
+test('road and house edits at dawn and dusk show the settled ground immediately in both renderers', async t => {
   const site = await serveGame();
   const browser = await launch();
   try {
-    const context = await browser.newContext({ viewport: { width: 820, height: 580 } });
+    const context = await browser.newContext({ viewport: { width: 1280, height: 580 } });
     const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
     const result = await page.evaluate(() => {
       const w = window as any, g = w.tilebury, r = g.renderer, scene = r.webgl, stats = w.__gl;
       w.__harness.start();
       const edits = [];
-      for (const gpu of [false, true]) {
+      const prefetched = () => [...r.ground.map.values()].filter(tile => tile.used !== r.frameNo && tile.looks.some(Boolean)).length;
+      for (const gpu of [false, true]) for (const time of [0.23, 0.76]) {
         r.webgl = gpu ? scene : null;
         const { site: [x, y] } = w.__harness.sandboxTown();
         g.setSpeed(0);
         g.particles.clear();
-        g.nightFactor = () => 0.8;
+        g.settings.dayNight = true;
+        g.timeOfDay = time;
+        if (!(g.nightFactor() > 0 && g.nightFactor() < 1)) throw new Error(`not mixed light at ${time}`);
         r.setZoomNow(29);
         r.centerOn(x + 8, y + 5);
         for (let i = 0; i < 32; i++) r.render(0);
         for (const tool of ['road', 'house']) {
-          const before = r.canvas.toDataURL();
+          // Leave the offscreen ring cold, but the visible ground and sprites ready.
+          g.settings.grid = !g.settings.grid;
+          r.render(0);
+          const before = r.canvas.toDataURL(), ring = prefetched();
           const ty = y + (tool === 'road' ? 4 : 5);
           if (!g.town.commit({ tool, sx: x + 6, sy: ty, ex: x + 7, ey: ty })) throw new Error(`could not place ${tool}`);
           stats.calls = 0;
           r.render(0);
-          const first = r.canvas.toDataURL(), draws = stats.calls;
+          const first = r.canvas.toDataURL(), draws = stats.calls, extra = prefetched() - ring;
+          stats.tiles = 0;
           for (let i = 0; i < 8; i++) r.render(0);
-          edits.push({ tool, gpu, draws, changed: first !== before, steady: first === r.canvas.toDataURL() });
+          edits.push({ tool, time, gpu, draws, extra, lateUploads: stats.tiles,
+            changed: first !== before, steady: first === r.canvas.toDataURL() });
         }
+        // Extend the road while the previous zoom is still covering the edges.
+        r.setZoomNow(28);
+        r.render(0);
+        const old = r.groundPrev;
+        if (!old) throw new Error('expected scaled ground during zoom');
+        const cached = old.map.size;
+        if (!g.town.commit({ tool: 'road', sx: x + 8, sy: y + 4, ex: x + 9, ey: y + 4 })) throw new Error('could not extend road');
+        r.render(0);
+        if (!old.map.size || old.map.size >= cached) throw new Error(`zoom edit kept ${old.map.size}/${cached} old tiles`);
       }
       return { edits, software: stats.software };
     });
     for (const edit of result.edits) {
       assert.equal(edit.draws, edit.gpu ? 1 : 0, JSON.stringify(edit));
       assert.ok(edit.changed && edit.steady, JSON.stringify(edit));
+      assert.ok(edit.extra <= 0, `unrelated offscreen paint on edit: ${JSON.stringify(edit)}`);
+      assert.equal(edit.lateUploads, 0, `unfinished ground on edit: ${JSON.stringify(edit)}`);
     }
     checkMessages(t, errors, result.software);
     await context.close();

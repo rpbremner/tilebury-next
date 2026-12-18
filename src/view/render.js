@@ -61,7 +61,7 @@ const MIN_ZOOM = 10, MAX_ZOOM = 150;
 const SUN_DIR = [-0.5 / 1.1874, 0.4 / 1.1874, 1 / 1.1874];
 const SHADE_LEVELS = 16;   // shading steps per land colour; index 8 is flat ground
 const GROUND_CHUNK = 32;  // view tiles per side of a block of cached ground outlines
-const GROUND_BUDGET = 2;  // ground tiles drawn ahead of need per frame (new zoom, night, panning)
+const GROUND_BUDGET = 2;  // ground images per frame before deferring optional work
 const OVERLAY_BUDGET = 4; // data-view tiles brought up to date per frame
 const NIGHT_FULL = Math.round(NIGHT_MIX * 64) / 64;  // night tint at full night, as render() rounds it
 
@@ -349,6 +349,7 @@ export class Renderer {
     const mix = Math.round(NIGHT_MIX * night * 64) / 64;
     if (mix !== this.nightMix) { this.nightMix = mix; this.tints.clear(); this.landStyles.length = 0; }
     this.frameNo++;
+    this.groundBudget = GROUND_BUDGET; // shared by WebGL and any Canvas replay of this frame
     this.viewNo++;
     this.setScreen();
     ctx.globalAlpha = 1;
@@ -434,9 +435,9 @@ export class Renderer {
   // which are copied to the screen: a lower layer (the sides of the map block and the water) and
   // an upper one (shore banks, land, grid lines, roads, shadows and foundations), with the ripples
   // and foam drawn live between them. A tile is drawn by day and, once needed, at night (tinted,
-  // without shadows), and the two are blended at dusk. After a map change only the tiles around
-  // the change are drawn again. While the zoom changes, the tiles of the zoom before are shown
-  // scaled, and tiles for the new zoom are drawn a few a frame.
+  // without shadows), and the two are blended at dawn and dusk. After a map change only the tiles
+  // around the change are drawn again, in all required lights before either is shown. During a
+  // zoom, unchanged tiles of the zoom before stand in while the new ones are drawn a few a frame.
   drawGround(r, gpu) {
     const g = this.groundTiles(), prev = g.temp ? null : this.groundPrev, ctx = this.ctx, v = this.v;
     const look = Math.min(1, this.nightMix / NIGHT_FULL), want = [look < 1, look > 0];
@@ -449,7 +450,7 @@ export class Renderer {
       const empty = !t.looks[0] && !t.looks[1];
       const rect = empty && prev ? this.tileRect(g, t) : null;
       if (this.hideOverlays || (empty && !(rect && this.coveredBy(prev, rect)))) {
-        this.paintNeeded(g, t, want);
+        this.paintNeeded(g, t, want, true);
       } else {
         later.push(t);
         if (empty) holes.push(rect);
@@ -484,35 +485,20 @@ export class Renderer {
     if (g.temp) { this.freeTiles(g); return; }
     // Work ahead: tiles still shown scaled or in the other light, nearest the middle first, then
     // the ring of tiles just off screen, for panning.
-    let budget = GROUND_BUDGET;
-    if (later.length) {
+    if (this.groundBudget > 0 && later.length) {
       const cx = this.w / 2, cy = this.h / 2, s = g.s * v.T;
       const dist = (t) => Math.abs(v.ox + (t.i + 0.5) * s - cx) + Math.abs(v.oy + (t.j + 0.5) * s - cy);
       later.sort((p, q) => dist(p) - dist(q));
-      for (const t of later) {
-        if (budget <= 0 || (budget === 1 && want[0] && want[1] && !t.looks[0] && !t.looks[1])) break;
-        budget -= this.paintNeeded(g, t, want);
-      }
-    }
-    if (budget > 0 && !later.length) {
+      for (const t of later) if (!this.paintNeeded(g, t, want)) break;
+    } else if (this.groundBudget > 0) {
       for (const t of this.tilesInView(g, true, 1)) {
-        if (budget <= 0) break;
-        if (t.used === this.frameNo) continue;
-        if (!t.looks[0] && !t.looks[1]) { budget -= this.paintNeeded(g, t, want); t.used = this.frameNo - 1; }
+        if (t.used === this.frameNo || t.looks[0] || t.looks[1]) continue;
+        if (!this.paintNeeded(g, t, want)) break;
+        t.used = this.frameNo - 1;
       }
     }
     if (prev && !holes.length) { this.freeTiles(prev); this.groundPrev = null; }
     if ((this.frameNo & 15) === 0) this.evictTiles(g, vis, want);
-  }
-
-  paintNeeded(g, t, want) {
-    let count = 0;
-    for (let k = 0; k < 2; k++) {
-      if (!want[k] || t.looks[k]) continue;
-      t.looks[k] = this.renderTile(g, t, k);
-      count++;
-    }
-    return count;
   }
 
   // Lets go of the tiles of set c longest out of use, beyond those on screen (vis) and a ring of
@@ -545,7 +531,7 @@ export class Renderer {
       const box = this.diffGround(this.groundSnap, world);
       if (box && g) {
         this.dropTiles(g, box);
-        if (this.groundPrev) { this.freeTiles(this.groundPrev); this.groundPrev = null; }
+        if (this.groundPrev) this.dropTiles(this.groundPrev, box);
       }
     }
     // A screenshot without the grid lines gets tiles of its own, so the cache is kept.
@@ -653,41 +639,51 @@ export class Renderer {
     }
   }
 
-  // Draws tile t of set c in daylight (k = 0) or at night (k = 1): [lower layer, upper layer],
-  // either left out when it would be empty.
-  renderTile(c, t, k) {
+  // Charge both lights together. A visible hole can't wait, but its work replaces
+  // prefetching. Both paints share the projection, culling and sorted land outlines.
+  paintNeeded(c, t, want, required = false) {
+    const day = want[0] && !t.looks[0], night = want[1] && !t.looks[1];
+    const cost = Number(day) + Number(night);
+    if (!required && cost > this.groundBudget) return false;
+    this.groundBudget -= cost;
     const css = GROUND_TILE / c.dpr, T = c.T;
     const keep = [this.ctx, this.v, this.w, this.h, this.liftPx, this.nightMix, this.tints, this.landStyles];
     const v = { T, hw: T / 2, hq: T / 4, zk: ZK * T, ox: -t.i * css, oy: -t.j * css };
     this.v = v;
     this.w = this.h = css;
     this.liftPx = (MAX_HEIGHT * HEIGHT_STEP + LAND_Z) * v.zk;
+    this.viewNo++;
+    const r = this.rangeFor(v, css, css), has = r && this.groundContent(r);
+    const land = has?.upper ? this.visibleLand(r) : null;
+    if (day) t.looks[0] = this.renderTile(c, r, 0, has?.lower, land);
+    if (night) t.looks[1] = this.renderTile(c, r, 1, has?.lower, land);
+    [this.ctx, this.v, this.w, this.h, this.liftPx, this.nightMix, this.tints, this.landStyles] = keep;
+    this.viewNo++;
+    return true;
+  }
+
+  // One lighting state: [lower layer, upper layer], either left out when empty.
+  renderTile(c, r, k, lower, land) {
     this.nightMix = k ? NIGHT_FULL : 0;
     this.tints = this.tintSets[k].tints;
     this.landStyles = this.tintSets[k].land;
-    this.viewNo++;
-    const r = this.rangeFor(v, css, css), out = [null, null];
-    if (r) {
-      const has = this.groundContent(r);
-      if (has.lower) {
-        out[0] = this.tileCanvas();
-        this.ctx = out[0].getContext('2d');
-        this.drawWalls(r);
-        this.drawWater(r);
-      }
-      if (has.upper) {
-        out[1] = this.tileCanvas();
-        this.ctx = out[1].getContext('2d');
-        this.drawShore(r, 'banks');
-        this.drawLand(r);
-        if (c.grid) this.drawGrid(r);
-        this.drawRoads();
-        if (!k) this.drawShadows(r, 0);
-        this.drawFoundations();
-      }
+    const out = [null, null];
+    if (lower) {
+      out[0] = this.tileCanvas();
+      this.ctx = out[0].getContext('2d');
+      this.drawWalls(r);
+      this.drawWater(r);
     }
-    [this.ctx, this.v, this.w, this.h, this.liftPx, this.nightMix, this.tints, this.landStyles] = keep;
-    this.viewNo++;
+    if (land) {
+      out[1] = this.tileCanvas();
+      this.ctx = out[1].getContext('2d');
+      this.drawShore(r, 'banks');
+      this.drawLand(land);
+      if (c.grid) this.drawGrid(r);
+      this.drawRoads();
+      if (!k) this.drawShadows(r, 0);
+      this.drawFoundations();
+    }
     return out;
   }
 
@@ -1219,8 +1215,8 @@ export class Renderer {
 
   // Land in view range r: the quads and triangles in order of key, so that neighbouring fills
   // overlap along the seams the same way everywhere.
-  drawLand(r) {
-    const ctx = this.ctx, g = this.landCacheFor(), N = this.N, key = g.key, quad = g.quad, tri = g.tri;
+  visibleLand(r) {
+    const N = this.N, key = this.landCacheFor().key;
     if (!this.landOrder || this.landOrder.length < N * N * 2) this.landOrder = new Uint32Array(N * N * 2);
     let m = 0;
     for (let b = r.b0; b <= r.b1; b++) {
@@ -1233,10 +1229,14 @@ export class Renderer {
         if (key[s + 1] >= 0) this.landOrder[m++] = key[s + 1] * 65536 + s + 1;
       }
     }
-    const order = this.landOrder.subarray(0, m).sort();
+    return this.landOrder.subarray(0, m).sort();
+  }
+
+  drawLand(order) {
+    const ctx = this.ctx, { quad, tri } = this.landCache;
     this.setIso(0);
     let last = -1;
-    for (let j = 0; j < m; j++) {
+    for (let j = 0; j < order.length; j++) {
       const k = order[j] >>> 16, s = order[j] & 0xffff, p = tri[s];
       if (k !== last) { ctx.fillStyle = this.landStyle(k); last = k; }
       if (p) ctx.fill(p);
