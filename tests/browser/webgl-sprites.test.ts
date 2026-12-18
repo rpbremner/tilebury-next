@@ -168,7 +168,7 @@ function compareSprites({ ground, step, offices, light }: { ground: number; step
   views.push(pair('closest bucket', 0.5));
 
   // At this zoom a page holds three office sprites. Sixteen day images
-  // fit; switching to six day/night pairs requires repacking; 32 can't fit.
+  // fit; six day/night pairs can recycle slots; 32 force a failed repack.
   g.particles.clear();
   r.hideOverlays = true;
   const mid = g.world.n / 2;
@@ -182,7 +182,7 @@ function compareSprites({ ground, step, offices, light }: { ground: number; step
   };
   views.push(pair('packed', 0));
   count = 6;
-  views.push(pair('repacked', 0.5));
+  views.push(pair('recycled addresses', 0.5));
   count = offices.length;
   r.webgl = null;
   render();

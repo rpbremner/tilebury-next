@@ -17,6 +17,7 @@ const IMAGES_PER_FRAME = 8;
 const PIXELS_PER_FRAME = 1024 * 1024;
 
 function tallestFirst(a: Image, b: Image): number { return b.h - a.h; }
+function tallestLast(a: Image, b: Image): number { return a.h - b.h; }
 
 export class SpriteAtlas {
   readonly gl: WebGL2RenderingContext;
@@ -143,6 +144,7 @@ export class SpriteAtlas {
     }
     // The next light takes priority over the adjacent camera views. Neither
     // can evict visible images or use more than the spare painting budget.
+    if (this.ahead.length > 1) this.ahead.sort(tallestLast);
     while (left && (this.ahead.length || this.turns.length)) {
       const queue = this.ahead.length ? this.ahead : this.turns;
       const s = queue[queue.length - 1];
@@ -150,7 +152,10 @@ export class SpriteAtlas {
       queue.pop();
       s.queued = false;
       if (s.ready) continue;
-      if (!this.place(s)) { s.noRoom = true; continue; }
+      // Leave a quarter of the layers free of speculative turns. Live
+      // traffic can need new directions or colors even with a still camera.
+      const layers = queue === this.turns ? Math.floor(this.heights.length * 0.75) : this.heights.length;
+      if (!this.place(s, layers)) { s.noRoom = true; continue; }
       this.upload(s);
       pixels -= s.w * s.h;
       left--;
@@ -167,24 +172,43 @@ export class SpriteAtlas {
 
   private pack(): boolean {
     this.missing.sort(tallestFirst);
-    for (const s of this.missing) if (!this.place(s)) return false;
+    for (const s of this.missing) if (!this.place(s, this.heights.length) && !this.reuse(s)) return false;
     return true;
   }
 
-  private place(s: Image): boolean {
+  // All visible images have already been marked. A new car can take the
+  // slot of one that left the view without re-uploading the entire town.
+  private reuse(s: Image): boolean {
+    let oldest: Image | undefined;
+    for (const other of this.images.values()) {
+      if (other.ready && other.used !== this.frame && other.w === s.w && other.h === s.h &&
+          (!oldest || other.used < oldest.used)) oldest = other;
+    }
+    if (!oldest) return false;
+    s.x = oldest.x;
+    s.y = oldest.y;
+    s.layer = oldest.layer;
+    oldest.layer = -1;
+    oldest.ready = false;
+    oldest.noRoom = true;
+    this.imageBytes -= 4 * s.w * s.h;
+    return true;
+  }
+
+  private place(s: Image, layers: number): boolean {
     if (s.layer >= 0) return true;
     if (s.w > this.side || s.h > this.side) return false;
     let best: Shelf | null = null;
     for (const row of this.shelves) {
-      if (row.x + s.w <= this.side && row.h >= s.h && (!best || row.h < best.h)) {
+      if (row.layer < layers && row.x + s.w <= this.side && row.h >= s.h && (!best || row.h < best.h)) {
         best = row;
         if (row.h === s.h) break;
       }
     }
     if (!best) {
       let layer = 0;
-      while (layer < this.heights.length && this.heights[layer] + s.h > this.side) layer++;
-      if (layer === this.heights.length) return false;
+      while (layer < layers && this.heights[layer] + s.h > this.side) layer++;
+      if (layer === layers) return false;
       best = { x: 0, y: this.heights[layer], layer, h: s.h };
       this.shelves.push(best);
       this.heights[layer] += s.h;
