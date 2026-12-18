@@ -24,6 +24,8 @@ jobs:
       - run: node scripts/check-local-paths.ts
       - run: npm ci
       - run: npm run typecheck
+      # The town in Node, without a browser: about a second.
+      - run: npm test
       - run: npx playwright install --with-deps chromium
       # Builds the game and runs it. Pictures are compared locally on a real GPU; here the run
       # checks the game's state, the rules that must always hold and the page's errors.

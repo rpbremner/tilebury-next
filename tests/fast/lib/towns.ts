@@ -1,0 +1,169 @@
+// Shared by the fast tests: seeded random numbers, a ledger of the town's money kept from its
+// events, the rules that must hold after every step, and a small town built with the town's own
+// tools.
+import assert from 'node:assert/strict';
+import { Town, type TownEvent } from '../../../src/core/town.ts';
+import { BUILDINGS, MAX_HEIGHT, TERRAIN } from '../../../src/core/config.js';
+
+// Replaces Math.random with a seeded generator (mulberry32, as the browser tests do), so that a
+// run repeats exactly. The game gets seeded streams of its own in round F6.
+export function seedRandom(seed: number): void {
+  let a = seed >>> 0;
+  Math.random = function () {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface MonthClosed {
+  month: number;
+  year: number;
+  net: number;
+  tick: number;   // simulation tick it closed on
+}
+
+// The town's money as its events account for it. In Budget mode the funds are always the
+// starting funds, less the price of every action, plus the net of every month closed, plus what
+// undo and redo put back. A month charged twice, or money that changes without an event, breaks
+// the balance.
+export class Ledger {
+  readonly town: Town;
+  expected: number;
+  readonly months: MonthClosed[] = [];
+  readonly events: TownEvent[] = [];
+  readonly stop: () => void;
+
+  constructor(town: Town) {
+    this.town = town;
+    this.expected = town.funds;
+    this.stop = town.on((e) => this.hear(e));
+  }
+
+  private hear(e: TownEvent): void {
+    this.events.push(e);
+    const budget = this.town.mode === 'budget';
+    if (e.type === 'commit') { if (budget) this.expected -= e.cost; }
+    else if (e.type === 'month') {
+      this.months.push({ month: e.month, year: e.year, net: e.net, tick: this.town.sim.tick });
+      if (budget) this.expected += e.net;
+    } else if (e.type === 'undo' || e.type === 'redo') this.expected += e.change;
+  }
+}
+
+// Breaks of the rules that must always hold (AGENTS.md): building records and the tile grid
+// agree, no road runs under a building, occupants fit, corner heights are whole steps within one
+// step across a tile and 0 under water, and the money and calendar make sense (with a ledger,
+// the funds balance).
+export function problems(town: Town, ledger?: Ledger): string[] {
+  const w = town.world, s = town.sim, n = w.n, m = n + 1, out: string[] = [];
+  const covered = new Map<number, number>();
+  for (let i = 0; i < n * n; i++) {
+    const id = w.bld[i];
+    if (!id) continue;
+    const b = w.buildings.get(id), x = i % n, y = (i / n) | 0;
+    if (!b) { out.push(`tile ${x},${y} holds missing building ${id}`); continue; }
+    if (x < b.x || y < b.y || x >= b.x + b.size || y >= b.y + b.size) out.push(`tile ${x},${y} holds building ${id} outside its footprint`);
+    if (w.road[i]) out.push(`road under building ${id} at ${x},${y}`);
+    covered.set(id, (covered.get(id) || 0) + 1);
+  }
+  for (const [id, b] of w.buildings) {
+    if (b.id !== id) out.push(`building ${b.id} is listed under ${id}`);
+    if ((covered.get(id) || 0) !== b.size * b.size) out.push(`building ${id} covers ${covered.get(id) || 0} tiles, not ${b.size * b.size}`);
+    const def = BUILDINGS[b.type], room = (def.kind === 'res' ? def.residents : def.jobs) || 0;
+    if (!Number.isInteger(b.occ) || b.occ < 0 || b.occ > room) out.push(`building ${id} (${def.name}) has ${b.occ} occupants, with room for ${room}`);
+  }
+  if (s.stats.pop > s.stats.cap) out.push(`population ${s.stats.pop} above capacity ${s.stats.cap}`);
+  for (let y = 0; y <= n; y++) {
+    for (let x = 0; x <= n; x++) if (w.h[y * m + x] > MAX_HEIGHT) out.push(`corner ${x},${y} is above ${MAX_HEIGHT}`);
+  }
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      const c = [w.h[y * m + x], w.h[y * m + x + 1], w.h[(y + 1) * m + x + 1], w.h[(y + 1) * m + x]];
+      const lo = Math.min(...c), hi = Math.max(...c);
+      if (hi - lo > 1) out.push(`tile ${x},${y} corners differ by ${hi - lo} steps`);
+      if (w.terrain[y * n + x] === TERRAIN.WATER && hi > 0) out.push(`water tile ${x},${y} is raised`);
+    }
+  }
+  if (!Number.isFinite(town.funds)) out.push(`funds are ${town.funds}`);
+  if (!(Number.isInteger(town.month) && town.month >= 0 && town.month < 12)) out.push(`month is ${town.month}`);
+  if (town.mode === 'sandbox' && town.funds !== 0) out.push(`a sandbox town has funds of ${town.funds}`);
+  if (ledger && town.mode === 'budget' && town.funds !== ledger.expected) {
+    out.push(`funds are ${town.funds}, but the town's events account for ${ledger.expected}`);
+  }
+  return out;
+}
+
+export function assertRules(town: Town, ledger: Ledger | undefined, where: string): void {
+  assert.deepEqual(problems(town, ledger), [], `rules broken (${where})`);
+}
+
+// Drags a tool from tile (x0, y0) to (x1, y1), as the player would; for buildings, (x, y) is the
+// top-left tile of the footprint. True when the town carried it out.
+export function use(town: Town, tool: string, x0: number, y0: number, x1 = x0, y1 = y0): boolean {
+  return town.commit({ tool, sx: x0, sy: y0, ex: x1, ey: y1 });
+}
+
+// The dry area of wd x ht tiles with the least height range, nearest the middle of the map.
+export function findSite(town: Town, wd: number, ht: number): { x: number; y: number } {
+  const w = town.world, n = w.n, m = n + 1;
+  let best: { x: number; y: number; score: number } | null = null;
+  for (let y = 1; y + ht < n - 1; y++) {
+    for (let x = 1; x + wd < n - 1; x++) {
+      let wet = false;
+      for (let j = 0; j < ht && !wet; j++) for (let i = 0; i < wd; i++) if (w.terrain[(y + j) * n + x + i] === TERRAIN.WATER) { wet = true; break; }
+      if (wet) continue;
+      let lo = 99, hi = -1;
+      for (let j = 0; j <= ht; j++) for (let i = 0; i <= wd; i++) { const v = w.h[(y + j) * m + x + i]; if (v < lo) lo = v; if (v > hi) hi = v; }
+      const score = (hi - lo) * 1000 + Math.abs(x + wd / 2 - n / 2) + Math.abs(y + ht / 2 - n / 2);
+      if (!best || score < best.score) best = { x, y, score };
+    }
+  }
+  if (!best) throw new Error(`no dry ${wd}x${ht} site on this map`);
+  return { x: best.x, y: best.y };
+}
+
+export const START_YEAR = 2026;
+
+// A new Budget town on a small map, with a fixed seed and start year, and its ledger.
+export function budgetTown(seed = 4242): { town: Town; ledger: Ledger } {
+  const town = new Town();
+  town.newCity({ name: 'Fast Budget', size: 'small', style: 'river', relief: 'rolling', mode: 'budget', seed, year: START_YEAR });
+  return { town, ledger: new Ledger(town) };
+}
+
+// Builds a small town on level ground: two streets joined at both ends, houses, apartments,
+// shops, a factory and parks. Checks the rules after every action. Returns the site.
+export function buildTown(town: Town, ledger: Ledger): { x: number; y: number } {
+  const W = 16, H = 10, { x, y } = findSite(town, W, H);
+  // Levelling may find the ground level already; everything else must go ahead.
+  use(town, 'level', x, y, x + W - 1, y + H - 1);
+  assertRules(town, ledger, 'level');
+  const actions: Array<[string, number, number, number, number]> = [
+    ['road', x, y + 1, x + W - 1, y + 1],
+    ['road', x, y + 6, x + W - 1, y + 6],
+    ['road', x + 1, y + 1, x + 1, y + 6],
+    ['road', x + W - 2, y + 1, x + W - 2, y + 6],
+    ['house', x + 2, y + 2, x + 9, y + 2],
+    ['apartment', x + 2, y + 5, x + 5, y + 5],
+    ['shop', x + 6, y + 5, x + 9, y + 5],
+    ['factory', x + 10, y + 2, x + 10, y + 2],
+    ['park', x + 2, y + 7, x + 4, y + 7],
+  ];
+  for (const [tool, x0, y0, x1, y1] of actions) {
+    assert.ok(use(town, tool, x0, y0, x1, y1), `${tool} from ${x0},${y0} to ${x1},${y1}`);
+    assertRules(town, ledger, tool);
+  }
+  return { x, y };
+}
+
+// Runs the town in steps of dt seconds at a game speed, checking the rules after every step,
+// until done() says so. Gives up after a simulated hour.
+export function run(town: Town, ledger: Ledger, dt: number, speed: number, done: () => boolean): void {
+  for (let t = 0; !done(); t += dt) {
+    assert.ok(t < 3600, 'the run never ended');
+    town.update(dt, speed);
+    assertRules(town, ledger, `tick ${town.sim.tick}, ${town.month + 1}/${town.year}`);
+  }
+}

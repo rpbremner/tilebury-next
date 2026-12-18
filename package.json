@@ -11,6 +11,7 @@
     "build": "node scripts/build.ts",
     "dev": "node scripts/build.ts --serve",
     "typecheck": "tsc --noEmit -p .",
+    "test": "node --test \"tests/fast/**/*.test.ts\"",
     "check:paths": "node scripts/check-local-paths.ts",
     "test:browser": "node --test --test-concurrency=1 \"tests/browser/**/*.test.ts\"",
     "golden": "node tests/browser/update-golden.ts",
