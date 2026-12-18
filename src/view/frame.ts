@@ -1,6 +1,6 @@
 /* The frame list: what the scene walk draws in a frame, as records in drawing order (back to
-   front), and the canvas back end that draws them as the renderer always has. A WebGL2 back end
-   will draw the same records in batches (round G2). The records are kept in typed arrays, which
+   front). Canvas and the optional WebGL2 sprite batch share the same projection, clipping
+   and lighting rules below. The records are kept in typed arrays, which
    grow when a frame needs more and are reused every frame, so that a frame allocates nothing.
 
    A sprite record holds:
@@ -105,8 +105,7 @@ function copied<T extends { set(from: ArrayLike<number>): void }>(from: T & Arra
   return to;
 }
 
-// What the canvas back end uses of a sprite (as the sprite cache paints them), of the cache and of
-// a 2D context.
+// Dimensions in source pixels, including the padding around the artwork.
 export interface SpriteImage { readonly width: number; readonly height: number }
 export interface Sprite { readonly canvas: SpriteImage; readonly ax: number; readonly ay: number }
 export interface SpriteSource { get(key: number, bucket: number): Sprite }
@@ -140,10 +139,11 @@ export class CanvasBackend {
   drawn = 0;
   private readonly glow: SpriteImage;
   private readonly flame: SpriteImage;
+  private readonly box = { x: 0, y: 0, w: 0, h: 0, sx: 0, sw: 0 };
+  private readonly puff = { x: 0, y: 0, r: 0 };
   private mix = -1;
-  private dust = '';
-  private soot = '';
-  private smoke = '';
+  private readonly colors: number[][] = [];
+  private readonly styles: string[] = [];
 
   constructor(glow: SpriteImage, flame: SpriteImage) {
     this.glow = glow;
@@ -168,15 +168,26 @@ export class CanvasBackend {
     const mix = night * 0.6;
     if (mix !== this.mix) {
       this.mix = mix;
-      this.dust = rgbCss(mixRgb([196, 172, 130], NIGHT_RGB, mix));
-      this.soot = rgbCss(mixRgb([70, 66, 64], NIGHT_RGB, mix));
-      this.smoke = rgbCss(mixRgb([236, 236, 232], NIGHT_RGB, mix));
+      this.colors[DUST] = mixRgb([196, 172, 130], NIGHT_RGB, mix);
+      this.colors[SOOT] = mixRgb([70, 66, 64], NIGHT_RGB, mix);
+      this.colors[SMOKE] = mixRgb([236, 236, 232], NIGHT_RGB, mix);
+      for (const kind of [DUST, SOOT, SMOKE]) this.styles[kind] = rgbCss(this.colors[kind]);
     }
+  }
+
+  // Buildings go fully opaque when their day pass stops at 0.999. Cars and trees keep fading.
+  darkAlpha(key: number, alpha: number): number {
+    return !this.day && lookFamily(key) === LOOK_BUILDING ? alpha : alpha * this.nightA;
+  }
+
+  // Street lights always precede the sprites. They stay on the ground canvas in both modes.
+  flushGlows(list: FrameList): void {
+    if (this.drawn < list.count && list.kind[this.drawn] === GLOW) this.drawn = this.drawGlows(list, this.drawn);
   }
 
   // Draws the records added since the frame began or since the last flush.
   flush(list: FrameList): void {
-    const sprites = this.sprites!, bucket = this.bucket, v = this.view!, dpr = this.dpr;
+    const sprites = this.sprites!, bucket = this.bucket;
     for (let i = this.drawn; i < list.count; i++) {
       const kind = list.kind[i];
       if (kind === GLOW) {
@@ -188,40 +199,43 @@ export class CanvasBackend {
         continue;
       }
       const key = list.key[i], a = list.a[i], b = list.b[i], z = list.z[i], alpha = list.alpha[i];
-      let left = -Infinity, right = Infinity;
-      if (kind === SLICE) {
-        // Shared edges snap to the same device pixel. The two outer edges include the sprite padding.
-        if (!(list.edges[i] & LEFT_EDGE)) left = Math.round((v.ox + list.c0[i] * v.hw) * dpr) / dpr;
-        if (!(list.edges[i] & RIGHT_EDGE)) right = Math.round((v.ox + (list.c1[i] + 1) * v.hw) * dpr) / dpr;
-      }
-      if (this.day) this.blit(sprites.get(viewSprite(key, LIGHT_DAY), bucket), a, b, z, alpha, list.scaleY[i], left, right);
-      if (this.dark) {
-        // Buildings go fully opaque when their day pass stops at 0.999. Cars and trees keep fading.
-        const opacity = !this.day && lookFamily(key) === LOOK_BUILDING ? alpha : alpha * this.nightA;
-        this.blit(sprites.get(viewSprite(key, list.light[i]), bucket), a, b, z, opacity, list.scaleY[i], left, right);
-      }
+      if (this.day) this.blit(sprites.get(viewSprite(key, LIGHT_DAY), bucket), a, b, z, alpha, list, i);
+      if (this.dark) this.blit(sprites.get(viewSprite(key, list.light[i]), bucket), a, b, z, this.darkAlpha(key, alpha), list, i);
     }
     this.drawn = list.count;
   }
 
-  // Draws sprite s with its anchor at view position (a, b, z), unless it is off the screen.
-  blit(s: Sprite, a: number, b: number, z: number, alpha: number, scaleY = 1, left = -Infinity, right = Infinity): void {
-    const v = this.view!, ctx = this.ctx!, k = this.k;
+  // Shared scratch rectangle: destination in CSS pixels, horizontal crop in source pixels.
+  project(s: Sprite, a: number, b: number, z: number, list?: FrameList, i = 0) {
+    const v = this.view!, k = this.k, scaleY = list ? list.scaleY[i] : 1;
     const px = v.ox + (a - b) * v.hw, py = v.oy + (a + b) * v.hq - z * v.zk;
     const dw = s.canvas.width * k, dh = s.canvas.height * k * scaleY;
     const dx = px - s.ax * k, dy = py - s.ay * k * scaleY;
-    if (dx > this.w || dy > this.h || dx + dw < 0 || dy + dh < 0) return;
-    if (left === -Infinity && right === Infinity) {
-      if (alpha !== 1) ctx.globalAlpha = alpha;
-      ctx.drawImage(s.canvas, dx, dy, dw, dh);
+    if (dx > this.w || dy > this.h || dx + dw < 0 || dy + dh < 0) return null;
+    const box = this.box;
+    box.y = dy; box.h = dh;
+    if (list && list.kind[i] === SLICE) {
+      // Only shared edges snap to device pixels. The outside edges keep the art's padding.
+      const d = this.dpr;
+      const left = list.edges[i] & LEFT_EDGE ? -Infinity : Math.round((v.ox + list.c0[i] * v.hw) * d) / d;
+      const right = list.edges[i] & RIGHT_EDGE ? Infinity : Math.round((v.ox + (list.c1[i] + 1) * v.hw) * d) / d;
+      const x = Math.max(left, dx, 0), end = Math.min(right, dx + dw, this.w);
+      if (end - x < 0.01) return null;
+      const sx = (x - dx) / k, sw = Math.min((end - x) / k, s.canvas.width - sx);
+      if (sw <= 0) return null;
+      box.x = x; box.w = sw * k; box.sx = sx; box.sw = sw;
     } else {
-      const x0 = Math.max(left, dx, 0), x1 = Math.min(right, dx + dw, this.w);
-      if (x1 - x0 < 0.01) return;
-      const sx = (x0 - dx) / k, sw = Math.min((x1 - x0) / k, s.canvas.width - sx);
-      if (sw <= 0) return;
-      if (alpha !== 1) ctx.globalAlpha = alpha;
-      ctx.drawImage(s.canvas, sx, 0, sw, s.canvas.height, x0, dy, sw * k, dh);
+      box.x = dx; box.w = dw; box.sx = 0; box.sw = s.canvas.width;
     }
+    return box;
+  }
+
+  blit(s: Sprite, a: number, b: number, z: number, alpha: number, list?: FrameList, i = 0): void {
+    const ctx = this.ctx!, r = this.project(s, a, b, z, list, i);
+    if (!r) return;
+    if (alpha !== 1) ctx.globalAlpha = alpha;
+    if (list && list.kind[i] === SLICE) ctx.drawImage(s.canvas, r.sx, 0, r.sw, s.canvas.height, r.x, r.y, r.w, r.h);
+    else ctx.drawImage(s.canvas, r.x, r.y, r.w, r.h);
     if (alpha !== 1) ctx.globalAlpha = 1;
   }
 
@@ -241,12 +255,24 @@ export class CanvasBackend {
     return i;
   }
 
-  private drawParticle(list: FrameList, i: number): void {
-    const ctx = this.ctx!, v = this.view!, a = list.a[i], b = list.b[i];
+  particleColor(kind: number): readonly number[] {
+    if (!this.colors[kind]) throw new Error(`unknown frame record kind ${kind}`);
+    return this.colors[kind];
+  }
+
+  particle(list: FrameList, i: number) {
+    const v = this.view!, a = list.a[i], b = list.b[i];
     const x = v.ox + (a - b) * v.hw, y = v.oy + (a + b) * v.hq - list.z[i] * v.zk;
     const rad = list.radius[i] * (2 * v.hw) * 0.7;
-    if (x + rad * 2 < 0 || x - rad * 2 > this.w || y + rad * 3 < 0 || y - rad * 3 > this.h) return;
-    const kind = list.kind[i];
+    if (x + rad * 2 < 0 || x - rad * 2 > this.w || y + rad * 3 < 0 || y - rad * 3 > this.h) return null;
+    this.puff.x = x; this.puff.y = y; this.puff.r = rad;
+    return this.puff;
+  }
+
+  private drawParticle(list: FrameList, i: number): void {
+    const p = this.particle(list, i);
+    if (!p) return;
+    const ctx = this.ctx!, kind = list.kind[i], { x, y, r: rad } = p;
     if (kind === FLAME) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = list.alpha[i];
@@ -256,7 +282,7 @@ export class CanvasBackend {
     } else {
       if (kind !== DUST && kind !== SOOT && kind !== SMOKE) throw new Error(`unknown frame record kind ${kind}`);
       ctx.globalAlpha = list.alpha[i];
-      ctx.fillStyle = kind === DUST ? this.dust : (kind === SOOT ? this.soot : this.smoke);
+      ctx.fillStyle = this.styles[kind];
       ctx.beginPath();
       ctx.arc(x, y, rad, 0, Math.PI * 2);
       ctx.fill();

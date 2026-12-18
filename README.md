@@ -66,6 +66,8 @@ npm run dev
 
 Then open http://127.0.0.1:8000/. The page reloads itself when a file changes. `npm run build` writes the site to `dist/`, which any static web server can serve. The game is an ES module, so it doesn't run from `index.html` opened straight from disk.
 
+Canvas is the default renderer. To try WebGL2 for sprites and effects, open `http://127.0.0.1:8000/?renderer=webgl2`. The game still uses Canvas for the ground and interface, and can draw the whole scene with Canvas if WebGL2 is unavailable or the sprites don't fit.
+
 `npm test` runs the fast tests, which run the town in Node without a browser (about a second), and `npm run test:browser` the characterization tests in the real game (about 2 minutes).
 
 Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
@@ -96,6 +98,8 @@ src/view/sprites.js    Procedural isometric art and icons
 src/view/sprite-cache.ts  Sprite lookup and painting by numeric key and zoom bucket
 src/view/scene.ts      Back-to-front order of buildings, trees, rocks, vehicles and particles
 src/view/frame.ts      Reusable sprite, column and effect records and the canvas back end
+src/view/sprite-atlas.ts   Texture slots for the visible sprites
+src/view/webgl-sprites.ts  Optional WebGL2 back end for the ordered scene
 src/view/render.js     Camera, ground, street lights, overlays, previews and frame composition
 src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs

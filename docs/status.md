@@ -46,8 +46,9 @@ Updated at the end of every round, so that a new session can pick up the work.
   - G1, the complete canvas scene list, developed from S and merged after F6, the initial F7
     catalog and the screenshot clock fix. The game still uses Canvas. No changes to gameplay,
     artwork or reference images.
-- Next for the renderer: G2, WebGL2 sprites behind a switch. Use the same records and compare
-  with Canvas in the same run. Keep ground, previews and other overlays on Canvas for now.
+  - G2, opt-in WebGL2 sprites and effects. Canvas remains the default and fallback.
+- Next for the renderer: G3, the rest of the frame and recovery after losing the WebGL context.
+  Turning and zooming can still hitch. Changing the default is a separate decision at G4.
 - Next for the core: integrate F8's shared town figures and two-network example so the remaining
   catalog and interface work can proceed separately from the save changes.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
@@ -120,6 +121,15 @@ Updated at the end of every round, so that a new session can pick up the work.
   G1. In reverse order it ran at 15.4 on G1 then 12.6 on S. No comparison flag over 10% repeated
   in both pairs. These runs overlapped the F6/F7 profiles on the same machine. The timings are
   provisional; use a fresh, uncontested G1 baseline for comparison with G2.
+
+## WebGL2 sprites (G2)
+
+- `?renderer=webgl2` draws the ordered scene in one instanced batch when the textures are ready.
+  Canvas still draws the ground, previews and overlays. The ordinary URL needs no WebGL context.
+- `sprite-atlas.ts` reuses slots as traffic moves. Keep the Canvas sprite cache available through
+  idle periods and failed repacks so an oversized scene can fall back without repainting every frame.
+- `bench/profile.ts --renderer webgl2` distinguishes real batches from fallback frames. Compare
+  both renderers on the same town before drawing conclusions about speed.
 
 ## Seeded randomness (F6)
 
