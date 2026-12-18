@@ -74,9 +74,19 @@ export async function characterize(url: string, opts: { screens: boolean }): Pro
     // in every mode, so the last checkpoint is the same whether or not pictures are captured (CI
     // doesn't capture them: they are compared locally, on a real GPU).
     const [sx, sy] = sandbox.site as [number, number];
+    const FRAME_MS = 16;
+    const VIEW_MS = 500;
+    let viewCount = 0;
+    let advancedMs = 0;
     const view = async (name: string, timeOfDay: number, overlay: string) => {
       await page.evaluate(([cx, cy, t, o]) => (window as any).__harness.frameView(cx, cy, t, o), [sx + 17, sy + 13, timeOfDay, overlay] as const);
-      await page.clock.runFor(500);
+      // Round cumulative time down to whole animation frames.
+      // This preserves the baseline cadence of 31, 31, 31, 32 frames
+      // without depending on Playwright's initial clock offset.
+      viewCount++;
+      const targetMs = Math.floor(viewCount * VIEW_MS / FRAME_MS) * FRAME_MS;
+      await page.clock.runFor(targetMs - advancedMs);
+      advancedMs = targetMs;
       if (!opts.screens) return;
       const data = await page.evaluate(() => (window as any).__harness.capture());
       run.screens.set(name, Buffer.from(String(data).split(',')[1], 'base64'));
