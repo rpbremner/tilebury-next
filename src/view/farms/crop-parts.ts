@@ -1,5 +1,6 @@
-/* Crop farm pieces: a silo, a parked tractor, a scarecrow and seed sacks. Each adds parts to a
-   FarmModel in the farm's local coordinates, as the pieces in farm-parts.ts do. */
+/* Crop farm pieces: a silo, a parked tractor, a scarecrow, a prize pumpkin, seed sacks, a
+   wheelbarrow and a heap of soil. Each adds parts to a FarmModel in the farm's local
+   coordinates, as the pieces in farm-parts.ts do. */
 import type { ShadowBox } from './farm-parts.ts';
 import type { FarmModel, Painter } from './model.ts';
 
@@ -102,6 +103,35 @@ export function scarecrow(m: FarmModel, x: number, y: number, alongX: boolean): 
   });
 }
 
+// A prize pumpkin, far bigger than the rest of its patch.
+export function giantPumpkin(m: FarmModel, x: number, y: number, r: number): void {
+  m.add(x - r, y - r, 0, x + r, y + r, r * 1.6, (p) => {
+    p.shadowDisc(x, y, r, r * 1.2);
+    const g = p.g as CanvasRenderingContext2D, R = r * p.S, sx = p.X(x, y), base = p.Y(x, y, 0), cy = base - R * 0.68;
+    const lobes: readonly (readonly [number, number, number])[] = [
+      [-0.62, 0.55, 0.8], [0.62, 0.55, 0.66], [-0.3, 0.72, 0.95], [0.3, 0.72, 0.84], [0, 0.78, 1.0],
+    ];
+    for (const [dx, k, f] of lobes) {
+      g.beginPath();
+      g.ellipse(sx + dx * R * 0.62, cy, R * k, R * 0.7, 0, 0, Math.PI * 2);
+      g.fillStyle = p.col('#e27c1f', f);
+      g.fill();
+    }
+    g.beginPath();
+    g.ellipse(sx - R * 0.28, cy - R * 0.3, R * 0.22, R * 0.16, -0.4, 0, Math.PI * 2);
+    g.fillStyle = p.rgba('#ffd08a', p.night ? 0.12 : 0.45);
+    g.fill();
+    g.beginPath();
+    g.moveTo(sx, cy - R * 0.62);
+    g.quadraticCurveTo(sx + R * 0.05, cy - R * 0.95, sx + R * 0.22, cy - R * 1.0);
+    g.strokeStyle = p.col('#5a6b2a');
+    g.lineWidth = Math.max(1.5, R * 0.14);
+    g.lineCap = 'round';
+    g.stroke();
+    g.lineCap = 'butt';
+  });
+}
+
 // Sacks of seed stacked by a shed: a row standing and one lying across them.
 export function seedSacks(m: FarmModel, x: number, y: number, count: number): void {
   const W = 0.07, D = 0.055, H = 0.085;
@@ -117,4 +147,29 @@ export function seedSacks(m: FarmModel, x: number, y: number, count: number): vo
     m.box(bx + W / 2 - 0.012, by + D / 2 - 0.01, H, 0.024, 0.02, 0.014, '#cdb98e');
   }
   if (count >= 3) m.box(x + 0.03, y + 0.004, H, W * 2, D, 0.05, '#d4c096', { top: '#e3d3ad' });
+}
+
+// A wheelbarrow of soil: a tray on one wheel, with handles back to two legs. Lengthwise along x
+// when alongX, the wheel toward +x or +y.
+export function wheelbarrow(m: FarmModel, x: number, y: number, alongX: boolean): void {
+  const L = 0.2, W = 0.09, w = alongX ? L : W, d = alongX ? W : L;
+  const at = (u: number, v: number): [number, number] => (alongX ? [x + u, y + v] : [x + v, y + u]);
+  m.add(x, y, 0, x + w, y + d, 0.09, (p) => {
+    const lw = Math.max(1, p.B * 0.01), c = p.col('#5b4a3a');
+    const [wx, wy] = at(0.172, W / 2);
+    wheel(p, wx, wy, 0.026, 0.026, alongX, '#2d2b29', '#9aa3aa');
+    for (const v of [0.014, W - 0.014]) {
+      const [hx, hy] = at(0, v), [ax, ay] = at(0.165, v), [lx, ly] = at(0.06, v);
+      p.line(lx, ly, 0, lx, ly, 0.045, c, lw);
+      p.line(hx, hy, 0.052, ax, ay, 0.036, c, lw);
+    }
+    const [tx, ty] = at(0.05, 0.006), tw = alongX ? 0.12 : W - 0.012, td = alongX ? W - 0.012 : 0.12;
+    p.box(tx, ty, 0.04, tw, td, 0.035, '#4f86b5', { top: '#3e6d93' });
+    p.flat(tx + 0.01, ty + 0.01, 0.077, tw - 0.02, td - 0.02, p.col('#6e4b2e'));
+  });
+}
+
+// A heap of turned soil or manure.
+export function soilHeap(m: FarmModel, cx: number, cy: number, r: number): void {
+  m.add(cx - r, cy - r, 0, cx + r, cy + r, r * 0.9, (p) => p.dome(cx, cy, 0, r, '#7a5434'));
 }

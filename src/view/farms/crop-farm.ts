@@ -1,13 +1,17 @@
 /* The crop farm, 2x2, 3x3 or 4x4, in three looks (model.ts STAGE). Fields fill the plot in
    strips of one crop each; the farmyard sits in the north-west corner, with a track from the
-   road on the south side (+y) at facing 0.
-     0  a new plot: plowed brown furrows, a couple of rows just sown, a tool shed and seed sacks
-     1  growing: green rows of young wheat, corn and cabbages, a small barn and a scarecrow
-     2  grown: ripe golden wheat, tall corn and pumpkins, a red barn and a silo, a parked
-        tractor and hay, and on the bigger plots a farmhouse and a second silo */
+   road on the south side (+y) at facing 0. At normal zoom the looks read by the fields' color:
+   brown, then green, then gold.
+     0  a new plot: plowed brown furrows, a couple of rows just sown, a tool shed, seed sacks, a
+        wheelbarrow and heaps of soil
+     1  growing: green rows of young wheat, corn and cabbages, a small barn, a shed, hay and
+        scarecrows (each with a crow on its arm)
+     2  grown: ripe golden wheat, tall corn and pumpkins (one of them a prize giant), a red barn
+        and a silo, a parked tractor and hay, and on the bigger plots a farmhouse (and on the
+        4x4 a second silo) */
 import { barn, farmhouse, hayStack, yardLight, type BarnOpts, type HouseOpts, type ShadowBox } from './farm-parts.ts';
 import { cropGround, cropHeight, standingCrop, type Crop, type Strip } from './crop-fields.ts';
-import { scarecrow, seedSacks, silo, tractor } from './crop-parts.ts';
+import { giantPumpkin, scarecrow, seedSacks, silo, soilHeap, tractor, wheelbarrow } from './crop-parts.ts';
 import { ART, FarmModel, STAGE, paintParts, type FarmArt, type Painter } from './model.ts';
 
 const INSET = 0.04;
@@ -30,6 +34,9 @@ interface Look {
   tractor?: readonly [number, number, boolean, boolean];             // x, y, along x, hood forward
   hay?: readonly (readonly [number, number, boolean, number])[];
   sacks?: readonly (readonly [number, number, number])[];
+  barrow?: readonly [number, number, boolean];
+  heaps?: readonly (readonly [number, number, number])[];             // cx, cy, r
+  giant?: readonly [number, number, number];                           // a prize pumpkin: x, y, r
   scarecrows?: readonly (readonly [number, number, boolean])[];
   light?: readonly [number, number];
 }
@@ -43,7 +50,7 @@ interface Layout {
 const SHED = { wall: '#8d7457', roof: '#a3abb1', gambrel: false, door: '#6b5038' } as const;
 const SMALL_BARN = { wall: '#a8865c', roof: '#8e979d', gambrel: false, door: '#7a5a3c' } as const;
 const RED_BARN = { wall: '#b9412e', roof: '#b0b6ba', gambrel: true, loft: true, lamp: true } as const;
-const HOUSE = { wall: '#f4e4b8', roof: '#7a4a36' } as const;
+const HOUSE = { wall: '#f4e4b8', roof: '#56657a' } as const;
 
 const LAYOUTS: Readonly<Record<number, Layout>> = {
   2: {
@@ -57,6 +64,8 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
       {
         shed: { x: 0.14, y: 0.16, w: 0.36, d: 0.28, wallH: 0.2, roofH: 0.13, axis: 'x', ...SHED },
         sacks: [[0.58, 0.2, 3]],
+        barrow: [0.56, 0.44, true],
+        heaps: [[0.3, 0.66, 0.08]],
       },
       {
         barn: { x: 0.12, y: 0.12, w: 0.48, d: 0.56, wallH: 0.3, roofH: 0.24, axis: 'y', ...SMALL_BARN },
@@ -66,8 +75,9 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
       {
         barn: { x: 0.1, y: 0.1, w: 0.5, d: 0.62, wallH: 0.34, roofH: 0.34, axis: 'y', ...RED_BARN },
         silos: [[0.8, 0.26, 0.12, 0.72]],
-        tractor: [0.68, 0.46, false, true],
-        hay: [[0.12, 0.8, true, 1]],
+        tractor: [0.68, 0.44, false, true],
+        hay: [[0.6, 0.82, true, 1]],
+        giant: [0.52, 1.13, 0.075],
       },
     ],
   },
@@ -83,6 +93,8 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
       {
         shed: { x: 0.16, y: 0.16, w: 0.42, d: 0.3, wallH: 0.21, roofH: 0.14, axis: 'x', ...SHED },
         sacks: [[0.68, 0.2, 4], [0.7, 0.36, 2]],
+        barrow: [0.72, 0.6, true],
+        heaps: [[0.36, 0.78, 0.1], [0.56, 0.92, 0.07]],
       },
       {
         barn: { x: 0.12, y: 0.12, w: 0.58, d: 0.66, wallH: 0.32, roofH: 0.26, axis: 'y', ...SMALL_BARN },
@@ -97,6 +109,7 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
         tractor: [0.18, 0.92, true, true],
         hay: [[1.14, 0.12, false, 2]],
         light: [1.33, 1.12],
+        giant: [2.68, 2.34, 0.09],
       },
     ],
   },
@@ -112,6 +125,8 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
       {
         shed: { x: 0.18, y: 0.18, w: 0.46, d: 0.32, wallH: 0.22, roofH: 0.15, axis: 'x', ...SHED },
         sacks: [[0.76, 0.22, 4], [0.78, 0.4, 3]],
+        barrow: [0.82, 0.66, true],
+        heaps: [[0.4, 0.88, 0.11], [0.64, 1.06, 0.08], [1.12, 0.92, 0.09]],
       },
       {
         barn: { x: 0.14, y: 0.14, w: 0.66, d: 0.76, wallH: 0.34, roofH: 0.28, axis: 'y', ...SMALL_BARN },
@@ -126,6 +141,7 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
         tractor: [0.22, 1.1, true, true],
         hay: [[0.95, 1.26, true, 2], [1.58, 0.56, false, 2]],
         light: [1.66, 1.4],
+        giant: [3.14, 2.86, 0.1],
       },
     ],
   },
@@ -159,6 +175,9 @@ export function modelCropFarm(m: FarmModel, size: number, stage: number): void {
   if (look.tractor) tractor(m, look.tractor[0], look.tractor[1], look.tractor[2], look.tractor[3], shadows);
   for (const [x, y, along, n] of look.hay || []) hayStack(m, x, y, along, n);
   for (const [x, y, n] of look.sacks || []) seedSacks(m, x, y, n);
+  if (look.barrow) wheelbarrow(m, look.barrow[0], look.barrow[1], look.barrow[2]);
+  for (const [cx, cy, r] of look.heaps || []) soilHeap(m, cx, cy, r);
+  if (look.giant) giantPumpkin(m, look.giant[0], look.giant[1], look.giant[2]);
   for (const [x, y, along] of look.scarecrows || []) scarecrow(m, x, y, along);
   if (look.light) yardLight(m, look.light[0], look.light[1]);
 }

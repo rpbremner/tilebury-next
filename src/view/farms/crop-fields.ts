@@ -82,8 +82,8 @@ function paintFlat(p: Painter, s: Strip): void {
   if (s.crop === 'wheat-young') {
     p.flat(s.x, s.y, 0.004, s.w, s.d, p.col('#86663f'));
     for (let k = 0; k < n; k++) {
-      band(p, s, k * sp + sp * 0.12, k * sp + sp * 0.88, 0.0045, p.col('#7dbb4a'));
-      band(p, s, k * sp + sp * 0.24, k * sp + sp * 0.44, 0.005, p.col('#9ccf62'));
+      band(p, s, k * sp + sp * 0.2, k * sp + sp * 0.84, 0.0045, p.col('#62a83c'));
+      band(p, s, k * sp + sp * 0.3, k * sp + sp * 0.5, 0.005, p.col('#86c454'));
     }
     return;
   }
@@ -158,22 +158,17 @@ function paintRows(p: Painter, s: Strip, h: number): void {
   for (let k = 0; k < n; k++) band(p, s, k * sp + sp * cover[0], k * sp + sp * cover[1], 0.0045, p.col(leaf));
   for (let k = 0; k < n; k++) {
     if (crop === 'corn') {
-      const [x, y, w, d] = bandRect(s, k * sp + sp * 0.26, k * sp + sp * 0.74, 0.015, len - 0.015);
+      const [x, y, w, d] = bandRect(s, k * sp + sp * 0.3, k * sp + sp * 0.7, 0.015, len - 0.015);
       items.push({
         key: depth(p, x + w / 2, y + d / 2),
         draw: () => {
-          p.box(x, y, 0, w, d, h, '#a49a44', { top: '#c7b85c' });
-          if (p.B >= 64) {
-            const lw = Math.max(0.6, p.B * 0.005), c = p.rgba('#55611f', 0.55);
-            for (let t = 0.03; t < len - 0.03; t += 0.05) {
-              const [cx, cy] = pointOn(s, k * sp + sp * 0.5, t), [ex, ey] = pointOn(s, k * sp + sp * 0.5 + sp * 0.42 * (hash01(k, t * 100, 9) < 0.5 ? -1 : 1), t + 0.02);
-              p.line(cx, cy, h * 0.55, ex, ey, h * 0.72, c, lw);
-            }
-          }
-          for (let t = 0.035; t < len - 0.02; t += 0.06) {
-            const [cx, cy] = pointOn(s, k * sp + sp * 0.5, t);
-            p.disc(cx, cy, h + 0.012, 0.012, p.col('#f2e19a'));
-          }
+          p.box(x, y, 0, w, d, h * 0.78, '#9d9644', { top: '#b4aa4f' });
+          const crowns: [number, number][] = [];
+          for (let t = 0.035; t < len - 0.025; t += 0.05) crowns.push(pointOn(s, k * sp + sp * 0.5, t));
+          crowns.sort((a, b) => depth(p, a[0], a[1]) - depth(p, b[0], b[1]));
+          for (const [cx, cy] of crowns) p.blob(cx, cy, h * 0.8, 0.03, '#b9ab4e');
+          const lw = Math.max(0.8, p.B * 0.008), tassel = p.col('#f2dc8a');
+          for (const [cx, cy] of crowns) p.line(cx, cy, h * 0.86, cx, cy, h + 0.03, tassel, lw);
         },
       });
       continue;
@@ -200,8 +195,8 @@ function paintRows(p: Painter, s: Strip, h: number): void {
         items.push({
           key: depth(p, x, y),
           draw: () => {
-            p.blob(x, y, 0.026, 0.034, '#86bb93');
-            if (p.B >= 64) p.blob(x - 0.006, y - 0.006, 0.036, 0.016, '#b7dcbc');
+            p.blob(x, y, 0.026, 0.034, '#6aae6a');
+            if (p.B >= 64) p.blob(x - 0.006, y - 0.006, 0.036, 0.016, '#a5d59a');
           },
         });
       } else {
