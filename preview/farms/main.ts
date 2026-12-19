@@ -17,6 +17,7 @@ import { ITEM_ART, itemIcon } from '../../src/view/farms/items.ts';
 import { ART, STAGE } from '../../src/view/farms/model.ts';
 import { flockSize } from '../../src/view/farms/sheep-farm.ts';
 import { sheepLook, trotBob } from '../../src/view/farms/sheep.ts';
+import { CHANGE, changeDust, planChange, sampleChange, type Change } from '../../src/view/farms/transform.ts';
 
 const N = 20;
 const GRASS = ['#9dd068', '#95cb62', '#8dc55d'];          // the first of render.js's GRASS_COLORS
@@ -112,7 +113,7 @@ const sprites = new PreviewSprites();
 const backend = new CanvasBackend(makeGlowSprite(), makeFlameSprite());
 const list = new FrameList();
 const state = {
-  mode: 'town' as 'town' | 'gallery', art: ART.SHEEP_FARM as number,
+  mode: 'town' as 'town' | 'gallery', art: ART.SHEEP_FARM as number, becomes: ART.WOOL_MILL as number,
   size: 3, stage: STAGE.GROWN as number, rot: 0, zoom: 80, targetZoom: 80, night: 0, speed: 1,
   camU: 0, camV: 0, auto: true, clock: 0,
 };
@@ -121,7 +122,7 @@ let trip: Trip | null = null, tripT = 0, dealt = false, autoWait = 1.5;
 const flock: SheepState[] = [];
 const barnItems = new Map<string, number>();
 
-interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; a: number; life: number; max: number; floor: number }
+interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; a: number; life: number; max: number; floor: number; anchor: Bld | null }
 const puffs: Puff[] = [];
 interface Car { x0: number; y0: number; x1: number; y1: number; t: number; speed: number; color: number; dir: number }
 const cars: Car[] = [
@@ -171,7 +172,7 @@ function caption(text: string): void {
 }
 
 function startTrip(): void {
-  if (trip) return;
+  if (trip || change) return;
   if (state.art !== ART.SHEEP_FARM) { caption('Only sheep farms trade. Choose "Sheep" under Building.'); return; }
   if (state.stage !== STAGE.GROWN) { caption('Only a grown farm sends its flock to trade. Choose "Grown" first.'); return; }
   const route = findRoute(N, isRoad, gateTiles(farm), tilesBeside(shop));
@@ -221,14 +222,43 @@ function renderBarn(): void {
   }
 }
 
-// Dust over a footprint, as the game puffs dust where something is built.
-function dustOver(x: number, y: number, s: number, count: number): void {
+// Dust over a footprint, as the game puffs dust where something is built. Puffs anchored to a
+// building are drawn in front of it, as the game draws a building's smoke and flames. A big
+// puff rises higher and lasts longer, for a farm changing into something else.
+function dustOver(x: number, y: number, s: number, count: number, big = false, anchor: Bld | null = null): void {
   for (let i = 0; i < count; i++) {
-    const ang = Math.random() * Math.PI * 2, sp = 0.3 + Math.random() * 0.6;
-    const life = 0.7 + Math.random() * 0.5;
+    const ang = Math.random() * Math.PI * 2, sp = (0.3 + Math.random() * 0.6) * (big ? 1.4 : 1);
+    const life = (0.7 + Math.random() * 0.5) * (big ? 1.7 : 1);
     puffs.push({ x: x + Math.random() * s, y: y + Math.random() * s, z: LAND_Z + 0.05, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
-      vz: 0.4 + Math.random() * 0.5, r: 0.07 + Math.random() * 0.08 * Math.sqrt(s), a: 0.7, life, max: life, floor: LAND_Z + 0.05 });
+      vz: (0.4 + Math.random() * 0.5) * (big ? 1.5 : 1), r: (0.07 + Math.random() * 0.08 * Math.sqrt(s)) * (big ? 1.6 : 1),
+      a: 0.7, life, max: life, floor: LAND_Z + 0.05, anchor });
   }
+}
+
+// The building that grows into place, as scene.ts eases a new building's height.
+function growth(age: number): number {
+  if (age >= 0.45) return 1;
+  const t = clamp(age / 0.45, 0, 1), c1 = 1.70158, c3 = c1 + 1;
+  return Math.max(0.05, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
+}
+
+// What the farm turns into, and the line the town's news would carry (the approved catalog's
+// transformation notices).
+const NOTICES: Readonly<Record<number, string>> = {
+  [ART.WOOL_MILL]: 'Permit office stamp: "Change of use approved. Sheep reassigned to inventory."',
+  [ART.PETTING_FARM]: 'Gate sign: "Petting Farm. Open daily. The sheep have agreed to this in writing."',
+};
+let change: { plan: Change; t: number; to: number; swapped: boolean } | null = null;
+let farmBorn = -10;
+const runners: SheepState[] = [];
+
+function startChange(): void {
+  if (change) return;
+  if (state.art !== ART.SHEEP_FARM || state.stage !== STAGE.GROWN) { caption('Only a grown sheep farm changes. Choose "Sheep" and "Grown" first.'); return; }
+  trip = null;
+  change = { plan: planChange(farm, farm.x * 31 + farm.y * 7 + farm.size), t: 0, to: state.becomes, swapped: false };
+  dustOver(farm.x, farm.y, farm.size, changeDust(farm.size), true, farm);
+  caption('');
 }
 
 function update(dt: number): void {
@@ -236,6 +266,19 @@ function update(dt: number): void {
   state.clock += gdt;
   if (Math.abs(state.zoom - state.targetZoom) > 0.05) state.zoom += (state.targetZoom - state.zoom) * Math.min(1, dt * 10);
   else state.zoom = state.targetZoom;
+  if (change) {
+    change.t += gdt;
+    if (!change.swapped && change.t >= CHANGE.SWAP) {
+      change.swapped = true;
+      chooseArt(change.to);
+      farmBorn = state.clock - (change.t - CHANGE.SWAP);
+      const news = document.getElementById('news')!;
+      news.classList.remove('hidden');
+      document.getElementById('newsWhen')!.textContent = 'News';
+      document.getElementById('newsText')!.textContent = NOTICES[change.to] || '';
+    }
+    if (change.t >= CHANGE.END) change = null;
+  }
   if (trip) {
     tripT += gdt;
     if (!dealt && tripT >= dealTime(trip)) { dealt = true; dustOver(trip.door[0] - 0.25, trip.door[1] - 0.25, 0.5, 10); }
@@ -402,14 +445,14 @@ function lookOf(bl: Bld): number {
 
 // A building on view diagonal d, in half-tile column slices as scene.ts draws wide buildings.
 function emitBuilding(bl: Bld, a: number, b: number, d: number): void {
-  const key = viewKey(lookOf(bl), state.rot), z = LAND_Z;
-  if (bl.size === 1) { list.sprite(key, LIGHT_LIT, a, b, z, d, 1); return; }
+  const key = viewKey(lookOf(bl), state.rot), z = LAND_Z, scaleY = bl.farm ? growth(state.clock - farmBorn) : 1;
+  if (bl.size === 1) { list.sprite(key, LIGHT_LIT, a, b, z, d, 1, scaleY); return; }
   const center = a - b, back = a + b + 2 * (bl.size - 1) - d;
-  if (back === 0) list.slice(key, LIGHT_LIT, a, b, z, d, 1, center - 1, center, 0);
+  if (back === 0) list.slice(key, LIGHT_LIT, a, b, z, d, scaleY, center - 1, center, 0);
   else {
     const left = center - 1 - back, right = center + back, outer = back === bl.size - 1;
-    list.slice(key, LIGHT_LIT, a, b, z, d, 1, left, left, outer ? LEFT_EDGE : 0);
-    list.slice(key, LIGHT_LIT, a, b, z, d, 1, right, right, outer ? RIGHT_EDGE : 0);
+    list.slice(key, LIGHT_LIT, a, b, z, d, scaleY, left, left, outer ? LEFT_EDGE : 0);
+    list.slice(key, LIGHT_LIT, a, b, z, d, scaleY, right, right, outer ? RIGHT_EDGE : 0);
   }
 }
 
@@ -446,8 +489,18 @@ function emitScene(night: number): void {
       addMover(s.x, s.y, LAND_Z + s.z, viewKey(sheepLook(s.dir, s.frame, s.carry), r), s.alpha);
     }
   }
+  if (change) {
+    const n = sampleChange(change.plan, change.t, runners);
+    for (let i = 0; i < n; i++) {
+      const s = runners[i];
+      addMover(s.x, s.y, LAND_Z + s.z, viewKey(sheepLook(s.dir, s.frame, 0), r), s.alpha);
+    }
+  }
   for (const p of puffs) {
-    const a = rotX(r, N, p.x, p.y), b = rotY(r, N, p.x, p.y), d = Math.floor(a) + Math.floor(b);
+    // Dust that belongs to a building goes in front of it, on its frontmost diagonal.
+    const bl = p.anchor;
+    const d = bl ? rotRectX(r, N, bl.x, bl.y, bl.size) + rotRectY(r, N, bl.x, bl.y, bl.size) + 2 * (bl.size - 1)
+      : Math.floor(rotX(r, N, p.x, p.y)) + Math.floor(rotY(r, N, p.x, p.y));
     if (d >= 0 && d < 2 * N) dusts[d].push(p);
   }
   for (let d = 0; d <= 2 * N - 2; d++) {
@@ -589,27 +642,37 @@ function chooseArt(art: number): void {
   stageSeg.innerHTML = picks.map((name, i) => `<button data-v="${i}"${i === state.stage ? ' class="on"' : ''}>${name}</button>`).join('');
   document.getElementById('stageRow')!.classList.toggle('hidden', picks.length < 2);
   (document.getElementById('send') as HTMLButtonElement).disabled = art !== ART.SHEEP_FARM;
+  (document.getElementById('transform') as HTMLButtonElement).disabled = art !== ART.SHEEP_FARM;
   setArt(String(art));
   renderBarn();
 }
 document.getElementById('art')!.innerHTML = FARM_ARTS.map((a) => `<button data-v="${a.art}">${SHORT[a.art] || a.name}</button>`).join('');
 const setArt = seg('art', (v) => {
+  change = null;
+  if (Number(v) === ART.SHEEP_FARM && state.art !== ART.SHEEP_FARM) state.stage = STAGE.GROWN;
   chooseArt(Number(v));
-  dustOver(farm.x, farm.y, farm.size, 12 * farm.size);
+  dustOver(farm.x, farm.y, farm.size, 12 * farm.size, false, farm);
 });
+// The buildings a sheep farm can turn into, and the button that does it.
+const OUTCOMES = FARM_ARTS.filter((a) => a.art >= ART.WOOL_MILL);
+document.getElementById('becomes')!.innerHTML = OUTCOMES.map((a) => `<button data-v="${a.art}"${a.art === state.becomes ? ' class="on"' : ''}>${a.name}</button>`).join('');
+seg('becomes', (v) => { state.becomes = Number(v); });
+document.getElementById('transform')!.addEventListener('click', startChange);
 seg('size', (v) => {
   const [x, y] = centerPoint();
   state.size = Number(v);
   trip = null;
+  change = null;
   buildTown(state.size);
   centerOn(x, y);
-  dustOver(farm.x, farm.y, farm.size, 12 * farm.size);
+  dustOver(farm.x, farm.y, farm.size, 12 * farm.size, false, farm);
   renderBarn();
 });
 seg('stage', (v) => {
   state.stage = Number(v);
   trip = null;
-  dustOver(farm.x, farm.y, farm.size, 12 * farm.size);
+  change = null;
+  dustOver(farm.x, farm.y, farm.size, 12 * farm.size, false, farm);
   renderBarn();
 });
 const setTod = seg('tod', (v) => { state.night = Number(v); (document.getElementById('night') as HTMLInputElement).value = v; });
@@ -647,9 +710,9 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', () => { drag = null; });
 window.addEventListener('resize', resize);
 
-// Test hooks for scripted screenshots: tileburyPreview.set({...}), .send() and .times().
+// Test hooks for scripted screenshots: tileburyPreview.set({...}), .send(), .transform() and .times().
 (window as unknown as { tileburyPreview: object }).tileburyPreview = {
-  set(o: Partial<typeof state> & { tripTime?: number; center?: [number, number] }) {
+  set(o: Partial<typeof state> & { tripTime?: number; changeTime?: number; center?: [number, number] }) {
     if (o.art !== undefined) state.art = o.art;
     if (o.size !== undefined && o.size !== state.size) { state.size = o.size; buildTown(o.size); }
     Object.assign(state, o);
@@ -658,9 +721,14 @@ window.addEventListener('resize', resize);
     if (o.zoom !== undefined) state.targetZoom = o.zoom;
     if (o.center) centerOn(o.center[0], o.center[1]);
     if (o.tripTime !== undefined && trip) { tripT = o.tripTime; dealt = tripT >= dealTime(trip); }
+    if (o.changeTime !== undefined && change) {
+      change.t = o.changeTime;
+      if (change.swapped) farmBorn = state.clock - (change.t - CHANGE.SWAP);
+    }
     renderBarn();
   },
   send: startTrip,
+  transform: startChange,
   looks: () => farmArt(state.art).looks.slice(),
   times: () => (trip ? { arrive: trip.arrive, deal: dealTime(trip), total: tripDuration(trip), door: trip.door } : null),
 };

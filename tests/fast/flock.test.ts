@@ -4,6 +4,7 @@ import {
   dealTime, facingToward, findRoute, gateTiles, planTrip, sampleTrip, tilesBeside, tripDuration, type SheepState,
 } from '../../src/view/farms/flock.ts';
 import { ITEM_ART } from '../../src/view/farms/items.ts';
+import { CHANGE, planChange, sampleChange } from '../../src/view/farms/transform.ts';
 
 const N = 18;
 
@@ -77,4 +78,21 @@ test('sheep appear at the gate, the lead takes the item at the deal, and all are
     }
   }
   assert.equal(sampleTrip(trip, tripDuration(trip) + 0.01, out), 0);
+});
+
+test('a changing farm scatters its sheep outward, facing the way they run, and they are gone by the end', () => {
+  for (const size of [2, 3, 4]) {
+    const fp = { x: 5, y: 5, size }, cx = 5 + size / 2, cy = 5 + size / 2, change = planChange(fp, 17 * size);
+    const out: SheepState[] = [];
+    assert.equal(sampleChange(change, 0, out), 0, 'nobody runs before the dust rises');
+    const seen = sampleChange(change, CHANGE.SCATTER + 0.6, out);
+    assert.ok(seen > 0);
+    for (let i = 0; i < seen; i++) {
+      const s = out[i], dx = s.x - cx, dy = s.y - cy;
+      const away = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 1 : 3) : (dy > 0 ? 2 : 0);
+      assert.equal(s.dir, away, `sheep at ${s.x.toFixed(2)},${s.y.toFixed(2)} faces away from the plot`);
+      assert.equal(s.carry, 0);
+    }
+    assert.equal(sampleChange(change, CHANGE.END, out), 0, 'all gone by the end');
+  }
 });
