@@ -8,8 +8,8 @@ import { backBox, backDot, backLine, bars, inked, nearU, nearV, polygon, quad3, 
 export const STADIUM_ORGAN_CARTRIDGE: ItemArt = {
   art: ITEM_ART.STADIUM_ORGAN_CARTRIDGE,
 
-  carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), h = 0.022 * k, top = z + h, dz = 0.002 * k;
+  carry(p, x, y, z, angle, k0) {
+    const k = k0 * 1.15, at = onBack(x, y, angle, k), h = 0.022 * k, top = z + h, dz = 0.002 * k;
     flatQuad(p, at, z + 0.002 * k, -0.047, -0.022, -0.036, 0.022, p.col('#2f5b3b'));
     backBox(p, at, z, -0.037, -0.031, 0.037, 0.031, h, '#e8781a', '#f8a548');
     flatQuad(p, at, top + dz, -0.021, -0.022, 0.021, 0.022, p.col('#f7efdc'));

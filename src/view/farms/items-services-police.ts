@@ -38,7 +38,7 @@ export const EVIDENCE_CASH_BAG: ItemArt = {
     bag.quadraticCurveTo(-27, 40, -27, 31);
     bag.bezierCurveTo(-29, 14, -27, -12, -26, -37);
     bag.closePath();
-    g.fillStyle = ramp(g, -26, -37, 26, 40, 'rgba(238,246,252,0.7)', 'rgba(200,222,238,0.58)', 'rgba(150,182,206,0.66)');
+    g.fillStyle = ramp(g, -26, -37, 26, 40, 'rgba(228,242,253,0.78)', 'rgba(186,216,240,0.66)', 'rgba(132,174,210,0.74)');
     g.fill(bag);
     g.strokeStyle = INK;
     g.lineWidth = 1.6;

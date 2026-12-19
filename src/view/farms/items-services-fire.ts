@@ -8,8 +8,8 @@ import { FLAT, backBox, backDot, backLine, glow, inked, nearU, nearV, polygon, q
 export const PANCAKE_FUNDRAISER_CASHBOX: ItemArt = {
   art: ITEM_ART.PANCAKE_FUNDRAISER_CASHBOX,
 
-  carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), h = 0.03 * k, top = z + h;
+  carry(p, x, y, z, angle, k0) {
+    const k = k0 * 1.15, at = onBack(x, y, angle, k), h = 0.03 * k, top = z + h;
     const u0 = -0.042, u1 = 0.038, v0 = -0.033, v1 = 0.033;
     // The lid swung well back, so the brochure shows from behind too.
     const drawLid = () => {
@@ -117,8 +117,8 @@ export const PANCAKE_FUNDRAISER_CASHBOX: ItemArt = {
 export const STATION_KARAOKE_MACHINE: ItemArt = {
   art: ITEM_ART.STATION_KARAOKE_MACHINE,
 
-  carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), h = 0.05 * k, nv = nearV(p, at), nu = nearU(p, at);
+  carry(p, x, y, z, angle, k0) {
+    const k = k0 * 1.25, at = onBack(x, y, angle, k), h = 0.05 * k, nv = nearV(p, at), nu = nearU(p, at);
     const u0 = -0.038, u1 = 0.028, v0 = -0.03, v1 = 0.03;
     backBox(p, at, z, u0, v0, u1, v1, h, '#8646c4', '#a974de');
     const vs = (nv > 0 ? v1 : v0) + nv * 0.0006;
@@ -132,6 +132,9 @@ export const STATION_KARAOKE_MACHINE: ItemArt = {
       soot.push(sx, sy, z + h * f);
     }
     p.poly(soot, p.rgba('#1b1418', 0.72));
+    if (p.B * k >= 96) {
+      quad3(p, at, [us, sv * 0.005, z + h * 0.36], [us, sv * 0.027, z + h * 0.5], [us, sv * 0.027, z + h * 0.62], [us, sv * 0.005, z + h * 0.48], p.col('#c9ccd1'));
+    }
     // The microphone lying on top, its head forward, and the handle on top.
     if (p.B * k >= 64) backLine(p, at, -0.03, -0.018, z + h + 0.003 * k, -0.03, 0.018, z + h + 0.003 * k, p.col('#2a2233'), 0.006, k);
     backLine(p, at, -0.02, 0.01, z + h + 0.005 * k, 0.008, 0.01, z + h + 0.005 * k, p.col('#1f1c24'), 0.009, k);
