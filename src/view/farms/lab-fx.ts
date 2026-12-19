@@ -105,8 +105,8 @@ function paintVent(p: Painter, variant: number): void {
   const L = labLayout(2 + (variant >> 4)), v = L.vents[variant & 15];
   if (!v || !p.visible(v.side)) return;
   const [, , nx, ny] = ventAt(L, v);
-  softPuff(p, 0.5 + nx * 0.14, 0.5 + ny * 0.14, 0.006, 0.26, '90,255,140', 0.34);
-  softPuff(p, 0.5 + nx * 0.01, 0.5 + ny * 0.01, 0.13, 0.13, '150,255,185', 0.5, 0.85);
+  softPuff(p, 0.5 + nx * 0.14, 0.5 + ny * 0.14, 0.006, 0.26, '90,255,140', 0.42);
+  softPuff(p, 0.5 + nx * 0.01, 0.5 + ny * 0.01, 0.13, 0.13, '150,255,185', 0.6, 0.85);
 }
 
 // The green pool on the ground round the block at night, kept off the buildings themselves.
@@ -116,7 +116,7 @@ function paintPool(p: Painter, size: number): void {
   g.save();
   clipBehind(p, occluders(size), -o, -o, 0, 0, true);
   const cx = B.x + B.w / 2 + o, cy = B.y + B.d / 2 + o, r = Math.max(B.w, B.d) / 2 + 0.85;
-  softPuff(p, cx, cy, 0.004, r, '70,255,130', 0.3);
+  softPuff(p, cx, cy, 0.004, r, '70,255,130', 0.38);
   g.restore();
 }
 
@@ -126,7 +126,7 @@ function paintRoof(p: Painter, size: number): void {
   const L = labLayout(size), o = (p.size - size) / 2;
   for (const [x, y, w, d] of L.slits) {
     const n = Math.max(2, Math.round(w / 0.22));
-    for (let k = 0; k < n; k++) softPuff(p, x + o + w * (k + 0.5) / n, y + o + d / 2, 0.03, 0.2, '120,255,170', 0.28, 0.6);
+    for (let k = 0; k < n; k++) softPuff(p, x + o + w * (k + 0.5) / n, y + o + d / 2, 0.03, 0.2, '120,255,170', 0.34, 0.6);
   }
   const B = L.block;
   softPuff(p, B.x + o + B.w / 2, B.y + o + B.d / 2, 0.12, Math.max(B.w, B.d) * 0.55, '90,255,150', 0.12, 0.7);
@@ -158,7 +158,7 @@ function put(out: FxItem[], k: number, x: number, y: number, z: number, alpha: n
 export function labFx(f: FxFrame, out: FxItem[]): number {
   const size = f.size, L = labLayout(size), B = L.block, lit = f.night > 0.02 && f.lights, hum = surge(f.t);
   let k = 0;
-  if (lit) put(out, k++, size / 2, size / 2, 0, clamp(0.72 + 0.08 * Math.sin(f.t * 0.7) + 0.3 * hum, 0, 1), propLook(LAB_PROP.POOL, size, size + 2, 0, 0));
+  if (lit) put(out, k++, size / 2, size / 2, 0, clamp(0.55 + 0.08 * Math.sin(f.t * 0.7) + 0.45 * hum, 0, 1), propLook(LAB_PROP.POOL, size, size + 2, 0, 0));
   const banks = fogBanks(size), fog = LAB_PROP.FOG + size - 2, frame = f.lights ? 0 : 1;
   for (let i = 0; i < banks.length; i++) {
     const b = banks[i], a = bankAlpha(b.s, b.len, b.phase, b.seed, f.t);
@@ -169,9 +169,9 @@ export function labFx(f: FxFrame, out: FxItem[]): number {
     const vents = ventSpots(size);
     for (let j = 0; j < vents.length; j++) {
       const v = vents[j];
-      put(out, k++, v.x, v.y, 0, clamp(0.45 + 0.35 * wave(f.t, 0, v.phase) + 0.4 * hum, 0, 1), propLook(LAB_PROP.VENT, (size - 2) * 16 + j, 1, 0, 0));
+      put(out, k++, v.x, v.y, 0, clamp(0.38 + 0.3 * wave(f.t, 0, v.phase) + 0.45 * hum, 0, 1), propLook(LAB_PROP.VENT, (size - 2) * 16 + j, 1, 0, 0));
     }
-    put(out, k++, size / 2, size / 2, B.h + 0.01, clamp(0.6 + 0.12 * Math.sin(f.t * 1.1) + 0.4 * hum, 0, 1), propLook(LAB_PROP.ROOF, size, size, 0, 0));
+    put(out, k++, size / 2, size / 2, B.h + 0.01, clamp(0.48 + 0.1 * Math.sin(f.t * 1.1) + 0.52 * hum, 0, 1), propLook(LAB_PROP.ROOF, size, size, 0, 0));
   }
   if (frac(f.t / BLINK) < 0.16 && (lit || f.night < 0.5)) {
     const A = L.antenna;
