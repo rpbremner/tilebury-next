@@ -27,10 +27,11 @@ function paperClip(g: CanvasRenderingContext2D, h: number): void {
 export const PENTHOUSE_NOISE_WAIVER: ItemArt = {
   art: ITEM_ART.PENTHOUSE_NOISE_WAIVER,
 
-  // Lying flat: a long cream page with the drumstick clipped across it, and at close zoom the
-  // gold clip and the muddy hoof smear on the signature line.
+  // Lying flat, a little larger than life so it reads on the sheep: a long cream page with the
+  // drumstick clipped across it, and at close zoom the gold clip and the muddy hoof smear on the
+  // signature line.
   carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k);
+    const at = onBack(x, y, angle, k * 1.2);
     const z1 = z + 0.003 * k;
     backBox(p, at, -0.056, -0.033, 0.056, 0.033, z, z1, '#e6dcc0', '#f8f1df');
     if (p.B * k >= 72) {
@@ -81,7 +82,7 @@ export const PENTHOUSE_NOISE_WAIVER: ItemArt = {
     g.strokeStyle = '#3a3530';
     g.lineWidth = 0.9;
     g.beginPath(); g.moveTo(42, 81); g.lineTo(68, 81); g.stroke();
-    hoofSmear(g, 59, 78.5, 4.6, -0.15);
+    hoofSmear(g, 58, 78.5, 6.2, -0.15, 'rgba(88,56,28,0.95)');
     // The drumstick under the clip.
     drumstick(g, 12, 40, 92, 8, 5);
     g.save();
@@ -136,11 +137,11 @@ export const ROOFTOP_SATELLITE_DISH: ItemArt = {
       rimPoly(DISH_R * 0.62, -0.01, p.col('#d9dde3'));
       arm();
     } else {
-      arm();
-      rimPoly(DISH_R, 0, p.col('#e7e9ed'));
-      rimPoly(DISH_R * 0.94, -0.006, p.col('#c8ccd3'));
-      const [bx, by] = at(uc - 0.014 * ca, 0);
-      p.disc(bx, by, z + (DISH_Z + 0.014 * sa) * k, 0.012 * k, p.col('#8a909a'));
+      rimPoly(DISH_R, 0, p.col('#eceef1'));
+      rimPoly(DISH_R * 0.82, -0.014, p.col('#c3c8cf'));
+      rimPoly(DISH_R * 0.5, -0.02, p.col('#b1b7c0'));
+      const [bx, by] = at(uc - 0.024 * ca, 0);
+      p.disc(bx, by, z + (DISH_Z + 0.024 * sa) * k, 0.011 * k, p.col('#7e848e'));
       mast();
     }
     g.lineCap = 'butt';
@@ -153,15 +154,20 @@ export const ROOFTOP_SATELLITE_DISH: ItemArt = {
     g.lineJoin = 'round';
     g.lineCap = 'round';
     iconShadow(g, 44, 91, 30, 6);
-    // Wall bracket and mast.
-    fillStroke(g, roundRectPath(22, 82, 30, 9, 1.5), linear(g, 22, 82, 52, 91, [[0, '#b8bec8'], [1, '#6c727d']]), 1.2);
+    // Roof plate and an angled mast up to the dish's back.
+    fillStroke(g, roundRectPath(8, 83, 30, 8, 1.5), linear(g, 8, 83, 38, 91, [[0, '#b8bec8'], [1, '#6c727d']]), 1.2);
     g.fillStyle = '#4b505a';
-    for (const bx of [27, 47]) { g.beginPath(); g.arc(bx, 86.5, 1.4, 0, Math.PI * 2); g.fill(); }
-    fillStroke(g, roundRectPath(33, 46, 7, 38, 2), linear(g, 33, 0, 40, 0, [[0, '#d5dae1'], [1, '#7c838e']]), 1.2);
+    for (const bx of [13, 33]) { g.beginPath(); g.arc(bx, 87, 1.4, 0, Math.PI * 2); g.fill(); }
+    g.strokeStyle = INK; g.lineWidth = 7.4;
+    g.beginPath(); g.moveTo(23, 85); g.lineTo(38, 50); g.stroke();
+    g.strokeStyle = '#a3aab5'; g.lineWidth = 5;
+    g.beginPath(); g.moveTo(23, 85); g.lineTo(38, 50); g.stroke();
+    g.strokeStyle = 'rgba(235,240,246,0.85)'; g.lineWidth = 1.2;
+    g.beginPath(); g.moveTo(22, 83); g.lineTo(36, 50.5); g.stroke();
     // The dish's back, then its bowl.
     g.save();
     g.translate(50, 42);
-    g.rotate(0.16);
+    g.rotate(0.3);
     const shell = new Path2D();
     shell.ellipse(-5, 0, 17, 35, 0, 0, Math.PI * 2);
     fillStroke(g, shell, linear(g, -22, -35, 12, 35, [[0, '#ffffff'], [1, '#aeb5bf']]), 1.5);
@@ -188,12 +194,16 @@ export const ROOFTOP_SATELLITE_DISH: ItemArt = {
       g.beginPath(); g.moveTo(-9, 0); g.lineTo(6, 1); g.stroke();
       g.restore();
     }
-    // The feed arm and its head at the focus.
-    g.strokeStyle = INK; g.lineWidth = 3.8;
-    g.beginPath(); g.moveTo(2, 33); g.quadraticCurveTo(22, 22, 30, 2); g.stroke();
-    g.strokeStyle = '#9aa1ab'; g.lineWidth = 2.2;
-    g.beginPath(); g.moveTo(2, 33); g.quadraticCurveTo(22, 22, 30, 2); g.stroke();
-    fillStroke(g, roundRectPath(25, -5, 10, 9, 2), linear(g, 25, -5, 35, 4, [[0, '#6e7480'], [1, '#2c3038']]), 1.2);
+    // The feed arm and its head at the focus, light enough to show on a dark panel.
+    g.strokeStyle = INK; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(2, 33); g.quadraticCurveTo(24, 24, 31, 3); g.stroke();
+    g.strokeStyle = '#c9ced6'; g.lineWidth = 3.8;
+    g.beginPath(); g.moveTo(2, 33); g.quadraticCurveTo(24, 24, 31, 3); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,0.8)'; g.lineWidth = 1.1;
+    g.beginPath(); g.moveTo(3.5, 31.2); g.quadraticCurveTo(23, 22.6, 29.5, 4); g.stroke();
+    fillStroke(g, roundRectPath(23, -8, 16, 13, 3), linear(g, 23, -8, 39, 5, [[0, '#e3e7ec'], [1, '#8b929d']]), 1.4);
+    g.fillStyle = '#2a2e35';
+    g.beginPath(); g.ellipse(23.5, -1.5, 2.2, 5, 0, 0, Math.PI * 2); g.fill();
     g.restore();
     g.restore();
   },
@@ -202,10 +212,10 @@ export const ROOFTOP_SATELLITE_DISH: ItemArt = {
 export const DENIED_FLOOR_LEASE_RIDER: ItemArt = {
   art: ITEM_ART.DENIED_FLOOR_LEASE_RIDER,
 
-  // Lying flat: a cream page with a brass button panel fixed to it, and at close zoom its two
-  // columns of buttons with one dark empty socket.
+  // Lying flat, a little larger than life: a cream page with a brass button panel fixed to it,
+  // and at close zoom its two columns of buttons with one dark empty socket.
   carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k);
+    const at = onBack(x, y, angle, k * 1.2);
     const z1 = z + 0.003 * k, z2 = z1 + 0.005 * k;
     backBox(p, at, -0.052, -0.036, 0.052, 0.036, z, z1, '#e6dcc0', '#f8f1df');
     backBox(p, at, -0.04, -0.019, 0.04, 0.019, z1, z2, '#b8892f', '#e2b64e');

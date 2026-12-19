@@ -25,23 +25,23 @@ export const HALLWAY_PRACTICE_PAD: ItemArt = {
   carry(p, x, y, z, angle, k) {
     const at = onBack(x, y, angle, k);
     const g = p.g as CanvasRenderingContext2D;
-    const [cx, cy] = at(0, 0), h = 0.01 * k;
-    p.cylinder(cx, cy, z, z + h, 0.045 * k, '#9aa1ab');
-    p.disc(cx, cy, z + h + 0.0005, 0.035 * k, p.col('#1e2025'));
+    const [cx, cy] = at(0, 0), h = 0.012 * k;
+    p.cylinder(cx, cy, z, z + h, 0.05 * k, '#9aa1ab');
+    p.disc(cx, cy, z + h + 0.0005, 0.04 * k, p.col('#1e2025'));
     if (p.B * k >= 96) {
-      for (const [u, v] of [[0.012, -0.012], [-0.014, 0.006]]) {
+      for (const [u, v] of [[-0.018, -0.012], [-0.02, 0.012]]) {
         const [hx, hy] = at(u, v);
-        p.disc(hx, hy, z + h + 0.001, 0.005 * k, p.rgba('#b8bcc6', 0.45));
+        p.disc(hx, hy, z + h + 0.001, 0.0055 * k, p.rgba('#b8bcc6', 0.5));
       }
     }
-    const w = Math.max(1, p.B * 0.0085 * k), zs = z + h + 0.004 * k;
+    const w = Math.max(1, p.B * 0.0065 * k), zs = z + h + 0.004 * k;
     g.lineCap = 'round';
-    for (const [u0, v0, u1, v1] of [[-0.058, -0.034, 0.05, 0.03], [-0.052, 0.036, 0.056, -0.03]]) {
+    for (const [u0, v0, u1, v1] of [[-0.024, -0.042, 0.066, 0.032], [-0.024, 0.042, 0.066, -0.032]]) {
       backLine(p, at, u0, v0, zs, u1, v1, zs, p.col('#6e4a22'), w + Math.max(0.8, w * 0.35));
       backLine(p, at, u0, v0, zs, u1, v1, zs, p.col('#dcb274'), w);
     }
     g.lineCap = 'butt';
-    backPoly(p, at, z + h + 0.002 * k, [0.016, 0.022, 0.034, 0.022, 0.034, 0.04, 0.016, 0.04], p.col('#f4d64a'));
+    backPoly(p, at, z + h + 0.002 * k, [-0.044, 0.018, -0.026, 0.018, -0.026, 0.036, -0.044, 0.036], p.col('#f4d64a'));
   },
 
   // A round practice pad: black rubber on a gray base with a light rim, hoof scuffs on the
@@ -72,12 +72,12 @@ export const HALLWAY_PRACTICE_PAD: ItemArt = {
     g.ellipse(cx, cy - 0.6, rx * 0.72, ry * 0.68, 0, Math.PI * 1.05, Math.PI * 1.55);
     g.stroke();
     if (px >= 60) {
-      hoofScuff(g, 36, 40, -0.5, 'rgba(190,196,206,0.42)');
-      hoofScuff(g, 53, 35, 0.2, 'rgba(190,196,206,0.38)');
-      hoofScuff(g, 66, 44, 0.7, 'rgba(190,196,206,0.34)');
+      hoofScuff(g, 32, 43, -0.5, 'rgba(196,202,212,0.5)');
+      hoofScuff(g, 47, 34, 0.2, 'rgba(196,202,212,0.46)');
+      hoofScuff(g, 46, 50, 0.6, 'rgba(196,202,212,0.42)');
     }
-    drumstick(g, 12, 82, 84, 32, 5);
-    drumstick(g, 18, 34, 90, 78, 5);
+    drumstick(g, 20, 86, 90, 44, 4.2);
+    drumstick(g, 36, 42, 92, 84, 4.2);
     stickyNote(g, 80, 27, 18, 0.22, px);
     g.restore();
   },
@@ -206,9 +206,9 @@ export const TENANT_HANDBOOK: ItemArt = {
       backLine(p, at, -0.014, -0.004, z1 + 0.001, -0.022, -0.004, z1 + 0.001, p.col('#2f4f86'), w);
     }
     const [cx, cy] = at(0.022, 0.012);
-    p.disc(cx, cy, z1 + 0.0006, 0.013 * k, p.col('#efe4c6'));
-    p.cylinder(cx, cy, z1, z1 + 0.024 * k, 0.0085 * k, '#f3ead2');
-    const ft = z1 + 0.024 * k;
+    p.disc(cx, cy, z1 + 0.0006, 0.015 * k, p.col('#efe4c6'));
+    p.cylinder(cx, cy, z1, z1 + 0.026 * k, 0.0105 * k, '#f3ead2');
+    const ft = z1 + 0.026 * k;
     if (p.night) p.disc(cx, cy, ft + 0.008 * k, 0.016 * k, 'rgba(255,196,96,0.35)');
     const g = p.g as CanvasRenderingContext2D;
     const fx = p.X(cx, cy), fy = p.Y(cx, cy, ft + 0.002 * k), fr = Math.max(1, 0.0055 * k * p.S);
@@ -282,10 +282,10 @@ export const TENANT_HANDBOOK: ItemArt = {
     g.fillStyle = '#fff8e8';
     for (const [dx, len] of [[-4.5, 7], [1.5, 10], [4.8, 5]]) {
       g.beginPath();
-      g.moveTo(dx - 1.3, top + 1);
-      g.lineTo(dx - 1.3, top + len);
-      g.arc(dx, top + len, 1.3, Math.PI, 0, true);
-      g.lineTo(dx + 1.3, top + 1);
+      g.moveTo(sx + dx - 1.3, top + 1);
+      g.lineTo(sx + dx - 1.3, top + len);
+      g.arc(sx + dx, top + len, 1.3, Math.PI, 0, true);
+      g.lineTo(sx + dx + 1.3, top + 1);
       g.fill();
     }
     g.fillStyle = '#e7dbb9';

@@ -18,105 +18,105 @@ function raggedEdge(path: Path2D, x: number, y0: number, y1: number, down: boole
 export const HALF_A_DUET_SONGBOOK: ItemArt = {
   art: ITEM_ART.HALF_A_DUET_SONGBOOK,
 
-  // Lying flat: the navy board, the half page with its staves, the sawn edge along one side and
-  // at close zoom the clerk's red stamp.
+  // Lying flat, cover up: navy boards around a cream block of pages, the sawn edge along the
+  // spine side, and at close zoom the gold stave on the cover and the clerk's red stamp.
   carry(p, x, y, z, angle, k) {
     const at = onBack(x, y, angle, k);
-    const z1 = z + 0.006 * k, z2 = z + 0.012 * k;
-    backBox(p, at, -0.05, -0.038, 0.05, 0.034, z, z1, '#2f4a8c', '#3a58a0');
-    backBox(p, at, -0.045, -0.033, 0.045, 0.034, z1, z2, '#e9dfc4', '#f7f0dc');
+    const z1 = z + 0.003 * k, z2 = z + 0.014 * k, z3 = z + 0.018 * k;
+    backBox(p, at, -0.052, -0.04, 0.052, 0.034, z, z1, '#2a4382');
+    backBox(p, at, -0.049, -0.037, 0.049, 0.034, z1, z2, '#e9dfc4', '#f7f0dc', [undefined, undefined, '#d8c49a']);
+    backBox(p, at, -0.052, -0.04, 0.052, 0.034, z2, z3, '#2f4a8c', '#3656a0', [undefined, undefined, '#cdb88e']);
     // The raw sawn edge along the spine side.
-    const rag: number[] = [-0.05, 0.026];
-    for (let i = 0; i <= 10; i++) rag.push(-0.05 + i * 0.01, i % 2 ? 0.038 : 0.031);
-    rag.push(0.05, 0.026);
-    backPoly(p, at, z2 + 0.0005, rag, p.col('#cdb88e'));
+    const rag: number[] = [-0.052, 0.027];
+    for (let i = 0; i <= 10; i++) rag.push(-0.052 + i * 0.0104, i % 2 ? 0.038 : 0.031);
+    rag.push(0.052, 0.027);
+    backPoly(p, at, z3 + 0.0005, rag, p.col('#d8c49a'));
     if (p.B * k >= 72) {
-      for (const u of [-0.03, -0.008, 0.014]) backPoly(p, at, z2 + 0.0008, [u, -0.029, u + 0.011, -0.029, u + 0.011, 0.027, u, 0.027], p.rgba('#3c3f5c', 0.4));
+      const w = Math.max(0.6, p.B * 0.0028 * k);
+      for (const u of [-0.002, 0.005, 0.012]) backLine(p, at, u, -0.033, z3 + 0.0006, u, 0.03, z3 + 0.0006, p.col('#e2c26a'), w);
     }
-    backPoly(p, at, z2 + 0.001, [0.022, -0.026, 0.042, -0.026, 0.042, 0.002, 0.022, 0.002], p.rgba('#c42428', 0.85));
-    if (p.B * k >= 96) backPoly(p, at, z2 + 0.0012, [0.026, -0.022, 0.038, -0.022, 0.038, -0.002, 0.026, -0.002], p.col('#f7f0dc'));
+    backPoly(p, at, z3 + 0.001, [-0.036, -0.03, -0.014, -0.03, -0.014, -0.004, -0.036, -0.004], p.rgba('#e8403c', 0.9));
+    if (p.B * k >= 96) backPoly(p, at, z3 + 0.0012, [-0.032, -0.026, -0.018, -0.026, -0.018, -0.008, -0.032, -0.008], p.col('#2f4a8c'));
   },
 
-  // The right-hand half of an open songbook: a navy board, a page of staves sliced off at the
-  // sawn spine, sawdust below the cut and the clerk's red stamp.
+  // One half of a navy hardback songbook, sawed down the spine: the cover's gold frame and stave
+  // stop at the ragged cut, the pages show along its edges, sawdust lies below, and the clerk's
+  // red stamp sits on the cover.
   icon(g, px) {
     g.save();
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    iconShadow(g, 54, 89, 36, 7);
+    iconShadow(g, 54, 90, 36, 7);
     g.translate(52, 50);
     g.rotate(-0.1);
     g.translate(-52, -50);
-    // The board's thickness, then the board.
-    const side = new Path2D();
-    side.moveTo(80, 10); side.lineTo(82.5, 13); side.lineTo(82.5, 89); side.lineTo(29.5, 89); side.lineTo(27, 86); side.lineTo(80, 86);
-    side.closePath();
-    fillStroke(g, side, '#17234a', 1.2);
-    const board = new Path2D();
-    board.moveTo(26, 10);
-    board.lineTo(78, 10);
-    board.quadraticCurveTo(80, 10, 80, 12);
-    board.lineTo(80, 84);
-    board.quadraticCurveTo(80, 86, 78, 86);
-    board.lineTo(27, 86);
-    raggedEdge(board, 25, 10, 86, false);
-    board.closePath();
-    fillStroke(g, board, linear(g, 26, 10, 80, 86, [[0, '#4a6bb5'], [0.5, '#2f4a8c'], [1, '#1d2d5e']]), 1.5);
-    g.strokeStyle = 'rgba(160,190,240,0.55)';
-    g.lineWidth = 1;
-    g.beginPath(); g.moveTo(30, 11.6); g.lineTo(77, 11.6); g.moveTo(78.4, 13); g.lineTo(78.4, 40); g.stroke();
-    // Page block edges, then the top page.
-    g.fillStyle = '#d8ccae';
-    g.fillRect(30, 79, 46, 3.2);
-    g.fillRect(73.4, 16, 2.8, 65);
-    const page = new Path2D();
-    page.moveTo(29, 14);
-    page.lineTo(73, 14);
-    page.lineTo(73, 79);
-    page.lineTo(29, 79);
-    raggedEdge(page, 28.5, 14, 79, false);
-    page.closePath();
-    fillStroke(g, page, linear(g, 30, 14, 74, 80, [[0, '#fffaf0'], [1, '#e8dcc0']]), 0.9, '#8f8266');
-    // The sawn edge: raw board and paper fibers.
-    g.strokeStyle = '#d9c49a';
-    g.lineWidth = 2.2;
-    g.beginPath();
-    g.moveTo(25 + RAGGED[0], 10);
-    raggedEdgeStroke(g, 25.6, 10, 86);
-    g.stroke();
-    // Staves cut off at the spine, with notes.
-    g.save();
-    g.clip(page);
-    for (let s = 0; s < 4; s++) {
-      const y0 = 22 + s * 14.5;
-      if (px >= 60) {
-        g.strokeStyle = 'rgba(52,52,72,0.75)';
-        g.lineWidth = 0.75;
-        for (let l = 0; l < 5; l++) { g.beginPath(); g.moveTo(24, y0 + l * 1.9); g.lineTo(71, y0 + l * 1.9); g.stroke(); }
-        g.fillStyle = '#26243a';
-        for (let n = 0; n < 4; n++) {
-          const nx = 36 + n * 9 + (s % 2) * 3, ny = y0 + ((n * 3 + s * 2) % 5) * 1.9 - 0.4;
-          g.beginPath(); g.ellipse(nx, ny, 1.9, 1.35, -0.4, 0, Math.PI * 2); g.fill();
-          g.fillRect(nx + 1.4, ny - 7.5, 0.8, 7.5);
-        }
-      } else {
-        g.fillStyle = 'rgba(52,52,80,0.4)';
-        g.fillRect(24, y0 - 0.4, 47, 8.4);
+    // The pages' edges and the back board, showing below and right of the cover.
+    const block = new Path2D();
+    block.moveTo(80, 10); block.lineTo(84.5, 14.5); block.lineTo(84.5, 90.5); block.lineTo(29, 90.5); block.lineTo(26.5, 86);
+    block.lineTo(80, 86); block.closePath();
+    fillStroke(g, block, '#ebe1c6', 1.3);
+    if (px >= 60) {
+      g.strokeStyle = 'rgba(150,135,100,0.6)';
+      g.lineWidth = 0.5;
+      for (const d of [1.4, 2.8]) {
+        g.beginPath(); g.moveTo(80 + d, 11 + d); g.lineTo(80 + d, 86 + d); g.lineTo(28 + d, 86 + d); g.stroke();
       }
     }
+    g.strokeStyle = '#1d2d5e';
+    g.lineWidth = 1.6;
+    g.beginPath(); g.moveTo(85, 15); g.lineTo(85, 90.5); g.lineTo(29.5, 90.5); g.stroke();
+    // The front board.
+    const cover = new Path2D();
+    cover.moveTo(26, 10);
+    cover.lineTo(78, 10);
+    cover.quadraticCurveTo(80, 10, 80, 12);
+    cover.lineTo(80, 84);
+    cover.quadraticCurveTo(80, 86, 78, 86);
+    cover.lineTo(27, 86);
+    raggedEdge(cover, 25, 10, 86, false);
+    cover.closePath();
+    fillStroke(g, cover, linear(g, 26, 10, 80, 86, [[0, '#5276c4'], [0.5, '#2f4a8c'], [1, '#1d2d5e']]), 1.5);
+    g.strokeStyle = 'rgba(170,198,245,0.6)';
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(30, 11.6); g.lineTo(77, 11.6); g.moveTo(78.4, 13); g.lineTo(78.4, 42); g.stroke();
+    // Gold frame and stave, sawn through with the spine.
+    g.save();
+    g.clip(cover);
+    g.strokeStyle = '#e2c26a';
+    g.lineWidth = 1.5;
+    g.strokeRect(14, 16.5, 59.5, 63);
+    if (px >= 60) {
+      g.lineWidth = 0.7;
+      g.strokeRect(11, 19.5, 59.5, 57);
+      for (let l = 0; l < 5; l++) { g.beginPath(); g.moveTo(14, 33 + l * 2.2); g.lineTo(66, 33 + l * 2.2); g.stroke(); }
+    } else {
+      g.fillStyle = 'rgba(226,194,106,0.8)';
+      g.fillRect(14, 32.5, 52, 9.6);
+    }
+    g.fillStyle = '#efd27e';
+    for (const [nx, ny] of [[34, 39.6], [46, 35.2], [58, 37.4]]) {
+      g.beginPath(); g.ellipse(nx, ny, 2.6, 1.9, -0.4, 0, Math.PI * 2); g.fill();
+      g.fillRect(nx + 1.9, ny - 9, 1.1, 9);
+    }
     g.restore();
-    stamp(g, 55, 69, 30, 12.5, -0.22, 'rgba(198,34,40,0.88)');
-    // Threads from the binding, and sawdust below the cut.
+    stamp(g, 53, 62, 32, 13, -0.2, 'rgba(236,64,58,0.95)');
+    // The sawn edge: raw board and paper fibers, and threads from the binding.
+    g.strokeStyle = '#dcc79c';
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.moveTo(25.6 + RAGGED[0], 10);
+    raggedEdgeStroke(g, 25.6, 10, 86);
+    g.stroke();
     if (px >= 60) {
       g.strokeStyle = '#f3ead2';
       g.lineWidth = 0.8;
       for (const [ty, dy] of [[26, -3], [48, 2.5], [70, -2]]) {
-        g.beginPath(); g.moveTo(26, ty); g.quadraticCurveTo(21, ty + dy, 19, ty + dy * 0.3); g.stroke();
+        g.beginPath(); g.moveTo(25, ty); g.quadraticCurveTo(20, ty + dy, 18, ty + dy * 0.3); g.stroke();
       }
     }
     g.restore();
     g.fillStyle = '#d6bd8a';
-    for (const [sx, sy, r] of [[20, 88, 1.6], [25, 91, 1.2], [16, 92, 1], [29, 93, 1.3], [12, 90, 0.8], [22, 94, 0.9]]) {
+    for (const [sx, sy, r] of [[20, 88, 1.6], [25, 92, 1.2], [16, 92, 1], [12, 89, 0.8], [21, 95, 0.9]]) {
       g.beginPath(); g.arc(sx, sy, r, 0, Math.PI * 2); g.fill();
     }
   },
@@ -134,13 +134,13 @@ export const EMPTIED_RENT_ENVELOPE: ItemArt = {
   // mouth and the landlord's blue handwriting.
   carry(p, x, y, z, angle, k) {
     const at = onBack(x, y, angle, k);
-    const z0 = z - 0.006 * k, top = z + 0.042 * k;
+    const z0 = z - 0.006 * k, top = z + 0.048 * k;
     const shade = uprightShade(p, at, 0, 0, 0, 1);
-    const outline: number[] = [-0.052, 0, z0, 0.052, 0, z0];
-    for (let i = 0; i <= 10; i++) outline.push(0.052 - i * 0.0104, 0, top + (i % 2 ? 0.003 : -0.001) * k);
-    backPoly3(p, at, outline, p.col('#9aa3b2'));
-    const face: number[] = [-0.049, 0, z0 + 0.002 * k, 0.049, 0, z0 + 0.002 * k];
-    for (let i = 0; i <= 10; i++) face.push(0.049 - i * 0.0098, 0, top - 0.002 * k + (i % 2 ? 0.003 : -0.001) * k);
+    const outline: number[] = [-0.056, 0, z0, 0.056, 0, z0];
+    for (let i = 0; i <= 10; i++) outline.push(0.056 - i * 0.0112, 0, top + (i % 2 ? 0.003 : -0.001) * k);
+    backPoly3(p, at, outline, p.col('#5f6a7e'));
+    const face: number[] = [-0.051, 0, z0 + 0.003 * k, 0.051, 0, z0 + 0.003 * k];
+    for (let i = 0; i <= 10; i++) face.push(0.051 - i * 0.0102, 0, top - 0.003 * k + (i % 2 ? 0.003 : -0.001) * k);
     backPoly3(p, at, face, p.col('#fbfaf6', shade + 0.08));
     if (p.B * k >= 72) {
       backLine(p, at, -0.045, 0, top - 0.004 * k, 0.045, 0, top - 0.004 * k, p.col('#4a5466'), Math.max(1, p.B * 0.005 * k));
@@ -195,15 +195,15 @@ export const EMPTIED_RENT_ENVELOPE: ItemArt = {
       g.lineWidth = 1.4;
       g.beginPath(); g.moveTo(-28, 15.5); g.quadraticCurveTo(0, 13.5, 24, 15); g.stroke();
     }
-    // The torn strip, curling away above the right end.
+    // The torn strip, still hanging on at the right end and curling up.
     const strip = new Path2D();
-    strip.moveTo(6, -21);
-    strip.bezierCurveTo(18, -25, 30, -24, 38, -29);
-    strip.bezierCurveTo(44, -33, 42, -40, 36, -38);
-    strip.bezierCurveTo(39, -36, 38, -32, 34, -31.5);
-    strip.bezierCurveTo(27, -28.5, 17, -29, 6.5, -24.5);
+    strip.moveTo(24, -11);
+    strip.bezierCurveTo(32, -12, 40, -13.5, 42.5, -21);
+    strip.bezierCurveTo(44, -27, 39, -30, 36, -26.5);
+    strip.bezierCurveTo(38.5, -26.5, 39.6, -23.5, 38.6, -20.5);
+    strip.bezierCurveTo(36.5, -15.6, 31, -14.4, 24, -14);
     strip.closePath();
-    fillStroke(g, strip, linear(g, 6, -38, 40, -21, [[0, '#ffffff'], [1, '#d3d9e2']]), 1.1);
+    fillStroke(g, strip, linear(g, 24, -30, 44, -11, [[0, '#ffffff'], [1, '#d3d9e2']]), 1.1);
     g.restore();
   },
 };
