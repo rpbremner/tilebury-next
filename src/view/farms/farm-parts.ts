@@ -319,10 +319,12 @@ export function farmhouse(m: FarmModel, o: HouseOpts, shadows: ShadowBox[]): voi
     const lo = side === 'n' || side === 's' ? x : y, hi = lo + (side === 'n' || side === 's' ? w : d);
     const shade = p.shadeOf(side);
     if (side === o.porch) {
+      // Porch windows are always lit at night when the farm is staffed: one-window calls all
+      // share the painter's first lit-or-not draw, which could leave the front dark.
       const mid = (lo + hi) / 2;
       p.wall(side, plane, mid - 0.045, mid + 0.045, 0, 0.21, p.col('#5d4130', shade));
-      p.windows(side, plane, lo + 0.05, mid - 0.07, 0.09, 0.27, 1, 1, { fx: 0.75, fz: 0.75, lit: 0.85 });
-      p.windows(side, plane, mid + 0.07, hi - 0.05, 0.09, 0.27, 1, 1, { fx: 0.75, fz: 0.75, lit: 0.85 });
+      p.windows(side, plane, lo + 0.05, mid - 0.07, 0.09, 0.27, 1, 1, { fx: 0.75, fz: 0.75, lit: 1 });
+      p.windows(side, plane, mid + 0.07, hi - 0.05, 0.09, 0.27, 1, 1, { fx: 0.75, fz: 0.75, lit: 1 });
     } else {
       p.windows(side, plane, lo + 0.05, hi - 0.05, 0.09, 0.27, Math.max(1, Math.round((hi - lo) / 0.22)), 1, { fx: 0.55, fz: 0.75, lit: 0.6 });
     }
