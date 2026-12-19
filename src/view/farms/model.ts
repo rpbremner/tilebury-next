@@ -31,6 +31,17 @@ export interface Part {
   draw(p: Painter): void;
 }
 
+// The art of one kind of farm building, for every size it comes in. farm-sprites.ts keeps the
+// list of them; the sheep farm (sheep-farm.ts) is the worked example.
+export interface FarmArt {
+  readonly art: number;                  // one of ART: the look's type
+  readonly name: string;                 // the building's name in the game
+  readonly looks: readonly string[];     // a name for each stage it draws, in order
+  height(size: number): number;          // sprite height in world units for its tallest look
+  paint(p: Painter, vc: number, size: number, stage: number): void;
+  massing(size: number, stage: number): number[][];   // boxes [x, y, w, d, h] for shadows and picking
+}
+
 export class FarmModel {
   readonly parts: Part[] = [];
   add(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, draw: (p: Painter) => void): void {

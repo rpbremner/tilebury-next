@@ -8,11 +8,25 @@ import {
 } from '../../core/look.ts';
 import { convexHull, rotX, rotY } from '../../core/util.js';
 import { renderSprite } from '../sprites.js';
-import { ART, LOOK_ANIMAL } from './model.ts';
-import { SHEEP_FARM_HEIGHT, paintSheepFarm, sheepFarmMassing } from './sheep-farm.ts';
+import { CROP_FARM_ART } from './crop-farm.ts';
+import { LIVESTOCK_FARM_ART } from './livestock-farm.ts';
+import { LOOK_ANIMAL, type FarmArt } from './model.ts';
+import { PETTING_FARM_ART } from './petting-farm.ts';
+import { SHEEP_FARM_ART } from './sheep-farm.ts';
 import { paintAnimalSprite } from './sheep.ts';
+import { WOOL_MILL_ART } from './wool-mill.ts';
 
 const SHADOW_DX = 0.3, SHADOW_DY = -0.45;   // as in sprites.js
+
+// Every farm building this module draws: the farms, then what a sheep farm can turn into.
+export const FARM_ARTS: readonly FarmArt[] = [SHEEP_FARM_ART, CROP_FARM_ART, LIVESTOCK_FARM_ART, WOOL_MILL_ART, PETTING_FARM_ART];
+const BY_ART = new Map<number, FarmArt>(FARM_ARTS.map((a) => [a.art, a]));
+
+export function farmArt(art: number): FarmArt {
+  const a = BY_ART.get(art);
+  if (!a) throw new RangeError(`no farm art ${art}`);
+  return a;
+}
 
 // A farm building's look: its art, size, growth stage and facing.
 export function farmLook(art: number, size: number, stage: number, facing: number, variant = 0): number {
@@ -22,23 +36,24 @@ export function farmLook(art: number, size: number, stage: number, facing: numbe
 // Whether this module paints the look (a farm building or an animal).
 export function ownsLook(look: number): boolean {
   const family = lookFamily(look);
-  return family === LOOK_ANIMAL || (family === LOOK_BUILDING && lookType(look) === ART.SHEEP_FARM);
+  return family === LOOK_ANIMAL || (family === LOOK_BUILDING && BY_ART.has(lookType(look)));
 }
 
 export function farmHeight(look: number): number {
-  return SHEEP_FARM_HEIGHT[lookSize(look)] || 1.6;
+  return farmArt(lookType(look)).height(lookSize(look));
 }
 
 export function paintFarmSprite(key: number, B: number): ReturnType<typeof renderSprite> {
   const look = spriteLook(key);
   if (lookFamily(look) === LOOK_ANIMAL) return paintAnimalSprite(key, B);
   const light = spriteLight(key), size = lookSize(look), stage = lookStage(look), vc = lookVariant(look);
-  return renderSprite(B, size, farmHeight(look), (p) => paintSheepFarm(p, vc, size, stage), light !== LIGHT_DAY,
+  const art = farmArt(lookType(look));
+  return renderSprite(B, size, art.height(size), (p) => art.paint(p, vc, size, stage), light !== LIGHT_DAY,
     light === LIGHT_LIT, lookType(look) * 97 + vc, lookFacing(look));
 }
 
 export function farmMassing(look: number): number[][] {
-  return sheepFarmMassing(lookSize(look), lookStage(look));
+  return farmArt(lookType(look)).massing(lookSize(look), lookStage(look));
 }
 
 const boxCache = new Map<number, number[][]>();

@@ -1,0 +1,52 @@
+// Pictures of the farm art for review, taken from the built preview in the installed Edge,
+// headless, so that several people can take them at once without sharing a browser. Build the
+// preview first (node preview/farms/build.ts), then:
+//   node preview/farms/shot.ts --art 14 --out <folder> [--zoom 110]
+// For the building with that art number (model.ts ART), it writes:
+//   gallery-day-r0.png to gallery-day-r3.png   every size and look by day, in the four rotations
+//   gallery-night-r0.png                       the same at night
+//   town-0.png, town-1.png and so on           the 3x3 in the preview town, one per look
+//   town-night.png                             its last look at night
+import { chromium } from 'playwright';
+import { mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const arg = (name: string, fallback: string): string => {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
+};
+const art = Number(arg('art', '16')), out = arg('out', join(HERE, 'out', 'shots')), zoom = Number(arg('zoom', '110'));
+mkdirSync(out, { recursive: true });
+
+interface Hook { set(o: object): void; looks(): string[] }
+const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'msedge', headless: true });
+const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+const problems: string[] = [];
+page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') problems.push(`${m.type()}: ${m.text()}`); });
+page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
+await page.goto(pathToFileURL(join(HERE, 'out', 'sheep-farm-preview.html')).href);
+await page.waitForFunction(() => 'tileburyPreview' in window);
+const set = async (o: object, wait = 350) => {
+  await page.evaluate((o) => (window as unknown as { tileburyPreview: Hook }).tileburyPreview.set(o), o);
+  await page.waitForTimeout(wait);
+};
+const town = { x: 400, y: 150, width: 800, height: 600 };
+
+await set({ auto: false, art, mode: 'gallery', speed: 0 });
+for (let rot = 0; rot < 4; rot++) {
+  await set({ rot });
+  await page.screenshot({ path: join(out, `gallery-day-r${rot}.png`) });
+}
+await set({ rot: 0, night: 1 });
+await page.screenshot({ path: join(out, 'gallery-night-r0.png') });
+const looks = await page.evaluate(() => (window as unknown as { tileburyPreview: Hook }).tileburyPreview.looks());
+for (let stage = 0; stage < looks.length; stage++) {
+  await set({ mode: 'town', night: 0, size: 3, stage, zoom, center: [4.5, 8.5] }, 500);
+  await page.screenshot({ path: join(out, `town-${stage}.png`), clip: town });
+}
+await set({ night: 1 });
+await page.screenshot({ path: join(out, 'town-night.png'), clip: town });
+console.log(JSON.stringify({ out, looks, problems }));
+await browser.close();

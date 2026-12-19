@@ -11,7 +11,7 @@ import {
   barn, farmhouse, fence, flowerDots, gate, hayStack, pasture, pond, postPile, shelter, trailer, trough,
   windPump, woolStack, yardLight, type BarnOpts, type HouseOpts, type ShadowBox,
 } from './farm-parts.ts';
-import { FarmModel, STAGE, paintParts, type Painter } from './model.ts';
+import { ART, FarmModel, STAGE, paintParts, type FarmArt, type Painter } from './model.ts';
 import { drawSheep, type Pose } from './sheep.ts';
 
 const FENCE_INSET = 0.08;
@@ -214,3 +214,10 @@ export function sheepFarmGate(size: number): { yardX: number; yardY: number; gat
 
 // How many sheep a farm of this size sends out to trade.
 export function flockSize(size: number): number { return size + 3; }
+
+export const SHEEP_FARM_ART: FarmArt = {
+  art: ART.SHEEP_FARM, name: 'Sheep Farm', looks: ['New plot', 'Growing', 'Grown', 'Flock out trading'],
+  height: (size) => SHEEP_FARM_HEIGHT[size],
+  paint: paintSheepFarm,
+  massing: sheepFarmMassing,
+};

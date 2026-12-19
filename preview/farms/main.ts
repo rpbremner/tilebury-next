@@ -11,7 +11,7 @@ import { DIRS } from '../../src/core/world.js';
 import { CanvasBackend, DUST, FrameList, GLOW, LEFT_EDGE, RIGHT_EDGE, type Context2D, type Sprite, type SpriteSource, type View } from '../../src/view/frame.ts';
 import { SpriteCache, pickBucket } from '../../src/view/sprite-cache.ts';
 import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, buildingShadowShapes, makeFlameSprite, makeGlowSprite } from '../../src/view/sprites.js';
-import { farmHeight, farmLook, farmShadowShapes, ownsLook, paintFarmSprite } from '../../src/view/farms/farm-sprites.ts';
+import { FARM_ARTS, farmArt, farmLook, farmShadowShapes, ownsLook, paintFarmSprite } from '../../src/view/farms/farm-sprites.ts';
 import { dealTime, facingToward, findRoute, gateTiles, planTrip, sampleTrip, tilesBeside, tripDuration, type SheepState, type Trip } from '../../src/view/farms/flock.ts';
 import { ITEM_ART, itemIcon } from '../../src/view/farms/items.ts';
 import { ART, STAGE } from '../../src/view/farms/model.ts';
@@ -28,7 +28,11 @@ const FIDDLE = {
   art: ITEM_ART.SECONDHAND_FIDDLE, name: 'Secondhand Fiddle',
   note: 'Pawn tag: "Sold by the bride, the morning after. No returns."',
 };
-const STAGE_NAMES = ['New plot', 'Growing', 'Grown', 'Flock out trading'];
+// Short names for the building picker.
+const SHORT: Readonly<Record<number, string>> = {
+  [ART.SHEEP_FARM]: 'Sheep', [ART.CROP_FARM]: 'Crops', [ART.LIVESTOCK_FARM]: 'Livestock',
+  [ART.WOOL_MILL]: 'Wool Mill', [ART.PETTING_FARM]: 'Petting Farm',
+};
 
 // ---- The town ----------------------------------------------------------------------
 
@@ -70,7 +74,7 @@ function buildTown(farmSize: number): void {
     place(b);
     if (type === BT.SHOP && x === 14 && y === 14) shop = b;
   }
-  farm = { id: id++, type: ART.SHEEP_FARM, variant: 0, x: 3, y: 10 - farmSize, size: farmSize, facing: facingToward(2), farm: true };
+  farm = { id: id++, type: state.art, variant: 0, x: 3, y: 10 - farmSize, size: farmSize, facing: facingToward(2), farm: true };
   place(farm);
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -108,7 +112,7 @@ const sprites = new PreviewSprites();
 const backend = new CanvasBackend(makeGlowSprite(), makeFlameSprite());
 const list = new FrameList();
 const state = {
-  mode: 'town' as 'town' | 'gallery',
+  mode: 'town' as 'town' | 'gallery', art: ART.SHEEP_FARM as number,
   size: 3, stage: STAGE.GROWN as number, rot: 0, zoom: 80, targetZoom: 80, night: 0, speed: 1,
   camU: 0, camV: 0, auto: true, clock: 0,
 };
@@ -168,6 +172,7 @@ function caption(text: string): void {
 
 function startTrip(): void {
   if (trip) return;
+  if (state.art !== ART.SHEEP_FARM) { caption('Only sheep farms trade. Choose "Sheep" under Building.'); return; }
   if (state.stage !== STAGE.GROWN) { caption('Only a grown farm sends its flock to trade. Choose "Grown" first.'); return; }
   const route = findRoute(N, isRoad, gateTiles(farm), tilesBeside(shop));
   if (!route) { caption('No road from the farm to the Shop.'); return; }
@@ -201,8 +206,9 @@ function showTrade(): void {
 }
 
 function renderBarn(): void {
+  const art = farmArt(state.art);
   document.getElementById('farmName')!.textContent = FARM_NAME;
-  document.getElementById('farmKind')!.textContent = `Sheep Farm, ${farm.size}x${farm.size}, ${STAGE_NAMES[state.stage].toLowerCase()}`;
+  document.getElementById('farmKind')!.textContent = `${art.name}, ${farm.size}x${farm.size}${art.looks.length > 1 ? `, ${art.looks[farmStage()].toLowerCase()}` : ''}`;
   const ul = document.getElementById('barnList')!;
   ul.innerHTML = '';
   if (!barnItems.size) { ul.innerHTML = '<li class="empty">Nothing yet</li>'; return; }
@@ -234,7 +240,7 @@ function update(dt: number): void {
     tripT += gdt;
     if (!dealt && tripT >= dealTime(trip)) { dealt = true; dustOver(trip.door[0] - 0.25, trip.door[1] - 0.25, 0.5, 10); }
     if (tripT >= tripDuration(trip)) finishTrip();
-  } else if (state.auto && state.stage === STAGE.GROWN) {
+  } else if (state.auto && state.art === ART.SHEEP_FARM && state.stage === STAGE.GROWN) {
     autoWait -= gdt;
     if (autoWait <= 0) startTrip();
   }
@@ -389,7 +395,7 @@ function drawGround(v: View & { T: number }, night: number): void {
 
 // ---- Drawing: the scene, back to front -------------------------------------------------
 
-function farmStage(): number { return trip ? STAGE.FLOCK_AWAY : state.stage; }
+function farmStage(): number { return trip ? STAGE.FLOCK_AWAY : Math.min(state.stage, farmArt(state.art).looks.length - 1); }
 function lookOf(bl: Bld): number {
   return bl.farm ? farmLook(bl.type, bl.size, farmStage(), bl.facing) : buildingLook(bl);
 }
@@ -511,18 +517,19 @@ function drawDirect(look: number, x: number, y: number, T: number, night: number
 function drawGallery(night: number): void {
   drawSky(night);
   setScreen();
-  const left = 296, right = W - 258, aw = Math.max(480, right - left), cw = aw / 4;
-  const sizes = [2, 3, 4], tall = sizes.map((s) => s / 2 + farmHeight(farmLook(ART.SHEEP_FARM, s, 2, 0)) * ZK + 0.3);
+  const art = farmArt(state.art), cols = Math.max(3, art.looks.length);
+  const left = 296, right = W - 258, aw = Math.max(480, right - left), cw = aw / cols;
+  const sizes = [2, 3, 4], tall = sizes.map((s) => s / 2 + art.height(s) * ZK + 0.3);
   const sheepRow = 230, labels = 30 * sizes.length;
   const T = Math.max(24, Math.min(cw / 4.7, (H - 30 - sheepRow - labels) / tall.reduce((a, b) => a + b, 0)));
   let y = 18;
   for (let k = 0; k < sizes.length; k++) {
     const s = sizes[k];
-    for (let stage = 0; stage < 4; stage++) {
+    for (let stage = 0; stage < art.looks.length; stage++) {
       const cx = left + cw * (stage + 0.5), top = y + (tall[k] - s / 2 - 0.15) * T;
       groundDiamond(cx, top, s, T);
-      drawDirect(farmLook(ART.SHEEP_FARM, s, stage, 0), cx, top, T, night);
-      label(`${s}x${s}, ${STAGE_NAMES[stage].toLowerCase()}`, cx, top + s * T / 2 + 22);
+      drawDirect(farmLook(art.art, s, stage, 0), cx, top, T, night);
+      label(`${art.name}, ${s}x${s}${art.looks.length > 1 ? `, ${art.looks[stage].toLowerCase()}` : ''}`, cx, top + s * T / 2 + 22);
     }
     y += tall[k] * T + 30;
   }
@@ -570,6 +577,26 @@ function seg(id: string, onPick: (v: string) => void): (v: string) => void {
 }
 
 const setMode = seg('mode', (v) => { state.mode = v as 'town' | 'gallery'; });
+
+// The building in the farm's plot, and the looks it can be shown in.
+function chooseArt(art: number): void {
+  state.art = art;
+  trip = null;
+  farm.type = art;
+  const looks = farmArt(art).looks, picks = art === ART.SHEEP_FARM ? looks.slice(0, 3) : looks;
+  if (state.stage >= picks.length) state.stage = picks.length - 1;
+  const stageSeg = document.getElementById('stage')!;
+  stageSeg.innerHTML = picks.map((name, i) => `<button data-v="${i}"${i === state.stage ? ' class="on"' : ''}>${name}</button>`).join('');
+  document.getElementById('stageRow')!.classList.toggle('hidden', picks.length < 2);
+  (document.getElementById('send') as HTMLButtonElement).disabled = art !== ART.SHEEP_FARM;
+  setArt(String(art));
+  renderBarn();
+}
+document.getElementById('art')!.innerHTML = FARM_ARTS.map((a) => `<button data-v="${a.art}">${SHORT[a.art] || a.name}</button>`).join('');
+const setArt = seg('art', (v) => {
+  chooseArt(Number(v));
+  dustOver(farm.x, farm.y, farm.size, 12 * farm.size);
+});
 seg('size', (v) => {
   const [x, y] = centerPoint();
   state.size = Number(v);
@@ -623,8 +650,10 @@ window.addEventListener('resize', resize);
 // Test hooks for scripted screenshots: tileburyPreview.set({...}), .send() and .times().
 (window as unknown as { tileburyPreview: object }).tileburyPreview = {
   set(o: Partial<typeof state> & { tripTime?: number; center?: [number, number] }) {
+    if (o.art !== undefined) state.art = o.art;
     if (o.size !== undefined && o.size !== state.size) { state.size = o.size; buildTown(o.size); }
     Object.assign(state, o);
+    if (o.art !== undefined || o.stage !== undefined) chooseArt(state.art);
     if (o.mode) setMode(o.mode);
     if (o.zoom !== undefined) state.targetZoom = o.zoom;
     if (o.center) centerOn(o.center[0], o.center[1]);
@@ -632,6 +661,7 @@ window.addEventListener('resize', resize);
     renderBarn();
   },
   send: startTrip,
+  looks: () => farmArt(state.art).looks.slice(),
   times: () => (trip ? { arrive: trip.arrive, deal: dealTime(trip), total: tripDuration(trip), door: trip.door } : null),
 };
 
@@ -640,7 +670,7 @@ window.addEventListener('resize', resize);
 resize();
 buildTown(state.size);
 centerOn(9, 11.8);
-renderBarn();
+chooseArt(state.art);
 let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
