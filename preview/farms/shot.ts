@@ -7,6 +7,10 @@
 //   gallery-night-r0.png                       the same at night
 //   town-0.png, town-1.png and so on           the 3x3 in the preview town, one per look
 //   town-night.png                             its last look at night
+// and for a building with animation (fx), the 3x3 in the town over a few seconds:
+//   fx-day-0.png to fx-day-3.png, fx-night-0.png to fx-night-3.png
+// and for one with an event (a launch), through the event by day and at night:
+//   event-day-0.png and on, event-night-0.png and on (whole window, sky included)
 import { chromium } from 'playwright';
 import { mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -20,7 +24,7 @@ const arg = (name: string, fallback: string): string => {
 const art = Number(arg('art', '16')), out = arg('out', join(HERE, 'out', 'shots')), zoom = Number(arg('zoom', '110'));
 mkdirSync(out, { recursive: true });
 
-interface Hook { set(o: object): void; looks(): string[] }
+interface Hook { set(o: object): void; looks(): string[]; event(): void; info(): { fx: boolean; event: string | null; length: number } }
 const browser = await chromium.launch({ channel: process.env.CI ? undefined : 'msedge', headless: true });
 const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
 const problems: string[] = [];
@@ -48,5 +52,28 @@ for (let stage = 0; stage < looks.length; stage++) {
 }
 await set({ night: 1 });
 await page.screenshot({ path: join(out, 'town-night.png'), clip: town });
-console.log(JSON.stringify({ out, looks, problems }));
+
+// Animation: the same moments every run, with the game clock paused and set by hand.
+const info = await page.evaluate(() => (window as unknown as { tileburyPreview: Hook }).tileburyPreview.info());
+const wide = { x: 300, y: 0, width: 1000, height: 900 };
+if (info.fx) {
+  for (const [light, night] of [['day', 0], ['night', 1]] as const) {
+    for (let i = 0; i < 4; i++) {
+      await set({ mode: 'town', night, size: 3, zoom: 90, center: [4.5, 7.6], speed: 0, clock: 20 + i * 0.4 });
+      await page.screenshot({ path: join(out, `fx-${light}-${i}.png`), clip: wide });
+    }
+  }
+}
+if (info.event) {
+  for (const [light, night] of [['day', 0], ['night', 1]] as const) {
+    await set({ mode: 'town', night, size: 3, zoom: 70, center: [4.5, 6.4], speed: 0, clock: 60 });
+    await page.evaluate(() => (window as unknown as { tileburyPreview: Hook }).tileburyPreview.event());
+    const times = [0.2, 0.8, 1.6, 2.6, 4, info.length + 1.5];
+    for (let i = 0; i < times.length; i++) {
+      await set({ since: times[i] });
+      await page.screenshot({ path: join(out, `event-${light}-${i}.png`) });
+    }
+  }
+}
+console.log(JSON.stringify({ out, looks, info, problems }));
 await browser.close();

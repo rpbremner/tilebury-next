@@ -9,7 +9,14 @@
      one of look.ts's free families (4-7) and belongs in look.ts with the other families.
    - A farm's growth look is the look's `stage` field: 0, 1 and 2 as it grows, and 3 for a grown
      sheep farm while its flock is out trading. A sheep's `stage` is its trot frame (0-3), its
-     `facing` its direction of travel, and its `variant` the item it carries (0 for none). */
+     `facing` its direction of travel, and its `variant` the item it carries (0 for none).
+   - Animation (the specials) never changes a building's sprite every frame. A building's fx()
+     returns effects drawn over it each frame: the game's own smoke, dust, flame and glow
+     records, and props, small sprites in family LOOK_PROP = 5 (another free family) that move,
+     fade and change frame. Draw them after the building, on its frontmost diagonal, as the game
+     draws a building's smoke and flames. A repeating event (a rocket launch) may change the
+     building's look once when it starts and once when it ends (eventStage), never in between. */
+import { makeLook } from '../../core/look.ts';
 import { rotX, rotY } from '../../core/util.js';
 import type { renderSprite } from '../sprites.js';
 
@@ -26,13 +33,54 @@ export const STAGE = { NEW: 0, GROWING: 1, GROWN: 2, FLOCK_AWAY: 3 } as const;
 export const LOOK_ANIMAL = 4;
 export const ANIMAL = { SHEEP: 0 } as const;
 
+// Props: small animated sprites drawn over a building. Each special owns a range of prop types:
+// Casino 0-15, Music Production Studio 16-31, Space Center 32-47, Evil Research Lab 48-63.
+export const LOOK_PROP = 5;
+export const PROP_RANGE = { CASINO: 0, STUDIO: 16, SPACE_CENTER: 32, LAB: 48 } as const;
+
+// A prop's look: type, a variant (0-63, such as an angle or a color), a canvas size in tiles
+// (1-7), a frame (0-3) and a facing in the building's own coordinates (0-3).
+export function propLook(type: number, variant: number, size: number, frame: number, facing: number): number {
+  return makeLook(LOOK_PROP, type, variant, size, 1, frame & 3, facing & 3);
+}
+
 export interface Part {
   x0: number; y0: number; z0: number; x1: number; y1: number; z1: number;
   draw(p: Painter): void;
 }
 
+// One effect drawn over a building in one frame. x and y are in the building's own coordinates
+// at facing 0 (0 to size; outside the plot is allowed), z is the height above its base.
+export interface FxItem {
+  kind: 'prop' | 'smoke' | 'dust' | 'soot' | 'flame' | 'glow';
+  x: number; y: number; z: number;
+  alpha: number;            // 0-1
+  radius: number;           // puffs, flames and glows: in tiles (the game's particles use 0.05-0.3)
+  look: number;             // props: from propLook (its facing is in the building's coordinates)
+  scaleY: number;           // props: vertical scale about the anchor, 1 for most
+}
+
+// What a building's fx() gets each frame.
+export interface FxFrame {
+  readonly size: number;
+  readonly t: number;       // seconds of game time, at the game's speed; any start
+  readonly since: number;   // seconds since its event last began, or Infinity
+  readonly night: number;   // 0 by day, 1 at night
+  readonly lights: boolean; // staffed: its lights may come on at night
+}
+
+// A prop's art: painted in its own coordinates (0 to size), centered at (size / 2, size / 2), for
+// the view the painter is turned to, as buildings are.
+export interface PropArt {
+  readonly type: number;
+  readonly size: number;    // canvas footprint in tiles
+  readonly height: number;  // canvas height in world units
+  paint(p: Painter, variant: number, frame: number): void;
+}
+
 // The art of one kind of farm building, for every size it comes in. farm-sprites.ts keeps the
-// list of them; the sheep farm (sheep-farm.ts) is the worked example.
+// list of them; the sheep farm (sheep-farm.ts) is the worked example, and the specials add the
+// optional animation members.
 export interface FarmArt {
   readonly art: number;                  // one of ART: the look's type
   readonly name: string;                 // the building's name in the game
@@ -40,6 +88,23 @@ export interface FarmArt {
   height(size: number): number;          // sprite height in world units for its tallest look
   paint(p: Painter, vc: number, size: number, stage: number): void;
   massing(size: number, stage: number): number[][];   // boxes [x, y, w, d, h] for shadows and picking
+
+  // Effects over the building this frame, written into out (reuse its objects); returns how many.
+  fx?(f: FxFrame, out: FxItem[]): number;
+  readonly props?: readonly PropArt[];
+  // A repeating event, such as a launch: what the preview's button says, how often it comes
+  // (seconds) and how long it lasts. eventStage gives the look during and after it.
+  readonly event?: { readonly label: string; readonly every: number; readonly length: number };
+  eventStage?(size: number, since: number): number;
+  // A vertical scale for the whole building this frame (a beat), 1 for none.
+  squash?(t: number, size: number): number;
+  // A multiplier for the town's street lights at (dx, dy) tiles from the building's middle.
+  streetLights?(t: number, dx: number, dy: number, night: number): number;
+}
+
+// An FxItem slot from out, made once and reused.
+export function fxSlot(out: FxItem[], k: number): FxItem {
+  return out[k] || (out[k] = { kind: 'prop', x: 0, y: 0, z: 0, alpha: 1, radius: 0.1, look: 0, scaleY: 1 });
 }
 
 export class FarmModel {

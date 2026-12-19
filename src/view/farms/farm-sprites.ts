@@ -8,19 +8,33 @@ import {
 } from '../../core/look.ts';
 import { convexHull, rotX, rotY } from '../../core/util.js';
 import { renderSprite } from '../sprites.js';
+import { CASINO_ART } from './casino.ts';
 import { CROP_FARM_ART } from './crop-farm.ts';
+import { LAB_ART } from './lab.ts';
 import { LIVESTOCK_FARM_ART } from './livestock-farm.ts';
-import { LOOK_ANIMAL, type FarmArt } from './model.ts';
+import { LOOK_ANIMAL, LOOK_PROP, type FarmArt, type PropArt } from './model.ts';
 import { PETTING_FARM_ART } from './petting-farm.ts';
 import { SHEEP_FARM_ART } from './sheep-farm.ts';
 import { paintAnimalSprite } from './sheep.ts';
+import { SPACE_CENTER_ART } from './space-center.ts';
+import { STUDIO_ART } from './studio.ts';
 import { WOOL_MILL_ART } from './wool-mill.ts';
 
 const SHADOW_DX = 0.3, SHADOW_DY = -0.45;   // as in sprites.js
 
 // Every farm building this module draws: the farms, then what a sheep farm can turn into.
-export const FARM_ARTS: readonly FarmArt[] = [SHEEP_FARM_ART, CROP_FARM_ART, LIVESTOCK_FARM_ART, WOOL_MILL_ART, PETTING_FARM_ART];
+export const FARM_ARTS: readonly FarmArt[] = [
+  SHEEP_FARM_ART, CROP_FARM_ART, LIVESTOCK_FARM_ART, WOOL_MILL_ART, PETTING_FARM_ART,
+  CASINO_ART, STUDIO_ART, SPACE_CENTER_ART, LAB_ART,
+];
 const BY_ART = new Map<number, FarmArt>(FARM_ARTS.map((a) => [a.art, a]));
+const PROPS = new Map<number, PropArt>();
+for (const a of FARM_ARTS) {
+  for (const pr of a.props || []) {
+    if (PROPS.has(pr.type)) throw new Error(`prop type ${pr.type} is used twice`);
+    PROPS.set(pr.type, pr);
+  }
+}
 
 export function farmArt(art: number): FarmArt {
   const a = BY_ART.get(art);
@@ -28,15 +42,21 @@ export function farmArt(art: number): FarmArt {
   return a;
 }
 
+export function propArt(type: number): PropArt {
+  const pr = PROPS.get(type);
+  if (!pr) throw new RangeError(`no prop ${type}`);
+  return pr;
+}
+
 // A farm building's look: its art, size, growth stage and facing.
 export function farmLook(art: number, size: number, stage: number, facing: number, variant = 0): number {
   return makeLook(LOOK_BUILDING, art, variant, size, 1, stage, facing);
 }
 
-// Whether this module paints the look (a farm building or an animal).
+// Whether this module paints the look (a farm building, an animal or a prop).
 export function ownsLook(look: number): boolean {
   const family = lookFamily(look);
-  return family === LOOK_ANIMAL || (family === LOOK_BUILDING && BY_ART.has(lookType(look)));
+  return family === LOOK_ANIMAL || family === LOOK_PROP || (family === LOOK_BUILDING && BY_ART.has(lookType(look)));
 }
 
 export function farmHeight(look: number): number {
@@ -44,9 +64,14 @@ export function farmHeight(look: number): number {
 }
 
 export function paintFarmSprite(key: number, B: number): ReturnType<typeof renderSprite> {
-  const look = spriteLook(key);
-  if (lookFamily(look) === LOOK_ANIMAL) return paintAnimalSprite(key, B);
+  const look = spriteLook(key), family = lookFamily(look);
+  if (family === LOOK_ANIMAL) return paintAnimalSprite(key, B);
   const light = spriteLight(key), size = lookSize(look), stage = lookStage(look), vc = lookVariant(look);
+  if (family === LOOK_PROP) {
+    const pr = propArt(lookType(look));
+    return renderSprite(B, size, pr.height, (p) => pr.paint(p, vc, stage), light !== LIGHT_DAY,
+      light === LIGHT_LIT, lookType(look) * 31 + vc, lookFacing(look));
+  }
   const art = farmArt(lookType(look));
   return renderSprite(B, size, art.height(size), (p) => art.paint(p, vc, size, stage), light !== LIGHT_DAY,
     light === LIGHT_LIT, lookType(look) * 97 + vc, lookFacing(look));

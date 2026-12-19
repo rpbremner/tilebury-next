@@ -5,16 +5,16 @@
    flock trades with the Shop when asked. Build it into one HTML file that opens from disk with
    `node preview/farms/build.ts`. */
 import { BT, LAND_Z, ZK } from '../../src/core/config.js';
-import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, spriteLook, vehicleLook, viewKey, viewSprite } from '../../src/core/look.ts';
+import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, lookSize, spriteLook, vehicleLook, viewKey, viewSprite } from '../../src/core/look.ts';
 import { clamp, hash01, hexRgb, mixRgb, rgbCss, rotRectX, rotRectY, rotX, rotY, scaleRgb, unrotRectX, unrotRectY, unrotX, unrotY } from '../../src/core/util.js';
 import { DIRS } from '../../src/core/world.js';
-import { CanvasBackend, DUST, FrameList, GLOW, LEFT_EDGE, RIGHT_EDGE, type Context2D, type Sprite, type SpriteSource, type View } from '../../src/view/frame.ts';
+import { CanvasBackend, DUST, FLAME, FrameList, GLOW, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, type Context2D, type Sprite, type SpriteSource, type View } from '../../src/view/frame.ts';
 import { SpriteCache, pickBucket } from '../../src/view/sprite-cache.ts';
 import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, buildingShadowShapes, makeFlameSprite, makeGlowSprite } from '../../src/view/sprites.js';
 import { FARM_ARTS, farmArt, farmLook, farmShadowShapes, ownsLook, paintFarmSprite } from '../../src/view/farms/farm-sprites.ts';
-import { dealTime, facingToward, findRoute, gateTiles, planTrip, sampleTrip, tilesBeside, tripDuration, type SheepState, type Trip } from '../../src/view/farms/flock.ts';
+import { dealTime, facingToward, findRoute, gateTiles, planTrip, sampleTrip, tilesBeside, tripDuration, turned, type SheepState, type Trip } from '../../src/view/farms/flock.ts';
 import { ITEM_ART, itemIcon } from '../../src/view/farms/items.ts';
-import { ART, STAGE } from '../../src/view/farms/model.ts';
+import { ART, STAGE, type FxItem } from '../../src/view/farms/model.ts';
 import { flockSize } from '../../src/view/farms/sheep-farm.ts';
 import { sheepLook, trotBob } from '../../src/view/farms/sheep.ts';
 import { CHANGE, changeDust, planChange, sampleChange, type Change } from '../../src/view/farms/transform.ts';
@@ -32,7 +32,8 @@ const FIDDLE = {
 // Short names for the building picker.
 const SHORT: Readonly<Record<number, string>> = {
   [ART.SHEEP_FARM]: 'Sheep', [ART.CROP_FARM]: 'Crops', [ART.LIVESTOCK_FARM]: 'Livestock',
-  [ART.WOOL_MILL]: 'Wool Mill', [ART.PETTING_FARM]: 'Petting Farm',
+  [ART.WOOL_MILL]: 'Wool Mill', [ART.PETTING_FARM]: 'Petting Farm', [ART.CASINO]: 'Casino',
+  [ART.STUDIO]: 'Studio', [ART.SPACE_CENTER]: 'Space Center', [ART.LAB]: 'Lab',
 };
 
 // ---- The town ----------------------------------------------------------------------
@@ -247,6 +248,10 @@ function growth(age: number): number {
 const NOTICES: Readonly<Record<number, string>> = {
   [ART.WOOL_MILL]: 'Permit office stamp: "Change of use approved. Sheep reassigned to inventory."',
   [ART.PETTING_FARM]: 'Gate sign: "Petting Farm. Open daily. The sheep have agreed to this in writing."',
+  [ART.CASINO]: 'Gaming register: "License issued. Applicant signed with a hoofprint; clerk\'s notary seal attached."',
+  [ART.STUDIO]: 'Neighbor\'s noise complaint, amended: "Withdrawn. Also, are they hiring backup singers?"',
+  [ART.SPACE_CENTER]: 'County airspace notice: "Vertical launches approved for this parcel. Please bring in outdoor livestock."',
+  [ART.LAB]: 'Night inspection memo: "Fog and hum logged within municipal tolerance. No further action."',
 };
 let change: { plan: Change; t: number; to: number; swapped: boolean } | null = null;
 let farmBorn = -10;
@@ -287,6 +292,8 @@ function update(dt: number): void {
     autoWait -= gdt;
     if (autoWait <= 0) startTrip();
   }
+  // A building with a repeating event (a launch) runs it again every so often while auto is on.
+  if (state.auto && !change && farmArt(state.art).event && state.clock >= nextEvent) startEvent();
   for (const c of cars) { c.t += gdt * c.speed / Math.hypot(c.x1 - c.x0, c.y1 - c.y0); if (c.t > 1) c.t -= 1; }
   for (let i = puffs.length - 1; i >= 0; i--) {
     const p = puffs[i];
@@ -438,14 +445,33 @@ function drawGround(v: View & { T: number }, night: number): void {
 
 // ---- Drawing: the scene, back to front -------------------------------------------------
 
-function farmStage(): number { return trip ? STAGE.FLOCK_AWAY : Math.min(state.stage, farmArt(state.art).looks.length - 1); }
+// The farm's look: the flock out, an event under way (the pad empty after a launch), or the look
+// picked.
+function farmStage(): number {
+  const art = farmArt(state.art);
+  if (trip) return STAGE.FLOCK_AWAY;
+  if (art.eventStage) return art.eventStage(farm.size, eventSince());
+  return Math.min(state.stage, art.looks.length - 1);
+}
 function lookOf(bl: Bld): number {
   return bl.farm ? farmLook(bl.type, bl.size, farmStage(), bl.facing) : buildingLook(bl);
 }
 
+// Seconds since the building's event (a launch) last began, or Infinity.
+let eventStart = -Infinity, nextEvent = Infinity;
+function eventSince(): number { return state.clock - eventStart; }
+function startEvent(): void {
+  const art = farmArt(state.art);
+  if (!art.event) return;
+  eventStart = state.clock;
+  nextEvent = state.clock + art.event.every;
+}
+
 // A building on view diagonal d, in half-tile column slices as scene.ts draws wide buildings.
 function emitBuilding(bl: Bld, a: number, b: number, d: number): void {
-  const key = viewKey(lookOf(bl), state.rot), z = LAND_Z, scaleY = bl.farm ? growth(state.clock - farmBorn) : 1;
+  const art = bl.farm ? farmArt(bl.type) : null;
+  const squash = art && art.squash ? art.squash(state.clock, bl.size) : 1;
+  const key = viewKey(lookOf(bl), state.rot), z = LAND_Z, scaleY = bl.farm ? growth(state.clock - farmBorn) * squash : 1;
   if (bl.size === 1) { list.sprite(key, LIGHT_LIT, a, b, z, d, 1, scaleY); return; }
   const center = a - b, back = a + b + 2 * (bl.size - 1) - d;
   if (back === 0) list.slice(key, LIGHT_LIT, a, b, z, d, scaleY, center - 1, center, 0);
@@ -456,17 +482,41 @@ function emitBuilding(bl: Bld, a: number, b: number, d: number): void {
   }
 }
 
+// The farm building's effects this frame, drawn after it on its frontmost diagonal as the game
+// draws a building's smoke and flames. Positions turn with the building's facing and the view.
+const fxItems: FxItem[] = [];
+const FX_KIND = { smoke: SMOKE, dust: DUST, soot: SOOT, flame: FLAME, glow: GLOW } as const;
+function emitFx(night: number, d: number): void {
+  const art = farmArt(farm.type);
+  if (!art.fx) return;
+  const r = state.rot;
+  const n = art.fx({ size: farm.size, t: state.clock, since: eventSince(), night, lights: true }, fxItems);
+  for (let i = 0; i < n; i++) {
+    const it = fxItems[i];
+    const [wx, wy] = turned(farm, it.x, it.y), a = rotX(r, N, wx, wy), b = rotY(r, N, wx, wy), z = LAND_Z + it.z;
+    if (it.kind === 'prop') {
+      const look = (it.look & ~3) | ((it.look + farm.facing) & 3), s = lookSize(look);
+      list.sprite(viewKey(look, r), LIGHT_LIT, a - s / 2, b - s / 2, z, d, it.alpha, it.scaleY);
+    } else {
+      list.effect(FX_KIND[it.kind], a, b, z, d, it.alpha, it.radius);
+    }
+  }
+}
+
 interface Mover { a: number; b: number; z: number; key: number; alpha: number }
 function emitScene(night: number): void {
   const r = state.rot, rows: Bld[][] = [], movers: Mover[][] = [], dusts: Puff[][] = [];
   for (let d = 0; d < 2 * N; d++) { rows.push([]); movers.push([]); dusts.push([]); }
   list.clear();
+  const art = farmArt(farm.type), fcx = farm.x + farm.size / 2, fcy = farm.y + farm.size / 2;
   if (night > 0.05) {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       if (!isRoad(x, y) || (x * 7 + y * 13) % 3 !== 0) continue;
-      list.effect(GLOW, rotRectX(r, N, x, y, 1) + 0.5, rotRectY(r, N, x, y, 1) + 0.5, LAND_Z, -1, Math.min(1, night) * 0.55, 0.475);
+      const flicker = art.streetLights ? art.streetLights(state.clock, x + 0.5 - fcx, y + 0.5 - fcy, night) : 1;
+      list.effect(GLOW, rotRectX(r, N, x, y, 1) + 0.5, rotRectY(r, N, x, y, 1) + 0.5, LAND_Z, -1, Math.min(1, night) * 0.55 * flicker, 0.475);
     }
   }
+  const farmFront = rotRectX(r, N, farm.x, farm.y, farm.size) + rotRectY(r, N, farm.x, farm.y, farm.size) + 2 * (farm.size - 1);
   for (const bl of buildings) {
     if (bl.size < 2) continue;
     const a = rotRectX(r, N, bl.x, bl.y, bl.size), b = rotRectY(r, N, bl.x, bl.y, bl.size);
@@ -514,6 +564,7 @@ function emitScene(night: number): void {
       if (deco[i]) list.sprite(viewKey(decoLook(deco[i]), 0), LIGHT_DARK, a, b, LAND_Z, d, 1);
     }
     for (const bl of rows[d]) emitBuilding(bl, rotRectX(r, N, bl.x, bl.y, bl.size), rotRectY(r, N, bl.x, bl.y, bl.size), d);
+    if (d === farmFront) emitFx(night, d);
     for (const m of movers[d]) list.sprite(m.key, LIGHT_DARK, m.a - 0.5, m.b - 0.5, m.z, d, m.alpha);
     for (const p of dusts[d]) list.effect(DUST, rotX(r, N, p.x, p.y), rotY(r, N, p.x, p.y), p.z, d, p.a, p.r);
   }
@@ -636,13 +687,20 @@ function chooseArt(art: number): void {
   state.art = art;
   trip = null;
   farm.type = art;
-  const looks = farmArt(art).looks, picks = art === ART.SHEEP_FARM ? looks.slice(0, 3) : looks;
-  if (state.stage >= picks.length) state.stage = picks.length - 1;
+  const fa = farmArt(art), looks = fa.looks;
+  // Looks driven by an event (a launch) aren't picked by hand.
+  const picks = fa.eventStage ? [] : art === ART.SHEEP_FARM ? looks.slice(0, 3) : looks;
+  if (state.stage >= picks.length) state.stage = Math.max(0, picks.length - 1);
   const stageSeg = document.getElementById('stage')!;
   stageSeg.innerHTML = picks.map((name, i) => `<button data-v="${i}"${i === state.stage ? ' class="on"' : ''}>${name}</button>`).join('');
   document.getElementById('stageRow')!.classList.toggle('hidden', picks.length < 2);
   (document.getElementById('send') as HTMLButtonElement).disabled = art !== ART.SHEEP_FARM;
   (document.getElementById('transform') as HTMLButtonElement).disabled = art !== ART.SHEEP_FARM;
+  const ev = document.getElementById('event') as HTMLButtonElement;
+  ev.classList.toggle('hidden', !fa.event);
+  ev.textContent = fa.event ? fa.event.label : '';
+  eventStart = -Infinity;
+  nextEvent = fa.event ? state.clock + 2.5 : Infinity;
   setArt(String(art));
   renderBarn();
 }
@@ -655,9 +713,10 @@ const setArt = seg('art', (v) => {
 });
 // The buildings a sheep farm can turn into, and the button that does it.
 const OUTCOMES = FARM_ARTS.filter((a) => a.art >= ART.WOOL_MILL);
-document.getElementById('becomes')!.innerHTML = OUTCOMES.map((a) => `<button data-v="${a.art}"${a.art === state.becomes ? ' class="on"' : ''}>${a.name}</button>`).join('');
+document.getElementById('becomes')!.innerHTML = OUTCOMES.map((a) => `<button data-v="${a.art}"${a.art === state.becomes ? ' class="on"' : ''}>${SHORT[a.art] || a.name}</button>`).join('');
 seg('becomes', (v) => { state.becomes = Number(v); });
 document.getElementById('transform')!.addEventListener('click', startChange);
+document.getElementById('event')!.addEventListener('click', startEvent);
 seg('size', (v) => {
   const [x, y] = centerPoint();
   state.size = Number(v);
@@ -712,11 +771,12 @@ window.addEventListener('resize', resize);
 
 // Test hooks for scripted screenshots: tileburyPreview.set({...}), .send(), .transform() and .times().
 (window as unknown as { tileburyPreview: object }).tileburyPreview = {
-  set(o: Partial<typeof state> & { tripTime?: number; changeTime?: number; center?: [number, number] }) {
+  set(o: Partial<typeof state> & { tripTime?: number; changeTime?: number; since?: number; center?: [number, number] }) {
     if (o.art !== undefined) state.art = o.art;
     if (o.size !== undefined && o.size !== state.size) { state.size = o.size; buildTown(o.size); }
     Object.assign(state, o);
     if (o.art !== undefined || o.stage !== undefined) chooseArt(state.art);
+    if (o.since !== undefined) eventStart = state.clock - o.since;
     if (o.mode) setMode(o.mode);
     if (o.zoom !== undefined) state.targetZoom = o.zoom;
     if (o.center) centerOn(o.center[0], o.center[1]);
@@ -729,6 +789,8 @@ window.addEventListener('resize', resize);
   },
   send: startTrip,
   transform: startChange,
+  event: startEvent,
+  info: () => { const a = farmArt(state.art); return { fx: !!a.fx, event: a.event ? a.event.label : null, length: a.event ? a.event.length : 0 }; },
   looks: () => farmArt(state.art).looks.slice(),
   times: () => (trip ? { arrive: trip.arrive, deal: dealTime(trip), total: tripDuration(trip), door: trip.door } : null),
 };
