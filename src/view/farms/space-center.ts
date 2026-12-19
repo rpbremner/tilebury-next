@@ -10,8 +10,9 @@
      4x4  a big rocket with two strap-on boosters, the tallest gantry, three tanks, four
           floodlights and a bigger dish
    Two looks: 0 "Rocket ready", a white rocket with a blue band on the mount, the swing arms out
-   to it; 1 "Pad empty", the arms swung back and the trench's mouth scorched. The gate faces the
-   road on the south side (+y) at facing 0, with the crawler way from it to the mount.
+   to it (close up, it carries a mission patch with a sheep on it); 1 "Pad empty", the arms swung
+   back and the trench's mouth scorched. The gate faces the road on the south side (+y) at
+   facing 0, with the crawler way from it to the mount.
 
    The launch (the event) runs LENGTH seconds: ignition, with fire out of the trench and smoke
    rolling over the pad; liftoff at LIFT, the rocket climbing slowly, then faster, on a column of
@@ -75,6 +76,9 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
 };
 
 function layout(size: number): Layout { return LAYOUTS[size] || LAYOUTS[3]; }
+
+// The size's index for prop variants (the layout props paint is layout(2 + index)).
+function sizeIndex(size: number): number { return LAYOUTS[size] ? size - 2 : 1; }
 
 // How far the exhaust reaches below the rocket in flight.
 function plumeLength(R: Rocket): number { return R.h * 0.7; }
@@ -180,7 +184,7 @@ function prop(out: FxItem[], k: number, look: number, x: number, y: number, z: n
 function padLights(f: FxFrame, L: Layout, out: FxItem[], k: number): number {
   const R = L.rocket, sz = f.size / 3, night = f.lights ? f.night : 0;
   if (night > 0.05) {
-    k = prop(out, k, propLook(BEAMS, f.size - 2, 4, 0, 0), f.size / 2, f.size / 2, 0, night);
+    k = prop(out, k, propLook(BEAMS, sizeIndex(f.size), 4, 0, 0), f.size / 2, f.size / 2, 0, night);
     for (const [lx, ly, lh] of L.lamps) k = put(out, k, 'glow', lx, ly, lh + 0.03, 0.75 * night, 0.22 * sz + 0.06);
     k = put(out, k, 'glow', R.cx, R.cy, 0.01, 0.32 * night, 0.95 * sz);
   }
@@ -227,10 +231,10 @@ function launch(f: FxFrame, L: Layout, s: number, out: FxItem[], k: number): num
   }
   // The column the rocket leaves behind: each puff where the rocket was when it passed that
   // height, widening, drifting downwind (faster higher up) and thinning.
-  for (let j = 0; j < 26 && u > 0; j++) {
-    const H = 24 * Math.pow(j / 25, 1.5), age = s - LIFT - climbTime(H);
+  for (let j = 0; j < 27 && u > 0; j++) {
+    const H = 30 * Math.pow(j / 26, 1.5), age = s - LIFT - climbTime(H);
     if (age < 0) break;
-    const life = 10 + 4 * hash01(j, 6, 21), w = 0.5 + H * 0.05, dH = 24 * 1.5 * Math.sqrt(j / 25) / 25;
+    const life = 10 + 4 * hash01(j, 6, 21), w = 0.5 + H * 0.05, dH = 30 * 1.5 * Math.sqrt(j / 26) / 26;
     // A slow S-bend that grows as the column ages, so that it doesn't stand like a stack of balls.
     const bend = Math.sin(H * 0.32 + 1.3) * Math.min(age, 6) * 0.05 * (0.4 + H * 0.04);
     k = put(out, k, 'smoke', cx + WX * 0.12 * age * w + bend + (hash01(j, 7, 21) - 0.5) * 0.08 * age, cy + WY * 0.12 * age * w - bend * 0.6,
@@ -250,24 +254,29 @@ function launch(f: FxFrame, L: Layout, s: number, out: FxItem[], k: number): num
       k = put(out, k, 'flame', L.trenchTo - 0.08 + i * 0.12 * sz, cy + (i ? 0.05 : -0.05), 0.02, te * (0.8 + 0.2 * Math.sin(f.t * 29 + i)), (0.17 + 0.06 * i) * sz);
     }
   }
-  // The rocket, on its own exhaust, until it is far off the top of the screen.
-  if (z < 70) {
-    const look = propLook(ROCKET, (f.size - 2) * 4 + (u > 0 ? 2 : 1), 1, Math.floor(f.t * 14) & 1, 0);
-    k = prop(out, k, look, cx, cy, z - pl, 1);
-    if (u > 0) k = put(out, k, 'flame', cx, cy, z - pl * 0.45, 0.85, 0.16 * sz * 1.2);
+  // The rocket, on its own exhaust, until it dwindles into the sky far above the top of the
+  // screen at the game's zooms.
+  if (z < 60) {
+    const look = propLook(ROCKET, sizeIndex(f.size) * 4 + (u > 0 ? 2 : 1), 1, Math.floor(f.t * 14) & 1, 0), a = 1 - smoothstep(38, 60, z);
+    k = prop(out, k, look, cx, cy, z - pl, a);
+    if (u > 0) {
+      k = put(out, k, 'flame', cx, cy, z - pl * 0.45, 0.85 * a, 0.16 * sz * 1.2);
+      k = put(out, k, 'flame', cx, cy, z - pl * 1.05, 0.55 * a, 0.2 * sz);
+    }
   }
   // Light: the flash at ignition over the pad, the rocket's own glow as it climbs, and at night
   // the fire lighting the smoke.
   const lightK = 0.3 + 0.7 * f.night, flash = smoothstep(0, 0.2, s) * (1 - smoothstep(LIFT + 0.8, LIFT + 4.5, s));
   k = put(out, k, 'glow', cx + 0.2 * sz, cy, 0.05, 1.1 * flash * lightK, 1.8 * sz);
-  if (u > 0 && z < 70) k = put(out, k, 'glow', cx, cy, z - pl * 0.3, 0.85 * lightK, 0.7 * sz);
+  if (u > 0 && z < 60) k = put(out, k, 'glow', cx, cy, z - pl * 0.3, 0.85 * lightK * (1 - smoothstep(38, 60, z)), 0.7 * sz);
   const lit = smoothstep(0.2, 0.8, s) * (1 - smoothstep(LIFT + 1.5, LIFT + 6, s)) * f.night;
   k = put(out, k, 'glow', L.trenchTo - 0.2, cy, 0.25, 0.7 * lit, 1.3 * sz);
+  if (u > 0) k = put(out, k, 'glow', cx, cy, base + Math.min(z - base, 5) * 0.45, 0.55 * lit, 1.0 * sz);
   // The next rocket rolls in through the gate on its crawler and settles on the mount.
   if (s >= ROLLOUT) {
     const e = smoothstep(ROLLOUT, LENGTH - 0.4, s), y0 = f.size + 0.4, y = y0 + (cy - y0) * e;
     const a = smoothstep(ROLLOUT, ROLLOUT + 0.6, s), moving = e > 0.002 && e < 0.995 ? 1 : 0;
-    k = prop(out, k, propLook(CRAWLER, f.size - 2, 1, 0, 0), cx, y, 0, a);
+    k = prop(out, k, propLook(CRAWLER, sizeIndex(f.size), 1, 0, 0), cx, y, 0, a);
     for (let i = 0; i < 3; i++) {
       const ph = frac(f.t * 1.3 + i / 3);
       k = put(out, k, 'dust', cx + (i - 1) * L.mountW * 0.4, y + L.mountW * 0.5 + ph * 0.2, 0.02 + ph * 0.05, 0.4 * (1 - ph) * moving * a, (0.05 + ph * 0.08) * sz);
