@@ -233,10 +233,10 @@ const STOCK_CERTIFICATES: ItemArt = {
       const dz = 0.002 + i * 0.0025;
       b.card(u, v, 0.046, 0.032, t, dz, b.col('#9a9278'));
       b.card(u, v, 0.045, 0.031, t, dz + 0.0002, b.col(CERT_GREEN));
-      b.card(u, v, 0.039, 0.025, t, dz + 0.0004, b.col('#f4ecd0'));
+      b.card(u, v, 0.037, 0.023, t, dz + 0.0004, b.col('#f4ecd0'));
       if (i === 2) {
-        b.card(u, v, 0.034, 0.02, t, dz + 0.0005, b.col('#e9dfbd'));
-        b.card(u, v, 0.032, 0.018, t, dz + 0.0006, b.col('#f6efd6'));
+        b.card(u, v, 0.033, 0.019, t, dz + 0.0005, b.col('#79b48d'));
+        b.card(u, v, 0.031, 0.017, t, dz + 0.0006, b.col('#f6efd6'));
         if (b.px >= 64) b.disc(u - 0.022 * Math.cos(t), v - 0.022 * Math.sin(t) + 0.012, dz + 0.0008, 0.0065, b.col('#e2b03a'));
         if (b.px >= 90) b.disc(u + 0.016, v, dz + 0.0008, 0.008, b.col('#cfe0bd'));
       }
@@ -323,7 +323,7 @@ const NON_COMPETE: ItemArt = {
       for (const u of [-0.006, -0.014, -0.022]) b.line(u, -0.026, dz, u, 0.012, dz, b.col('#8d877a'), 0.0015, 0.5);
     }
     b.ring(cu, 0, dz, 0.02, b.col('#d22f29'), 0.0055);
-    b.line(cu + 0.014, -0.014, dz, cu - 0.014, 0.014, dz, b.col('#d22f29'), 0.0055);
+    b.line(cu, -0.0145, dz, cu, 0.0145, dz, b.col('#d22f29'), 0.0055);
     b.card(-0.034, 0.024, 0.009, 0.0025, 0.6, dz, b.col('#c8262b'));
     b.card(-0.03, 0.028, 0.009, 0.0025, -0.3, dz, b.col('#c8262b'));
     b.disc(-0.03, 0.02, dz + 0.0003, 0.0085, b.col('#e3b03a'));
@@ -514,19 +514,19 @@ function spiderweb(g: CanvasRenderingContext2D, x: number, y: number, r: number,
 const LAPTOP: ItemArt = {
   art: ITEM_ART.CRACKED_LAPTOP,
 
-  // Open on the back, the screen at the tail end leaning back and askew on its bent hinge:
-  // coming toward the viewer the cracked blue screen shows, going away the lid and its ticket.
+  // Open on the back, the screen at the tail end standing askew on its bent hinge: coming toward
+  // the viewer the cracked blue screen shows, going away the lid and its ticket.
   carry(p, x, y, z, angle, k) {
     const b = new Back(p, x, y, z, angle, k);
-    const hinge = -0.036, lid = [hinge, -0.032, 0.007, hinge, 0.032, 0.007, -0.072, 0.035, 0.047, -0.063, -0.032, 0.056];
+    const hinge = -0.036, lid = [hinge, -0.032, 0.007, hinge, 0.032, 0.007, -0.05, 0.038, 0.055, -0.043, -0.031, 0.063];
     const corner = (s: number, t: number) => {
       const bu = lid[0] + (lid[3] - lid[0]) * s, bv = lid[1] + (lid[4] - lid[1]) * s, bz = lid[2] + (lid[5] - lid[2]) * s;
       const tu = lid[9] + (lid[6] - lid[9]) * s, tv = lid[10] + (lid[7] - lid[10]) * s, tz = lid[11] + (lid[8] - lid[11]) * s;
       return [bu + (tu - bu) * t, bv + (tv - bv) * t, bz + (tz - bz) * t];
     };
-    const faceUp = b.sees(0.8, 0, 0.6);
+    const faceUp = b.sees(0.95, 0, 0.3);
     const screen = () => {
-      b.poly(lid, b.col(faceUp ? '#8f98a2' : '#c5ccd3'));
+      b.poly(lid, b.col(faceUp ? '#8f98a2' : '#b4bcc5'));
       if (faceUp) {
         const q = [...corner(0.07, 0.08), ...corner(0.93, 0.08), ...corner(0.93, 0.92), ...corner(0.07, 0.92)];
         b.poly(q, b.col('#7fb3e3'));
@@ -538,13 +538,18 @@ const LAPTOP: ItemArt = {
           }
         }
       } else if (b.px >= 70) {
-        const [su, sv, sz] = corner(0.3, 0.5);
-        b.poly([su, sv - 0.008, sz, su, sv + 0.008, sz, su - 0.006, sv + 0.008, sz + 0.01, su - 0.006, sv - 0.008, sz + 0.01], b.col('#fbfaf5'));
-        b.dot(su - 0.003, sv + 0.004, sz + 0.005, 0.002, b.col('#3fae4f'));
+        const sticker: number[] = [];
+        for (const [s, t] of [[0.22, 0.34], [0.5, 0.34], [0.5, 0.64], [0.22, 0.64]]) {
+          const [su, sv, sz] = corner(s, t);
+          sticker.push(su - 0.0015, sv, sz);
+        }
+        b.poly(sticker, b.col('#fbfaf5'));
+        const [cu, cv, cz] = corner(0.36, 0.49);
+        b.dot(cu - 0.002, cv, cz, 0.0025, b.col('#3fae4f'));
       }
     };
     const base = () => {
-      b.box(hinge, -0.032, 0.036, 0.032, 0, 0.007, '#b3bac2', '#c8ced5');
+      b.box(hinge, -0.032, 0.036, 0.032, 0, 0.007, '#a6aeb7', '#bfc6cd');
       if (b.px >= 56) b.rect(-0.031, -0.026, 0.008, 0.026, 0.0072, b.col('#3b4047'));
       if (b.px >= 80) b.rect(0.015, -0.009, 0.031, 0.009, 0.0072, b.col('#aeb5bd'));
     };

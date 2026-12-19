@@ -35,11 +35,12 @@ function monogram(g: CanvasRenderingContext2D, x0: number, y0: number, x1: numbe
 
 const HANDBAG: ItemArt = {
   art: ITEM_ART.DESIGNER_HANDBAG,
+  height: 0.11,
 
-  // Standing on the back: the tan bag with its darker flap and gold buckle, the handle arched
-  // above it.
+  // Standing on the back, a size up: the tan bag with its darker flap and gold buckle, the handle
+  // arched above it.
   carry(p, x, y, z, angle, k) {
-    const b = new Back(p, x, y, z, angle, k);
+    const b = new Back(p, x, y, z, angle, k * 1.3);
     b.box(-0.037, -0.016, 0.037, 0.016, 0, 0.05, TAN, '#a8723c', false, 0.006);
     const side = b.sees(0, 1) ? 1 : -1, vf = side * 0.0162;
     // The flap over the near side, and the buckle on it.
@@ -143,13 +144,13 @@ const ROCKET_RED = '#d8382e';
 
 const ROCKET_RIDE: ItemArt = {
   art: ITEM_ART.KIDDIE_ROCKET_RIDE,
-  height: 0.27,
+  height: 0.31,
 
   // Upright and oversized: a red and white rocket with fins on its yellow base, the cockpit's
   // seat facing forward and the coin box beside it; at close zoom the porthole, the taped-on card
   // and the coins piled by the box.
   carry(p, x, y, z, angle, k) {
-    const b = new Back(p, x, y, z, angle, k), r = 0.025;
+    const b = new Back(p, x, y, z, angle, k * 1.15), r = 0.025;
     b.cyl(0, 0, 0, 0.016, 0.043, '#f2c230');
     const boxNear = b.depth(-0.021, 0.021) > b.depth(0, 0);
     const coinBox = () => {
@@ -226,15 +227,16 @@ const ROCKET_RIDE: ItemArt = {
     shape(g, body, lin(g, 38, 0, 62, 0, ['#e9edf1', '#ffffff', '#d5dbe2', '#9aa4b0']), 1.5);
     const band = polyPath([38, 56, 62, 56, 62, 61.5, 38, 61.5]);
     shape(g, band, red(38, 62), 1.1);
-    // The cockpit: seat and wheel.
+    // The cockpit: the seat's red back, and the wheel in front of it.
     const pit = new Path2D();
     pit.roundRect(41.5, 40, 17, 13.5, 5);
     shape(g, pit, '#262830', 1.2);
     g.fillStyle = '#c3302a';
-    g.beginPath(); g.roundRect(44, 41.8, 12, 6.2, 2); g.fill();
+    g.beginPath(); g.roundRect(44.5, 41.6, 11, 9, 3); g.fill();
     g.strokeStyle = '#e8ebee';
     g.lineWidth = 1.5;
-    g.beginPath(); g.arc(50, 51.5, 3.2, Math.PI, 0); g.stroke();
+    g.beginPath(); g.arc(50, 50, 3.4, 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.moveTo(46.8, 50); g.lineTo(53.2, 50); g.moveTo(50, 50); g.lineTo(50, 53.2); g.stroke();
     // The nose cone and its porthole.
     const nose = new Path2D();
     nose.moveTo(38, 36.5);
@@ -320,20 +322,20 @@ function permitCard(g: CanvasRenderingContext2D, px: number): void {
 
 const MANNEQUIN_PERMIT: ItemArt = {
   art: ITEM_ART.MANNEQUIN_OCCUPANCY_PERMIT,
-  height: 0.12,
+  height: 0.14,
 
   // A beige mannequin hand rising from the wool on its wrist joint, holding the yellow permit up
-  // across the way: coming toward the viewer, the photo and the seal; going away, its back and the
-  // fingers holding it.
+  // across the way: coming toward the viewer, the thumb, the photo and the seal; going away, the
+  // card's back and the fingers holding it.
   carry(p, x, y, z, angle, k) {
-    const b = new Back(p, x, y, z, angle, k), toward = b.sees(1, 0), cu = 0.004;
+    const b = new Back(p, x, y, z, angle, k * 1.15), toward = b.sees(1, 0), cu = 0.004;
     const hand = () => {
-      b.cyl(-0.002, 0, 0, 0.03, 0.0085, MANNEQUIN);
-      b.cyl(-0.002, 0, 0.011, 0.015, 0.0098, '#b48d66', false, false);
-      b.blob(0, 0, 0.036, 0.011, MANNEQUIN);
+      b.cyl(-0.003, 0, 0, 0.026, 0.0105, MANNEQUIN);
+      b.cyl(-0.003, 0, 0.009, 0.014, 0.0118, '#b48d66', false, false);
+      b.blob(-0.001, 0, 0.034, 0.0145, MANNEQUIN);
     };
     const back = () => {
-      if (!toward) for (const v of [-0.009, -0.003, 0.003, 0.009]) b.dot(cu - 0.004, v, 0.046, 0.0042, b.col('#e2c29c'));
+      if (!toward) for (const v of [-0.011, -0.0037, 0.0037, 0.011]) b.dot(cu - 0.005, v, 0.045, 0.005, b.col('#e2c29c'));
     };
     const card = () => {
       b.poly([cu, -0.035, 0.034, cu, 0.035, 0.034, cu - 0.006, 0.035, 0.11, cu - 0.006, -0.035, 0.11], b.col(PERMIT, toward ? 1 : 0.82));
@@ -350,7 +352,7 @@ const MANNEQUIN_PERMIT: ItemArt = {
         }
       }
     };
-    if (toward) { hand(); card(); b.dot(cu + 0.006, 0.004, 0.042, 0.0055, b.col(MANNEQUIN)); }
+    if (toward) { hand(); card(); b.dot(cu + 0.007, 0.005, 0.041, 0.0068, b.col(MANNEQUIN)); }
     else { card(); back(); hand(); }
   },
 

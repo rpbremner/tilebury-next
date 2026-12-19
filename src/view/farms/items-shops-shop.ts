@@ -85,12 +85,10 @@ function cardBox(g: CanvasRenderingContext2D, px: number): void {
   shape(g, box, lin(g, -14, -20, 14, 22, ['#e9574d', '#bf2b28', '#7f1518']), 1.5);
   g.fillStyle = '#4a0c0d';
   g.fillRect(-12.5, -20, 25, 2.6);
-  // A plain printed frame and a diamond: no words.
+  // A plain printed frame: no words.
   g.strokeStyle = 'rgba(255,240,228,0.85)';
   g.lineWidth = 1;
   g.strokeRect(-10, -14, 20, 31);
-  g.fillStyle = 'rgba(255,240,228,0.9)';
-  g.beginPath(); g.moveTo(0, -10); g.lineTo(5, -2); g.lineTo(0, 6); g.lineTo(-5, -2); g.closePath(); g.fill();
   // Wear: rubbed corners and a crease.
   if (px >= 56) {
     g.strokeStyle = 'rgba(255,214,200,0.55)';
@@ -100,7 +98,7 @@ function cardBox(g: CanvasRenderingContext2D, px: number): void {
     g.strokeStyle = 'rgba(80,10,10,0.45)';
     g.beginPath(); g.moveTo(-14, 9); g.lineTo(-4, 12); g.stroke();
   }
-  toothSticker(g, 5, 13, 6.4);
+  toothSticker(g, -1, -4, 6.6);
 }
 
 const DECK: ItemArt = {
@@ -158,12 +156,13 @@ function gnomeHat(): Path2D {
 
 const GNOME: ItemArt = {
   art: ITEM_ART.ASTRONAUT_GARDEN_GNOME,
-  height: 0.12,
+  height: 0.16,
 
-  // Riding upright: boots, the white suit with its backpack, and the gnome's red hat inside the
-  // round glass helmet. Going away, the backpack and the back of the hat show.
+  // Riding upright, half again as big as a garden gnome should be so it shows at normal zoom:
+  // boots, the white suit with its backpack, and the gnome's red hat inside the round glass
+  // helmet. Going away, the backpack and the back of the hat show.
   carry(p, x, y, z, angle, k) {
-    const b = new Back(p, x, y, z, angle, k), g = b.g, toward = b.sees(1, 0), u0 = -0.006;
+    const b = new Back(p, x, y, z, angle, k * 1.5), g = b.g, toward = b.sees(1, 0), u0 = -0.006;
     for (const v of [-0.009, 0.009]) b.disc(u0 + 0.004, v, 0.001, 0.009, b.col('#5d636b'));
     const pack = () => b.box(u0 - 0.027, -0.013, u0 - 0.013, 0.013, 0.02, 0.03, '#8d97a3', '#a6b0bb');
     if (toward) pack();
@@ -184,7 +183,7 @@ const GNOME: ItemArt = {
     const hz = 0.075, R = b.len(0.026), cx = b.sx(u0, 0), cy = b.sy(u0, 0, hz);
     g.beginPath();
     g.arc(cx, cy, R, 0, Math.PI * 2);
-    g.fillStyle = b.rgba('#9fc8ec', 0.45);
+    g.fillStyle = b.rgba('#9fc8ec', 0.28);
     g.fill();
     if (toward) {
       b.blob(u0 + 0.008, 0, 0.072, 0.0095, '#f0c09c');
@@ -193,12 +192,12 @@ const GNOME: ItemArt = {
     } else {
       b.blob(u0 - 0.002, 0, 0.068, 0.011, '#f2f1ec');
     }
-    b.cone(u0 + 0.001, 0, 0.076, 0.098, 0.0115, '#d8352a');
-    if (b.px >= 80) b.dot(u0 - 0.006, 0, 0.096, 0.004, b.col('#c22c22'));
+    b.cone(u0 + 0.001, 0, 0.075, 0.1, 0.0135, '#e0352a');
+    if (b.px >= 80) b.dot(u0 - 0.006, 0, 0.097, 0.0045, b.col('#c22c22'));
     const shine = g.createRadialGradient(cx - R * 0.4, cy - R * 0.45, R * 0.05, cx, cy, R);
     shine.addColorStop(0, b.rgba('#ffffff', 0.7));
-    shine.addColorStop(0.35, b.rgba('#e6f3ff', 0.12));
-    shine.addColorStop(1, b.rgba('#b8d6f0', 0.35));
+    shine.addColorStop(0.35, b.rgba('#e6f3ff', 0.08));
+    shine.addColorStop(1, b.rgba('#b8d6f0', 0.25));
     g.beginPath();
     g.arc(cx, cy, R, 0, Math.PI * 2);
     g.fillStyle = shine;
@@ -374,9 +373,10 @@ function sodaCan(g: CanvasRenderingContext2D, x: number, y: number, px: number):
 const SODA: ItemArt = {
   art: ITEM_ART.RECALLED_SODA_SIX_PACK,
 
-  // Six lime cans standing in their rings; at night they glow, and so does the wool around them.
+  // Six lime cans standing in their rings, a little oversized; at night they glow, and so does the
+  // wool around them.
   carry(p, x, y, z, angle, k) {
-    const b = new Back(p, x, y, z, angle, k), g = b.g, lit = !!p.night;
+    const b = new Back(p, x, y, z, angle, k * 1.2), g = b.g, lit = !!p.night;
     if (lit) {
       const cx = b.sx(0, 0), cy = b.sy(0, 0, 0.012), R = b.len(0.085);
       const glow = g.createRadialGradient(cx, cy, 0, cx, cy, R);
