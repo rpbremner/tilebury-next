@@ -1,0 +1,364 @@
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  background: var(--cp-bg);
+  color: var(--cp-text);
+  font: 14px/1.4 "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+button { touch-action: manipulation; }
+h1, h2, h3, p, ol { margin: 0; }
+ol { list-style: none; padding: 0; }
+button:disabled { opacity: 0.36; cursor: default; }
+
+/* Preview playback is outside the town, not another set of farm tools. */
+#preview, .brand, .playback, .playback button { display: flex; align-items: center; }
+#preview {
+  flex: none;
+  justify-content: space-between;
+  padding: calc(10px + var(--safe-top)) calc(20px + var(--safe-right)) 10px calc(20px + var(--safe-left));
+  background: var(--cp-bg-elevated);
+  border-bottom: 1px solid var(--cp-border);
+}
+.brand { gap: 12px; line-height: 1.25; }
+.brand h1 { font-size: 19px; letter-spacing: -0.4px; }
+.brand h1 span { color: var(--cp-accent); }
+#preview small { font-size: 12px; color: var(--cp-text-muted); }
+#mascot canvas { width: 48px; display: block; }
+.playback { gap: 4px; }
+.playback button {
+  justify-content: center;
+  gap: 4px;
+  height: 44px;
+  min-width: 44px;
+  background: none;
+  border: 0;
+  border-radius: 0.625rem;
+  font-weight: 600;
+}
+.playback button:focus-visible { outline-color: var(--cp-accent); }
+.playback button:enabled:hover { color: var(--cp-accent-hover); background: var(--cp-accent-soft); }
+.playback svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; width: 20px; }
+.solid { stroke: none; fill: currentColor; }
+#play { background: var(--cp-accent); color: var(--cp-accent-fg); width: 148px; }
+#play:hover { background: var(--cp-accent-hover); }
+.calendar { text-align: right; margin-right: 8px; font-variant-numeric: tabular-nums; line-height: 1.3; }
+#date { font-size: 16px; display: block; }
+
+/* In town, extend Tilebury's own panels, tools and card styles. */
+#game {
+  --cp-ink: var(--text);
+  --cp-quiet: var(--muted);
+  --cp-rule: var(--line);
+  --cp-active: var(--accent);
+  --cp-selected: var(--accent-soft);
+  --cp-map-panel: var(--panel-solid);
+  --cp-gold: var(--ok);
+  --rail: 388px;
+  --gap: 16px;
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+  color: var(--cp-ink);
+}
+#map, #village, #motion { position: absolute; inset: 0; width: 100%; height: 100%; }
+#village, #motion, #notice { pointer-events: none; }
+#field {
+  position: absolute;
+  inset: 0 calc(var(--rail) + var(--gap) * 2 + var(--safe-right)) 0 var(--safe-left);
+}
+#plot {
+  position: absolute;
+  top: 51%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: var(--plot-width);
+  aspect-ratio: 2;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border: 0;
+}
+#plot svg { width: 100%; height: 100%; overflow: visible; display: block; }
+#plot path { vector-effect: non-scaling-stroke; fill: none; stroke-linejoin: round; }
+#plot .rim { stroke: var(--cp-map-panel); opacity: 0.32; stroke-width: 5px; }
+#plot .edge { stroke: var(--cp-ink); stroke-width: 2px; }
+#plot[data-mode="build"] .edge { stroke-dasharray: 12 5; stroke-width: 3px; }
+#plot[data-mode="inspect"] path { opacity: 0.46; }
+#plot:is(:hover,:focus-visible) .edge { stroke: var(--cp-gold); opacity: 1; stroke-width: 4px; }
+#plot:focus-visible { outline: none; }
+#flag, #place-help {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  line-height: 1.35;
+  font-size: 14px;
+  text-align: center;
+  border-radius: 0.625rem;
+}
+#flag {
+  bottom: calc(100% + max(14px, var(--plot-width) * 0.14));
+  font-weight: 650;
+  white-space: nowrap;
+  background: var(--cp-map-panel);
+}
+#flag::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 7px);
+  border: 7px solid transparent;
+  border-top-color: var(--cp-map-panel);
+}
+#plot:hover #flag, #plot:focus-visible #flag { color: var(--cp-gold); }
+#place-help {
+  bottom: calc(var(--gap) + var(--safe-bottom));
+  max-width: calc(100% - 16px);
+  width: max-content;
+  pointer-events: none;
+}
+#place-help:empty, #notice:empty, #growth:empty { display: none; }
+#field:has(#notice:not(:empty)) #flag { display: none; }
+#notice {
+  position: absolute;
+  top: var(--gap);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(396px, 100% - 16px);
+}
+#rack {
+  position: absolute;
+  right: calc(var(--gap) + var(--safe-right));
+  bottom: calc(var(--gap) + var(--safe-bottom));
+  width: var(--rail);
+  max-height: calc(100% - 2 * var(--gap) - var(--safe-bottom));
+  max-width: calc(100% - 2 * var(--gap) - var(--safe-left) - var(--safe-right));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+}
+#rack > .panel {
+  position: relative;
+  inset: auto;
+  transform: none;
+  max-width: 100%;
+  min-height: 0;
+  max-height: none;
+  width: 100%;
+  --stripe: transparent;
+}
+#rack #toolbar { flex: none; align-items: center; justify-content: center; }
+#rack #toolbar .tool { flex: 1; min-width: 44px; }
+#rack #toolbar .label { font-size: 12px; font-weight: 600; }
+#rack #toolbar canvas { width: 62px; max-width: 100%; }
+#unread:not(:empty) {
+  position: absolute;
+  right: 8px;
+  top: 4px;
+  background: var(--cp-active);
+  color: var(--cp-map-panel);
+  min-width: 18px;
+  font-size: 12px;
+  border-radius: 0.625rem;
+}
+.heading, .barn-title { display: flex; align-items: center; justify-content: space-between; }
+#game h2 { font-size: 18px; letter-spacing: -0.2px; line-height: 1.3; }
+#game .close { flex: none; width: 44px; height: 44px; margin-right: -8px; }
+#menuHeader, .advice, .empty, .effect, .slip p { color: color-mix(in srgb, var(--cp-quiet), var(--cp-ink) 56%); }
+#game .choices {
+  display: grid;
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  align-items: center;
+  padding: 10px 0 12px;
+}
+.choices .size { color: var(--cp-quiet); text-align: center; font-size: 12px; line-height: 1.25; }
+.choices .size strong { display: block; font-size: 14px; color: var(--cp-ink); }
+.row-label { font-size: 13px; font-weight: 600; padding-right: 4px; }
+#game .choices .tool { width: 100%; height: 68px; gap: 0; }
+#game .choices .label { font-size: 12px; font-variant-numeric: tabular-nums; }
+.choices .tool canvas { width: 100%; height: 48px; object-fit: contain; }
+.choices .tool:nth-child(4n+2) canvas { width: 74%; }
+.choices .tool:nth-child(4n+3) canvas { width: 87%; }
+.choices .tool.active::after {
+  position: absolute;
+  content: "\2713";
+  color: var(--cp-active);
+  right: 4px;
+  top: 0;
+  font-size: 13px;
+  font-weight: 700;
+}
+#game .cards { min-width: 0; }
+#game .card-title { font-size: 16px; }
+#game .tool-card p { margin-top: 6px; }
+#game .tool-card .advice { font-weight: 500; }
+
+#rack #inspector, #rack #reports { display: flex; flex-direction: column; overflow: hidden; background: var(--cp-map-panel); }
+#portrait canvas { width: 72px; display: block; }
+.insp-head > div:nth-child(2) { flex: 1; }
+#game .insp-body { padding: 0 16px 16px; font-size: 14px; }
+#game .insp-body:focus-visible, #game .news-list:focus-visible { outline: 2px solid var(--cp-active); outline-offset: -2px; }
+#growth { display: flex; gap: 4px; margin: 0 0 12px; }
+#growth li {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  border-bottom: 2px solid var(--cp-rule);
+  font-size: 12px;
+  text-align: center;
+  color: var(--cp-quiet);
+}
+#growth li[aria-current] { color: var(--cp-ink); font-weight: 700; border-color: var(--cp-active); }
+#growth canvas { display: block; margin: 0 auto; width: min(100%, 72px); }
+#growth li:not([aria-current]) canvas { opacity: 0.56; }
+#change:not(:empty) { border-left: 3px solid var(--cp-gold); padding: 0 12px; margin-bottom: 12px; }
+#change b { color: var(--cp-gold); font-size: 12px; }
+.connection { font-size: 13px; color: var(--cp-active); margin-top: 4px; }
+#barn { padding: 12px 0; border-block: 1px solid var(--cp-rule); margin-top: 12px; }
+.barn-title h3 { font-size: 16px; }
+#count, .slip small { color: var(--cp-active); font-weight: 600; font-size: 12px; }
+.empty { font-size: 13px; margin: 6px 0 0; }
+.slip { display: flex; gap: 12px; align-items: center; font-size: 13px; }
+.slip strong { font-size: 15px; display: block; }
+.slip p { margin-top: 4px; }
+.illustration {
+  width: 48px;
+  height: 48px;
+  border-radius: 0.625rem;
+  background: var(--cp-rule);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.illustration canvas { width: 100%; }
+.illustration svg { width: 74%; height: 74%; color: var(--cp-gold); }
+#inventory .slip { margin-top: 12px; align-items: flex-start; }
+#inventory .slip + .slip { border-top: 1px solid var(--cp-rule); padding-top: 12px; }
+#notice .slip { background: var(--cp-map-panel); padding: 16px; }
+#notice .illustration { width: 76px; height: 76px; }
+#notice strong { font-size: 18px; line-height: 1.25; }
+#notice .transformation small { color: var(--cp-gold); }
+#notice .transformation .illustration { width: 92px; }
+#reports { padding: 8px 16px; }
+#game .news-list { margin-top: 4px; overscroll-behavior: contain; }
+#game .news-list li { display: block; padding: 12px 0; }
+.news-list p, .effect { margin-top: 4px; font-size: 13px; }
+#game .news-list button { margin-top: 4px; min-height: 44px; color: var(--cp-active); }
+@media (prefers-reduced-motion: no-preference) {
+  #notice .slip, #inventory .slip:first-child { animation: arrival 0.28s ease-out; }
+  @keyframes arrival {
+    from { opacity: 0; transform: translateY(-8px); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #game * { transition: none; }
+}
+
+@media (max-width: 940px), (max-height: 660px) {
+  #game { --rail: 352px; --gap: 8px; }
+  #game .choices { gap: 4px; padding: 4px 0 8px; }
+  #game .choices .tool { height: 56px; padding-bottom: 4px; }
+  .choices .tool canvas { height: 36px; }
+  #rack #toolbar .tool { height: 52px; padding-bottom: 4px; }
+  #rack #toolbar .icon { height: 23px; margin-bottom: 3px; }
+  #rack #toolbar .pic { height: 31px; }
+  #rack #toolbar canvas { width: 48px; }
+  #notice .slip { padding: 10px; }
+  #notice .illustration, #notice .transformation .illustration { width: 56px; height: 56px; }
+  #place-help, #flag { font-size: 12px; padding: 6px 10px; }
+}
+@media (max-width: 740px) {
+  #preview { padding: calc(6px + var(--safe-top)) calc(8px + var(--safe-right)) 6px calc(8px + var(--safe-left)); }
+  .brand { gap: 4px; }
+  .brand h1 { font-size: 16px; }
+  #preview small { font-size: 11px; }
+  #mascot canvas { width: 36px; }
+  #play { width: 44px; }
+  #play span { display: none; }
+  .playback { gap: 1px; }
+  #date { font-size: 13px; }
+  .calendar { margin-right: 4px; }
+}
+@media (max-width: 740px) and (min-height: 541px), (max-width: 540px) {
+  #game { --rail: 388px; }
+  #rack { left: 50%; right: auto; transform: translateX(-50%); max-height: calc(100% - 96px - var(--safe-bottom)); }
+  #game[data-panel="inspector"] #rack { max-height: min(62%, 530px); }
+  #field { inset: 0 var(--safe-right) calc(var(--rack-height) + 2 * var(--gap) + var(--safe-bottom)) var(--safe-left); }
+  #rack #flyout { padding: 8px 12px; }
+  #rack #toolbar { padding: 4px; }
+  #game .insp-body { font-size: 13px; }
+  #game .insp-head { padding-block: 8px; }
+  #growth canvas { width: 60px; }
+  #game .cards { padding-top: 8px; }
+  #game .tool-card { line-height: 1.35; }
+  #game .tool-card p { margin-top: 4px; }
+  #game .card-title { font-size: 15px; }
+  .card-cost, .row-label { font-size: 12px; }
+  #notice .slip { gap: 8px; font-size: 12px; }
+  #notice strong { font-size: 15px; }
+  #notice .slip p { margin-top: 2px; }
+  #place-help { bottom: 0; }
+}
+@media (max-width: 420px) {
+  #mascot { display: none; }
+  .brand { white-space: nowrap; }
+  .brand small span { display: none; }
+}
+@media (max-width: 345px) {
+  .brand h1 { font-size: 14px; }
+  .calendar small { display: none; }
+  #date { width: 36px; text-align: center; }
+}
+@media (max-width: 740px) and (max-height: 707px) {
+  #game[data-panel="flyout"] #flag { display: none; }
+  #game[data-panel="flyout"] #place-help { padding-block: 4px; }
+  #game[data-panel="reports"] #flag { display: none; }
+  #game .tool-card { font-size: 12px; line-height: 1.3; }
+  #game .choices .tool { height: 44px; padding-bottom: 2px; }
+  .choices .tool canvas { height: 27px; }
+  #game .choices .size { font-size: 11px; white-space: nowrap; }
+  #game .choices .size strong { display: inline; margin-left: 2px; font-size: inherit; }
+  #game .choices .label { font-size: 11px; }
+  #rack #flyout { padding: 0 10px 4px; }
+  #flyout .heading > div { display: flex; align-items: baseline; gap: 8px; }
+  #menuHeader { font-size: 11px; }
+}
+@media (min-width: 481px) and (max-height: 540px) {
+  #preview { padding-block: var(--safe-top) 0; }
+  #game { --rail: min(44vw, 352px); --gap: 6px; }
+  #game[data-panel="flyout"] #rack { width: min(680px, 100% - 12px); max-height: calc(100% - 12px - var(--safe-bottom)); }
+  #game[data-panel="flyout"] #field { right: min(692px, 100%); }
+  #rack { gap: 4px; }
+  #rack #toolbar { padding: 3px; width: min(320px, 100%); }
+  #rack #toolbar .tool { height: 44px; padding-bottom: 2px; }
+  #rack #toolbar .icon, #rack #toolbar .pic { height: 22px; margin-bottom: 1px; }
+  #rack #toolbar canvas { width: 38px; }
+  #rack #flyout { padding: 0 10px 4px; }
+  #flyout .heading > div { display: flex; align-items: baseline; gap: 12px; }
+  #game #picker { display: grid; grid-template-columns: 50% 1fr; grid-template-areas: "choices card"; gap: 10px; }
+  #game .choices { padding: 0; gap: 3px; }
+  #game .choices .size { font-size: 11px; }
+  #game .choices .size strong { display: inline; margin-left: 2px; font-size: inherit; }
+  #game .choices .tool { height: 44px; padding-bottom: 2px; }
+  .choices .tool canvas { height: 27px; }
+  #game .cards { padding: 0 0 0 10px; border: none; border-left: 1px solid var(--cp-rule); }
+  #game .tool-card { font-size: 12px; line-height: 1.25; }
+  #game .card-title { font-size: 14px; }
+  #game .card-cost { font-size: 12px; }
+  .row-label { font-size: 12px; }
+  #notice .slip { padding: 8px; font-size: 12px; }
+  #notice strong { font-size: 15px; }
+  #game .insp-head { padding-block: 4px; }
+  #game .insp-body { font-size: 13px; }
+  #portrait canvas { width: 52px; }
+  #growth canvas { width: 48px; }
+  #game .slip { gap: 8px; }
+}
+@media (min-width: 481px) and (max-width: 880px) and (max-height: 540px) {
+  #game[data-panel="flyout"] #field { inset: 0; }
+  #game[data-panel="flyout"] :is(#place-help, #plot) { visibility: hidden; }
+}
