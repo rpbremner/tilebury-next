@@ -233,6 +233,24 @@ Updated at the end of every round, so that a new session can pick up the work.
   `lockText` convention. `Music.unlock(id)` persists by song ID in browser settings, not
   in the town. Unlocking all buildings in Sandbox does not grant songs.
 
+## Farm interface preview (3.3, December 18, 2026)
+
+- Local preview only, based on `871f38a`. Run `node preview/sheep-ui/build.ts <art-worktree>`
+  with the farm art checkout (tested with `3da14a0`), then open
+  `preview/sheep-ui/out/tilebury-farms.html` from disk. `node preview/sheep-ui/check.ts`
+  exercises the standalone file in Edge. The one marked plot, short street, playback controls,
+  example trades and older reports are for trying the interface, not additions to the town.
+- Tilebury Coordination: `node preview/sheep-ui/check-sample.ts <sheep-core-worktree>`
+  checks the shared `e8747a0` Shop example independently of the artwork. With the transformation
+  checkpoint it also compares the nine cards, six notices and Meadowbank's April and August
+  records. No simulation or storage is wired into the preview.
+- For integration, read `farm.stage` and `farm.receipts`, then `tradeHistory` on the same
+  site after it changes. Use the receipt's closing month and partner, and `tradeItem(itemId)`
+  for the item text. A `news` trade and transformation can arrive together: show the final item
+  with the notice and keep both reports. The `flock` event is disposable, never a second credit.
+  Use the game's existing News menu and site ID check. The preview's direct News and Night
+  buttons are shortcuts, not a request to change the toolbar.
+
 ## Decisions
 
 - December 18, 2026: Rob approved both treatments for each of the seven city reactions in

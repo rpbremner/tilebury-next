@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tilebury | Farm preview</title>
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("scoutTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<style>
+/* GAME */
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+/* PREVIEW */
+</style>
+</head>
+<body>
+<header id="preview" aria-label="Preview controls">
+  <div class="brand"><span id="mascot"></span><div><h1>Tilebury <span>Farms</span></h1><small><span>Interactive preview &middot; </span>Example data</small></div></div>
+  <div class="playback">
+    <div class="calendar"><small>Meadowbank</small><b id="date"></b></div>
+    <button id="restart" aria-label="Restart example" title="Restart example"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 7M4 4v6h6"/></svg></button>
+    <button id="play"><svg viewBox="0 0 24 24"><path id="play-symbol" class="solid"/></svg><span>Play example</span></button>
+    <button id="step" aria-label="Next scene" title="Next scene"><svg viewBox="0 0 24 24"><path class="solid" d="M5 4v16l12-8z"/><path d="M19 5v14"/></svg></button>
+  </div>
+</header>
+<main id="game">
+  <div id="map" role="region" aria-label="Meadowbank">
+    <canvas id="village" aria-hidden="true"></canvas>
+    <canvas id="motion" aria-hidden="true"></canvas>
+    <div id="field">
+      <button id="plot" aria-describedby="place-help">
+        <svg viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true">
+          <path class="rim" d="M90 20 100 25 50 50 0 25 10 20"/>
+          <path class="edge" d="M90 20 100 25 50 50 0 25 10 20"/>
+        </svg>
+        <span id="flag"></span>
+      </button>
+      <p class="panel" id="place-help"></p>
+      <aside id="notice" role="status" aria-atomic="true"></aside>
+    </div>
+  </div>
+  <div id="rack">
+    <section id="flyout" class="panel" aria-labelledby="menu-title">
+      <div class="heading">
+        <div><h2 id="menu-title">Farms</h2><div id="menuHeader">Needs a road and staff</div></div>
+        <button class="icon-btn close" aria-label="Close Farms"></button>
+      </div>
+      <div id="picker">
+        <div class="choices" role="menu" aria-label="Farm type and size"></div>
+        <div class="cards"></div>
+      </div>
+    </section>
+    <section id="inspector" class="panel hidden" aria-labelledby="site-title">
+      <div class="insp-head">
+        <div id="portrait"></div>
+        <div><h2 id="site-title" class="insp-title"></h2><div id="subtitle" class="insp-sub"></div></div>
+        <button class="icon-btn close" aria-label="Close inspector"></button>
+      </div>
+      <div class="insp-body" tabindex="0" aria-label="Site details">
+        <div id="change"></div>
+        <ol id="growth" aria-label="Growth"></ol>
+        <p id="description"></p>
+        <section id="barn">
+          <div class="barn-title"><h3>Barn</h3><span id="count"></span></div>
+          <div id="inventory"></div>
+        </section>
+        <div id="facts"></div>
+      </div>
+    </section>
+    <section id="reports" class="panel hidden" aria-labelledby="log-title">
+      <div class="heading"><h2 id="log-title">News</h2><button class="icon-btn close" aria-label="Close News"></button></div>
+      <ol class="news-list" tabindex="0" aria-label="Recent reports"></ol>
+    </section>
+    <nav id="toolbar" class="panel" aria-label="Town tools">
+      <button class="tool" id="select" aria-controls="inspector">
+        <svg class="icon" viewBox="0 0 24 24"><path class="f" d="M5 3.5 18.5 11l-6 1.6 3.2 6.3-2.6 1.3-3.2-6.4L5 17.5z"/></svg>
+        <span class="label">Select</span>
+      </button>
+      <button class="tool cat" id="build" aria-controls="flyout" aria-haspopup="menu">
+        <span class="pic"></span><span class="label wide">Farms</span><span class="label narrow">Build</span>
+      </button>
+      <button class="tool" id="news" aria-controls="reports">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M5 20h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-4 0V8h4M10 8h8M10 12h8M10 16h5"/></svg>
+        <span class="label">News</span>
+      </button>
+      <button class="tool" id="light">
+        <svg class="icon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+        <span class="label">Night</span>
+      </button>
+    </nav>
+  </div>
+</main>
+<noscript>Turn on JavaScript to try the farm preview.</noscript>
+<script>/* BUNDLE */</script>
+</body>
+</html>
