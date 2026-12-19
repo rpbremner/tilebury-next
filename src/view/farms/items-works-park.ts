@@ -90,14 +90,22 @@ export const GUITAR_CASE: ItemArt = {
     const black = linear(g, -40, -30, 40, 24, [[0, '#57504b'], [0.4, '#2a2523'], [1, '#141211']]);
     const rim = 'rgba(205,195,185,0.6)';
     // The lid.
-    inked(g, casePath(1, 0, 0.42), black, 1.8);
+    inked(g, casePath(1, 0, 0.5), black, 1.8);
     g.strokeStyle = rim;
     g.lineWidth = thin(px, 1.1);
-    g.stroke(casePath(1, 1.6, 0.42));
-    inked(g, casePath(0.8, 3, 0.42), linear(g, -30, -40, 30, -20, [[0, '#d23c4c'], [1, '#86132a']]), 1, '#3a0a10');
+    g.stroke(casePath(1, 1.6, 0.5));
+    const lining = casePath(0.76, 4, 0.5);
+    inked(g, lining, linear(g, -30, -46, 30, -20, [[0, '#a82638'], [1, '#5e0c1c']]), 1, '#2a060c');
+    if (px >= 56) {
+      g.save();
+      g.clip(lining);
+      g.fillStyle = 'rgba(255,170,180,0.35)';
+      for (let tx = -40; tx < 44; tx += 7) for (const ty of [-30, -38]) g.fill(circle(tx + (ty === -38 ? 3.5 : 0), ty, 0.9));
+      g.restore();
+    }
     // The cardboard sign, propped against the lid.
     g.save();
-    g.translate(8, -27);
+    g.translate(8, -30);
     g.rotate(-0.08);
     inked(g, rrect(-13, -8, 26, 15, 1), linear(g, -13, -8, 13, 7, [[0, '#e6c48c'], [1, '#b58b52']]), 1.2);
     scribble(g, -9, -1, 17, '#1f1a17', 1.8, 2.8);
@@ -115,6 +123,10 @@ export const GUITAR_CASE: ItemArt = {
     // The velvet's sheen.
     g.fillStyle = 'rgba(255,200,205,0.16)';
     g.beginPath(); g.ellipse(-27, -7, 10, 6, -0.3, 0, Math.PI * 2); g.fill();
+    // The neck's accessory pocket, shut.
+    inked(g, rrect(12, -5.5, 13, 11, 1.5), linear(g, 12, -5.5, 25, 5.5, [[0, '#4a4442'], [1, '#191615']]), 1.1);
+    g.fillStyle = 'rgba(205,195,185,0.7)';
+    g.fillRect(12.5, -5, 1.2, 10);
     // Half a sandwich: crust, bread, then the filling along the cut.
     g.save();
     g.translate(-30, -3);
@@ -271,9 +283,10 @@ export const POND_INVENTORY: ItemArt = {
     g.save();
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    iconShadow(g, 51, 91, 33, 6);
-    g.translate(50, 50);
+    iconShadow(g, 51, 90, 31, 6);
+    g.translate(50, 51);
     g.rotate(0.07);
+    g.scale(0.93, 0.93);
     inked(g, rrect(-31, -42, 62, 86, 5), linear(g, -31, -42, 31, 44, [[0, '#c9925a'], [0.5, '#a06c3a'], [1, '#6d4321']]), 1.7);
     // The page, its bottom rippled where it got wet.
     const page = new Path2D();

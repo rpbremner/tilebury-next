@@ -127,10 +127,16 @@ export const DUES_JAR: ItemArt = {
       g.closePath();
     };
     glass();
-    g.fillStyle = p.rgba('#cde8ee', 0.5);
+    g.fillStyle = p.rgba('#a9d4de', 0.55);
     g.fill();
     p.cylinder(cx, cy, z + 0.002 * k, z + 0.014 * k, r * 0.86, '#d9a92e');
-    uPoly(p, at, [-0.016, 0, z + 0.012 * k, 0.01, 0, z + 0.012 * k, 0.016, 0, z + 0.064 * k, -0.01, 0, z + 0.066 * k], p.col('#fdfbf3'));
+    const slip = [-0.016, 0, z + 0.012 * k, 0.01, 0, z + 0.012 * k, 0.016, 0, z + 0.066 * k, -0.01, 0, z + 0.068 * k];
+    uPoly(p, at, slip, p.col('#ffffff'));
+    if (px >= 70) {
+      const edge: number[] = [];
+      for (let i = 0; i < slip.length; i += 3) { const [ex, ey] = at(slip[i], 0); edge.push(ex, ey, slip[i + 2]); }
+      p.strokePoly(edge, p.col('#8a9aa0'), 1, true);
+    }
     if (px >= 90) {
       const [bx, by] = at(0.002, 0);
       p.disc(bx, by, z + 0.054 * k, 0.005 * k, p.col('#2d5d9b'));

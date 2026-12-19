@@ -100,8 +100,14 @@ export const FANFARE_SCORE: ItemArt = {
     for (let i = 0; i < card.length; i += 3) { const [ex, ey] = at(card[i], 0); edge.push(ex, ey, card[i + 2]); }
     p.strokePoly(edge, p.col('#7a6a52'), 1, true);
     if (px >= 56) {
-      const staff = p.col('#4f473d'), sw = pw(p, k, 0.0028);
+      const staff = p.col('#9a9184'), sw = pw(p, k, 0.0022);
       for (const zz of [0.095, 0.078, 0.061]) uLine(p, at, -0.044, 0, z + zz * k, 0.044, 0, z + zz * k, staff, sw);
+    }
+    if (px >= 100) {
+      for (const [nu, nz] of [[-0.03, 0.097], [-0.012, 0.093], [0.008, 0.08], [0.026, 0.076], [-0.022, 0.063]]) {
+        const [nx, ny] = at(nu, 0);
+        p.blob(nx, ny, z + nz * k, 0.0035 * k, '#2c2621');
+      }
     }
     for (const s of [-1, 1]) {
       const pts = [0, z + 0.036 * k, 0.034 * s, z + 0.044 * k, 0.058 * s, z + 0.076 * k, 0.052 * s, z + 0.116 * k];
