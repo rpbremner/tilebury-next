@@ -9,7 +9,7 @@ import { ctx } from './outcome-parts.ts';
 
 export const NOTE = PROP_RANGE.STUDIO, GLOW = PROP_RANGE.STUDIO + 1;
 export const BEAT = 0.5;                  // seconds a beat: 120 beats a minute of game time
-const LIFE = 4.6, RISE = 0.36;            // seconds a note lasts, and how fast it climbs
+const LIFE = 5, RISE = 0.48;              // seconds a note lasts, and how fast it climbs
 // A note prop's glyph is painted at its canvas anchor, which the renderer puts this far above the
 // item's point (the back corner of a one-tile canvas, a quarter tile up the screen).
 const LIFT = 0.25 / ZK;
@@ -44,11 +44,12 @@ function glyphPath(g: CanvasRenderingContext2D, glyph: number): void {
   if (glyph === 3) { g.moveTo(-5.4, -4.5); g.lineTo(17.3, -8.5); g.lineTo(17.3, -3); g.lineTo(-5.4, 1); g.closePath(); }
 }
 
-// A music note, big enough to read at the game's normal zoom, upright to the screen whatever the
-// view, tilted by `frame` as it sways. By day a bright color with a dark edge; at night it glows.
+// A music note, big enough to read at the game's normal zoom (never under about 16 pixels tall, so
+// it is a little bigger for its building when zoomed out), upright to the screen whatever the view,
+// tilted by `frame` as it sways. By day a bright color with a dark edge; at night it glows.
 function paintNote(p: Painter, variant: number, frame: number): void {
   const g = ctx(p), glyph = (variant >> 3) % GLYPHS, hex = COLORS[(variant & 7) % COLORS.length];
-  const u = p.B * 0.0078, glow = p.night && p.lights;
+  const u = Math.max(p.B * 0.0078, 0.44), glow = p.night && p.lights;
   g.save();
   g.translate(p.ax, p.ay);
   g.scale(u, u);
@@ -90,7 +91,7 @@ function paintGlow(p: Painter): void {
 }
 
 export const NOTE_PROPS: readonly PropArt[] = [
-  { type: NOTE, size: 1, height: 0.6, paint: paintNote },
+  { type: NOTE, size: 1, height: 0.75, paint: paintNote },
   { type: GLOW, size: 1, height: 0.8, paint: (p) => paintGlow(p) },
 ];
 
@@ -103,8 +104,8 @@ export function beat(t: number): number {
   return accent * Math.exp(-into * 13);
 }
 
-// The barn's thump: a quick squash on each beat, two percent at most.
-export function thump(t: number): number { return 1 - 0.022 * beat(t); }
+// The barn's thump: a quick squash on each beat, under three percent.
+export function thump(t: number): number { return 1 - 0.028 * beat(t); }
 
 export interface Emitter { x: number; y: number; z: number; seed: number }
 
@@ -119,9 +120,9 @@ export function noteStream(f: FxFrame, emitters: readonly Emitter[], out: FxItem
     if (age < 0 || age >= LIFE) continue;
     const em = emitters[(((i >> 1) % n) + n) % n];
     if ((i & 1) !== 0 && hash01(i, 1, em.seed) < 0.7) continue;
-    const ang = hash01(i, 2, em.seed) * Math.PI * 2, drift = 0.07 + 0.09 * hash01(i, 3, em.seed);
-    const h = hash01(i, 4, em.seed), spin = (h < 0.5 ? -1 : 1) * (1.3 + h * 1.0), phase = hash01(i, 5, em.seed) * Math.PI * 2;
-    const sway = 0.22 * smoothstep(0, 1.5, age), a = phase + spin * age, s = Math.sin(a);
+    const ang = hash01(i, 2, em.seed) * Math.PI * 2, drift = 0.08 + 0.1 * hash01(i, 3, em.seed);
+    const h = hash01(i, 4, em.seed), spin = (h < 0.5 ? -1 : 1) * (1.2 + h * 0.9), phase = hash01(i, 5, em.seed) * Math.PI * 2;
+    const sway = 0.26 * smoothstep(0, 1.6, age), a = phase + spin * age, s = Math.sin(a);
     const pop = Math.min(1, age / 0.3), back = 1 + 2.7 * Math.pow(pop - 1, 3) + 1.7 * Math.pow(pop - 1, 2);
     const gh = hash01(i, 6, em.seed), glyph = gh < 0.4 ? 0 : gh < 0.75 ? 1 : gh < 0.88 ? 2 : 3;
     const color = ORDER[((i % 6) + 6) % 6];

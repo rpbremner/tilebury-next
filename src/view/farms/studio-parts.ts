@@ -2,8 +2,8 @@
    window in its front gable end with a singer at the microphone, a padded door under a red lamp,
    a vinyl record in the gable, acoustic foam on one long wall, a louvered cupola on the ridge and
    skylights), a glass control room beside it, a tour van and a tour bus, road cases, a satellite
-   dish, an air conditioner and cables on the ground. Each adds parts to a FarmModel in the
-   building's local coordinates, as farm-parts.ts does. */
+   dish, an air conditioner, a little outdoor stage, strings of lights and cables on the ground.
+   Each adds parts to a FarmModel in the building's local coordinates, as farm-parts.ts does. */
 import { hash01 } from '../../core/util.js';
 import { FACE_LEFT, FACE_RIGHT } from '../sprites.js';
 import type { ShadowBox } from './farm-parts.ts';
@@ -559,6 +559,86 @@ export function cable(p: Painter, pts: readonly number[], hex: string): void {
   g.lineCap = 'round';
   g.stroke();
   g.lineCap = 'butt';
+}
+
+// A little outdoor stage facing south: a plank deck, a speaker stack at each back corner, an amp,
+// a microphone at the front, and a bar of colored spotlights along the back, lit at night.
+export function stage(m: FarmModel, x: number, y: number, w: number, d: number, shadows: ShadowBox[]): void {
+  const H = 0.07;
+  const deck = (p: Painter, side: Side) => {
+    const [plane, lo, hi] = span(side, x, y, w, d), shade = p.shadeOf(side);
+    p.wall(side, plane, lo, hi, 0, H, p.col('#2b2d33', shade));
+    if (p.B < 48) return;
+    for (let u = lo + 0.06; u < hi - 0.02; u += 0.06) {
+      const [bx, by] = onWall(side, plane, u);
+      p.line(bx, by, 0, bx, by, H, p.rgba('#16171b', 0.6), Math.max(0.5, p.B * 0.004));
+    }
+  };
+  m.box(x, y, 0, w, d, H, '#9c7448', { faces: allSides(deck), top: '#b58a58' });
+  const spk = (p: Painter, side: Side, bx: number, by: number, bw: number, bd: number, h: number) => {
+    if (side !== 's') return;
+    const [plane, lo, hi] = span(side, bx, by, bw, bd), c = (lo + hi) / 2;
+    for (const z of [H + h * 0.3, H + h * 0.72]) {
+        const [cx, cy] = proud(side, plane, c, 0.003), g = ctx(p);
+      g.beginPath();
+      g.ellipse(p.X(cx, cy), p.Y(cx, cy, z), (hi - lo) * 0.32 * p.S, (hi - lo) * 0.32 * p.S, 0, 0, Math.PI * 2);
+      g.fillStyle = p.col('#5b5f68', p.shadeOf(side));
+      g.fill();
+    }
+  };
+  for (const bx of [x + 0.02, x + w - 0.13]) {
+    const by = y + 0.02, h = 0.2;
+    m.box(bx, by, H, 0.11, 0.09, h, '#24262b', { faces: { s: (p: Painter, s: Side) => spk(p, s, bx, by, 0.11, 0.09, h) }, top: '#33363d' });
+  }
+  m.box(x + w / 2 - 0.08, y + 0.03, H, 0.16, 0.07, 0.09, '#2a2c32', { top: '#c9b48a' });
+  const mx = x + w / 2, my = y + d - 0.06;
+  m.add(mx - 0.03, my - 0.03, H, mx + 0.03, my + 0.03, H + 0.2, (p) => {
+    p.line(mx, my, H, mx, my, H + 0.17, p.col('#3a3d42'), Math.max(1, p.B * 0.008));
+    p.blob(mx, my, H + 0.18, 0.014, '#c9ced4');
+  });
+  m.add(x, y, H + 0.2, x + w, y + 0.03, H + 0.27, (p) => {
+    p.line(x + 0.02, y + 0.015, H + 0.25, x + w - 0.02, y + 0.015, H + 0.25, p.col('#3a3d42'), Math.max(1, p.B * 0.01));
+    const cols = ['#ff4f8b', '#3ec7ff', '#ffc93c', '#7ee35a'];
+    for (let k = 0; k < 4; k++) {
+      const lx = x + w * (k + 0.5) / 4;
+      if (on(p)) {
+        p.disc(lx, y + d * 0.55, H + 0.002, 0.09, `${cols[k]}55`);
+        p.disc(lx, y + 0.03, H + 0.235, 0.02, p.lit(cols[k]));
+      } else {
+        p.disc(lx, y + 0.03, H + 0.235, 0.018, p.col('#2a2c32'));
+      }
+    }
+  });
+  for (const lx of [x + 0.02, x + w - 0.02]) m.add(lx - 0.01, y, H, lx + 0.01, y + 0.02, H + 0.26, (p) => p.line(lx, y + 0.015, H, lx, y + 0.015, H + 0.25, p.col('#3a3d42'), Math.max(1, p.B * 0.01)));
+  shadows.push([x, y, w, d, H], [x + 0.02, y + 0.02, w - 0.04, 0.09, H + 0.2]);
+}
+
+// A string of colored bulbs sagging from (x0, y0, z0) to (x1, y1, z1), in short parts so that
+// what stands under it sorts against it, with a pole at either end that needs one. The bulbs glow
+// at night when the studio is staffed.
+const BULBS = ['#ff6b5e', '#ffd84a', '#62d0ff', '#8be06b', '#ff9ad5'];
+export function festoon(m: FarmModel, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, poles: readonly boolean[]): void {
+  const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(len / 0.15)), sag = 0.05 + len * 0.025;
+  const at = (t: number): [number, number, number] => [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t - sag * 4 * t * (1 - t)];
+  for (const [px, py, pz, has] of [[x0, y0, z0, poles[0]], [x1, y1, z1, poles[1]]] as const) {
+    if (!has) continue;
+    m.add(px - 0.02, py - 0.02, 0, px + 0.02, py + 0.02, pz + 0.03, (p) => p.line(px, py, 0, px, py, pz + 0.02, p.col('#4a4038'), Math.max(1, p.B * 0.01)));
+  }
+  for (let k = 0; k < n; k++) {
+    const a = at(k / n), b = at((k + 1) / n), c = at((k + 0.5) / n);
+    m.add(Math.min(a[0], b[0]) - 0.01, Math.min(a[1], b[1]) - 0.01, Math.min(a[2], b[2], c[2]) - 0.03, Math.max(a[0], b[0]) + 0.01, Math.max(a[1], b[1]) + 0.01, Math.max(a[2], b[2]) + 0.01, (p) => {
+      p.strokePoly([...a, ...c, ...b], p.night ? p.col('#2e2a26') : p.rgba('#3d3a35', 0.75), Math.max(0.6, p.B * 0.005), false);
+      const g = ctx(p), X = p.X(c[0], c[1]), Y = p.Y(c[0], c[1], c[2] - 0.014), r = Math.max(0.012 * p.S, 0.9), hex = BULBS[k % BULBS.length];
+      if (on(p)) {
+        g.fillStyle = 'rgba(255,222,160,0.32)';
+        g.beginPath(); g.arc(X, Y, r * 3, 0, Math.PI * 2); g.fill();
+        g.fillStyle = p.lit(hex, 1.1);
+      } else {
+        g.fillStyle = p.night ? p.col('#6d6a63') : p.col(hex, 0.92);
+      }
+      g.beginPath(); g.arc(X, Y, r, 0, Math.PI * 2); g.fill();
+    });
+  }
 }
 
 // A red pool of light on the ground under the studio lamp at night.
