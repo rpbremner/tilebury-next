@@ -49,7 +49,7 @@ function glyphPath(g: CanvasRenderingContext2D, glyph: number): void {
 // tilted by `frame` as it sways. By day a bright color with a dark edge; at night it glows.
 function paintNote(p: Painter, variant: number, frame: number): void {
   const g = ctx(p), glyph = (variant >> 3) % GLYPHS, hex = COLORS[(variant & 7) % COLORS.length];
-  const u = Math.max(p.B * 0.0078, 0.44), glow = p.night && p.lights;
+  const u = Math.max(p.B * 0.0085, 0.47), glow = p.night && p.lights;
   g.save();
   g.translate(p.ax, p.ay);
   g.scale(u, u);
@@ -91,7 +91,7 @@ function paintGlow(p: Painter): void {
 }
 
 export const NOTE_PROPS: readonly PropArt[] = [
-  { type: NOTE, size: 1, height: 0.75, paint: paintNote },
+  { type: NOTE, size: 1, height: 0.9, paint: paintNote },
   { type: GLOW, size: 1, height: 0.8, paint: (p) => paintGlow(p) },
 ];
 
@@ -104,15 +104,18 @@ export function beat(t: number): number {
   return accent * Math.exp(-into * 13);
 }
 
-// The barn's thump: a quick squash on each beat, under three percent.
-export function thump(t: number): number { return 1 - 0.028 * beat(t); }
+// The barn's thump: a quick squash on each beat, two percent at most. (The renderer scales the
+// whole sprite about its back corner, so the plot's front edge moves too; more would show.)
+export function thump(t: number): number { return 1 - 0.02 * beat(t); }
 
 export interface Emitter { x: number; y: number; z: number; seed: number }
 
 // The notes in the air from the emitters (the cupolas' tops), written into out from slot k;
 // returns the next free slot. The cupolas take turns: one note leaves on each beat and now and
 // then one on the half beat between. The oldest are drawn first so the newest come out in front.
+// No music plays in a studio without staff.
 export function noteStream(f: FxFrame, emitters: readonly Emitter[], out: FxItem[], k: number): number {
+  if (!f.lights) return k;
   const step = BEAT / 2, slots = Math.ceil(LIFE / step), pulse = beat(f.t), n = emitters.length;
   const now = Math.floor(f.t / step);
   for (let j = slots; j >= 0; j--) {
