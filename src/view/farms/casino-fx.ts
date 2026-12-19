@@ -121,8 +121,8 @@ function neonOn(f: FxFrame, id: number, count: number): boolean {
   const n0 = 0.28 + id * 0.08;
   if (f.night < n0 - 0.04) return false;
   if (f.night < n0 + 0.04) return hash01(Math.floor(f.t * 11), id, 7) > 0.45;
-  const cycle = Math.floor(f.t / 5.5), at = f.t - cycle * 5.5;
-  if (hashInt(cycle, 3, 19) % count !== id || at >= STUTTER.length * 0.08) return true;
+  const cycle = Math.floor(f.t / 5.5), at = f.t - cycle * 5.5 - 2.5;
+  if (hashInt(cycle, 3, 19) % count !== id || at < 0 || at >= STUTTER.length * 0.08) return true;
   return STUTTER[Math.floor(at / 0.08)] === 1;
 }
 
