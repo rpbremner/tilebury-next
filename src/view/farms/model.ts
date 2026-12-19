@@ -1,12 +1,14 @@
 /* Shared pieces of the farm art (3.3): the model and part ordering the art is painted with, and
    the provisional numbers of its looks.
 
-   Integration notes for the coordinator (nothing here is wired into the game yet):
+   Integration notes for the coordinator (nothing here is wired into the game yet; the hand-off
+   commit lists the wiring points, and preview/farms/main.ts is a working reference):
    - FarmModel and orderParts copy SpriteModel and orderParts from ../sprites.js, which doesn't
      export them. When it does, use those and delete the copies here.
-   - The look numbers are provisional. ART holds model IDs for the `type` field of a building
-     look (BT ids 1-13 are taken); they should become the catalog's `art` values. LOOK_ANIMAL is
-     one of look.ts's free families (4-7) and belongs in look.ts with the other families.
+   - ART holds the model IDs for the `type` field of a building look. They equal the medium
+     (3x3) BT ids in the catalog, so every size of a kind takes that kind's medium id as its
+     `art`, and its `height` from FarmArt.height(size). LOOK_ANIMAL and LOOK_PROP are two of
+     look.ts's free families (4-7) and belong in look.ts with the other families.
    - A farm's growth look is the look's `stage` field: 0, 1 and 2 as it grows, and 3 for a grown
      sheep farm while its flock is out trading. A sheep's `stage` is its trot frame (0-3), its
      `facing` its direction of travel, and its `variant` the item it carries (0 for none).
@@ -72,7 +74,8 @@ export interface FxItem {
 // What a building's fx() gets each frame.
 export interface FxFrame {
   readonly size: number;
-  readonly t: number;       // seconds of game time, at the game's speed; any start
+  readonly t: number;       // seconds on a running clock, any start (the town's real-time clock
+                            // keeps effects moving while paused, as fires flicker)
   readonly since: number;   // seconds since its event last began, or Infinity
   readonly night: number;   // 0 by day, 1 at night
   readonly lights: boolean; // staffed, day and night; unstaffed, a special stays dark and may go still

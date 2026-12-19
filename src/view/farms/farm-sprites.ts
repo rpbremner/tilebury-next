@@ -12,10 +12,10 @@ import { CASINO_ART } from './casino.ts';
 import { CROP_FARM_ART } from './crop-farm.ts';
 import { LAB_ART } from './lab.ts';
 import { LIVESTOCK_FARM_ART } from './livestock-farm.ts';
-import { LOOK_ANIMAL, LOOK_PROP, type FarmArt, type PropArt } from './model.ts';
+import { LOOK_ANIMAL, LOOK_PROP, STAGE, type FarmArt, type PropArt } from './model.ts';
 import { PETTING_FARM_ART } from './petting-farm.ts';
 import { SHEEP_FARM_ART } from './sheep-farm.ts';
-import { paintAnimalSprite } from './sheep.ts';
+import { paintAnimalSprite, trottingSheepHeight } from './sheep.ts';
 import { SPACE_CENTER_ART } from './space-center.ts';
 import { STUDIO_ART } from './studio.ts';
 import { WOOL_MILL_ART } from './wool-mill.ts';
@@ -59,7 +59,13 @@ export function ownsLook(look: number): boolean {
   return family === LOOK_ANIMAL || family === LOOK_PROP || (family === LOOK_BUILDING && BY_ART.has(lookType(look)));
 }
 
+// The height in world units of the sprite this module paints for a look (a farm building, an
+// animal or a prop), as sprite-cache.ts's spriteHeight gives for the others: spriteBounds needs it
+// to lay out a sprite without painting it.
 export function farmHeight(look: number): number {
+  const family = lookFamily(look);
+  if (family === LOOK_ANIMAL) return trottingSheepHeight(lookVariant(look));
+  if (family === LOOK_PROP) return propArt(lookType(look)).height;
   return farmArt(lookType(look)).height(lookSize(look));
 }
 
@@ -69,11 +75,11 @@ export function paintFarmSprite(key: number, B: number): ReturnType<typeof rende
   const light = spriteLight(key), size = lookSize(look), stage = lookStage(look), vc = lookVariant(look);
   if (family === LOOK_PROP) {
     const pr = propArt(lookType(look));
-    return renderSprite(B, size, pr.height, (p) => pr.paint(p, vc, stage), light !== LIGHT_DAY,
+    return renderSprite(B, size, farmHeight(look), (p) => pr.paint(p, vc, stage), light !== LIGHT_DAY,
       light === LIGHT_LIT, lookType(look) * 31 + vc, lookFacing(look));
   }
   const art = farmArt(lookType(look));
-  return renderSprite(B, size, art.height(size), (p) => art.paint(p, vc, size, stage), light !== LIGHT_DAY,
+  return renderSprite(B, size, farmHeight(look), (p) => art.paint(p, vc, size, stage), light !== LIGHT_DAY,
     light === LIGHT_LIT, lookType(look) * 97 + vc, lookFacing(look));
 }
 
@@ -118,4 +124,12 @@ export function farmTop(look: number): number {
     topCache.set(key, top);
   }
   return top;
+}
+
+// The toolbar and inspector picture, as sprites.js's buildingIcon draws the other buildings: a
+// farm grown, or what it became, from the default view at the same scale.
+export function farmIcon(art: number, size: number, px: number): ReturnType<typeof renderSprite>['canvas'] {
+  const a = farmArt(art), scale = [0, 0.95, 0.52, 0.36, 0.28][size];
+  const stage = a.looks.length > STAGE.GROWN ? STAGE.GROWN : 0;
+  return renderSprite(Math.round(px * scale), size, a.height(size), (p) => a.paint(p, 0, size, stage), false, false, art * 97, 0).canvas;
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  dealTime, facingToward, findRoute, gateTiles, planTrip, sampleTrip, tilesBeside, tripDuration, type SheepState,
+  dealTime, facingToward, findRoute, gateTiles, planTrip, roadFacing, sampleTrip, tilesBeside, tripDuration, type SheepState,
 } from '../../src/view/farms/flock.ts';
 import { ITEM_ART } from '../../src/view/farms/items.ts';
 import { CHANGE, planChange, sampleChange } from '../../src/view/farms/transform.ts';
@@ -32,6 +32,20 @@ test('a gate between two tiles routes from either, and a gate mid-tile from one'
       for (const [x, y] of tiles) assert.ok(isRoad(x, y), `gate tile ${x},${y} is on the road, side ${d}`);
     }
   }
+});
+
+test('a farm faces the road beside it, preferring the sides in view, and the south with none', () => {
+  for (let d = 0; d < 4; d++) {
+    for (const size of [2, 3, 4]) {
+      const { farm, isRoad } = town(size, d);
+      assert.equal(roadFacing(farm, isRoad), facingToward(d), `size ${size}, road on side ${d}`);
+    }
+  }
+  const south = town(3, 2), north = town(3, 0), east = town(3, 1);
+  const both = (a: typeof south, b: typeof south) => (x: number, y: number) => a.isRoad(x, y) || b.isRoad(x, y);
+  assert.equal(roadFacing(south.farm, both(south, north)), facingToward(2));
+  assert.equal(roadFacing(east.farm, both(east, north)), facingToward(1));
+  assert.equal(roadFacing(south.farm, () => false), 0);
 });
 
 test('the flock leaves by the gate, keeps to the road, visits the door and comes home', () => {

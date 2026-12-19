@@ -51,6 +51,17 @@ export function turned(fp: Footprint & { facing: number }, lx: number, ly: numbe
 // 1 east, 2 south, 3 west).
 export function facingToward(d: number): number { return (d + 2) & 3; }
 
+// The facing for a farm building from the roads round it: its gate (or front) toward a road,
+// preferring the sides the default view shows (south, east), then west and north; facing 0 when
+// no gate meets a road, and then the flock can't leave. It changes only when the roads do.
+export function roadFacing(fp: Footprint, isRoad: (x: number, y: number) => boolean): number {
+  for (const d of [2, 1, 3, 0]) {
+    const facing = facingToward(d);
+    if (gateTiles({ ...fp, facing }).some(([x, y]) => isRoad(x, y))) return facing;
+  }
+  return 0;
+}
+
 // The road tiles in front of a sheep farm's gate: one, or both neighbors when the gate sits on
 // the line between two tiles (farms of even size). Route from all of them and keep the shortest.
 export function gateTiles(farm: Footprint & { facing: number }): [number, number][] {

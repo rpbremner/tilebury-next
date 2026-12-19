@@ -149,11 +149,15 @@ export function paintTrottingSheep(p: Painter, dir: number, frame: number, carry
   drawSheep(p, 0.5, 0.5, 0, dirAngle(dir), { pose: 'trot', frame, carry, scale: FLOCK_SCALE });
 }
 
-// The sprite of an animal sprite key (LOOK_ANIMAL), as sprite-cache.ts paints the others. A tall
-// item (a balloon on a string) makes the lead sheep's sprite taller to fit it.
+// The height in world units of a trotting sheep's sprite: a tall item (a balloon on a string) makes
+// the lead sheep's sprite taller to fit it.
+export function trottingSheepHeight(carry: number): number {
+  return FLOCK_SCALE * (carry ? Math.max(SHEEP_HEIGHT, BACK_Z + itemHeight(carry) + 0.03) : SHEEP_HEIGHT);
+}
+
+// The sprite of an animal sprite key (LOOK_ANIMAL), as sprite-cache.ts paints the others.
 export function paintAnimalSprite(key: number, B: number): ReturnType<typeof renderSprite> {
   const look = spriteLook(key), night = spriteLight(key) !== LIGHT_DAY;
   const view = lookFacing(look), frame = lookStage(look), carry = lookVariant(look);
-  const height = FLOCK_SCALE * (carry ? Math.max(SHEEP_HEIGHT, BACK_Z + itemHeight(carry) + 0.03) : SHEEP_HEIGHT);
-  return renderSprite(B, 1, height, (p) => paintTrottingSheep(p, view, frame, carry), night, false, carry, 0);
+  return renderSprite(B, 1, trottingSheepHeight(carry), (p) => paintTrottingSheep(p, view, frame, carry), night, false, carry, 0);
 }
