@@ -6,13 +6,13 @@ import { GRASS_COLORS, SAND_COLORS, WATER_COLORS } from '../../src/view/render.j
 import { paintSprite } from '../../src/view/sprite-cache.ts';
 import { CAR_COLORS, makeGlowSprite, NIGHT_MIX, NIGHT_RGB } from '../../src/view/sprites.js';
 import { farmLook, ownsLook, paintFarmSprite } from 'farm-art/farm-sprites.ts';
-import { gateTiles, planTrip, sampleTrip, tripDuration, type SheepState, type Trip } from 'farm-art/flock.ts';
+import { dealTime, gateTiles, planTrip, sampleTrip, tripDuration, SPEED, VISIT, type SheepState, type Trip } from 'farm-art/flock.ts';
 import { ITEM_ART, itemIcon } from 'farm-art/items.ts';
 import { ART, STAGE } from 'farm-art/model.ts';
 import { flockSize } from 'farm-art/sheep-farm.ts';
 import { sheepLook } from 'farm-art/sheep.ts';
 import { CHANGE, planChange, sampleChange, type Change } from 'farm-art/transform.ts';
-import type { Plot, Scene, Size } from './examples.ts';
+import { tripMs, type Plot, type Scene, type Size } from './examples.ts';
 
 const models = {
   crop: ART.CROP_FARM, livestock: ART.LIVESTOCK_FARM, sheep: ART.SHEEP_FARM,
@@ -24,7 +24,8 @@ const map = document.getElementById('map')!;
 const field = document.getElementById('field')!;
 const background = document.querySelector<HTMLCanvasElement>('#village')!.getContext('2d')!;
 const foreground = document.querySelector<HTMLCanvasElement>('#motion')!.getContext('2d')!;
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+export const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+export const swapMs = CHANGE.SWAP * 1000;
 
 function picture(look: number, night: boolean, width: number) {
   const key = spriteKey(look, 0, night ? LIGHT_LIT : LIGHT_DAY);
@@ -160,8 +161,17 @@ function village() {
 }
 
 let trip: Trip | undefined, change: Change | undefined;
-let flightMs = 0, lotSize: Size = 3, away = false;
+let flightRate = 0, lotSize: Size = 3, swapPending = false;
 const flock: SheepState[] = [];
+const puff = document.createElement('canvas');
+puff.width = puff.height = 96;
+const puffContext = puff.getContext('2d')!;
+const haze = puffContext.createRadialGradient(48, 48, 0, 48, 48, 48);
+haze.addColorStop(0, SAND_COLORS[0]);
+haze.addColorStop(0.48, rgbCss(hexRgb(SAND_COLORS[1]), 0.8));
+haze.addColorStop(1, rgbCss(hexRgb(SAND_COLORS[2]), 0));
+puffContext.fillStyle = haze;
+puffContext.fillRect(0, 0, 96, 96);
 const dust = Array.from({ length: 44 }, (_, i) => ({
   x: hash01(i, 6, 21), y: hash01(i, 4, 22), lift: hash01(i, 19, 23) + 0.4,
 }));
@@ -192,24 +202,25 @@ export function showLot(plot: Plot, scene: Scene | null, empty: boolean, night: 
   field.style.setProperty('--plot-width', `${size * tile}px`);
   const farm = { x: 6 - size, y: 10 - size, size, facing: 0 };
   change = trip = undefined;
-  away = false;
+  swapPending = false;
   foreground.clearRect(0, 0, map.clientWidth, map.clientHeight);
   if (empty) return;
   if (scene?.result) {
     if (!reduced.matches) change = planChange(farm, 22);
-    lot('mill', 0);
+    swapPending = !!change && elapsed < swapMs;
+    if (swapPending) lot('sheep', STAGE.GROWN);
+    else lot('mill', 0);
   } else {
-    const receipt = scene?.receipts.at(-1);
-    if (receipt && !reduced.matches) {
+    const receipt = scene?.farm.receipts.at(-1);
+    if (receipt && !reduced.matches && elapsed < tripMs) {
       const x = receipt.partnerType === BT.SHOP ? shopX : houseX;
       const start = gateTiles(farm).at(-1)![0];
       const route = Array.from({ length: x - start + 1 }, (_, i) => [start + i, 10] as const);
       trip = planTrip({ farm, partner: { x, y: 9, size: 1 }, route, count: flockSize(size),
         item: receipt.itemId === 'secondhand-fiddle' ? ITEM_ART.SECONDHAND_FIDDLE : ITEM_ART.NONE });
-      flightMs = tripDuration(trip) / 5500;
-      away = elapsed < 5500;
+      flightRate = tripDuration(trip) / tripMs;
     }
-    lot(kind, away ? STAGE.FLOCK_AWAY : scene?.stage ?? STAGE.GROWN);
+    lot(kind, trip ? STAGE.FLOCK_AWAY : scene?.farm.stage ?? STAGE.GROWN);
   }
   animateLot(elapsed);
 }
@@ -220,25 +231,30 @@ export function animateLot(elapsed: number) {
   g.clearRect(0, 0, map.clientWidth, map.clientHeight);
   let n = 0;
   if (trip) {
-    if (elapsed >= 5500) {
-      if (away) lot('sheep', STAGE.GROWN);
+    if (elapsed >= tripMs) {
+      village();
+      lot('sheep', STAGE.GROWN);
       trip = undefined;
       return;
     }
-    n = sampleTrip(trip, elapsed * flightMs, flock);
+    n = sampleTrip(trip, elapsed * flightRate, flock);
   }
   if (change) {
+    if (swapPending && elapsed >= swapMs) {
+      village();
+      lot('mill', 0);
+      swapPending = false;
+    }
     const t = elapsed / 1000;
     if (t >= CHANGE.END) { change = undefined; return; }
     n = sampleChange(change, t, flock);
     if (t < 1.5) {
-      g.globalAlpha = 0.84 * (1 - t / 1.5);
-      g.fillStyle = tint(SAND_COLORS[0]);
+      const rise = Math.min(1, t / CHANGE.SWAP);
+      g.globalAlpha = rise * (1 - t / 1.5) * (dark ? 0.55 : 1);
+      const span = (0.38 + rise * 0.5 + t * 0.23) * tile;
       for (const d of dust) {
         const x = 6 - lotSize * d.x, y = 10 - lotSize * d.y;
-        g.beginPath();
-        g.arc(xAt(x, y), yAt(x, y) - d.lift * t * tile, (0.16 + t * 0.26) * tile, 0, 2 * Math.PI);
-        g.fill();
+        g.drawImage(puff, xAt(x, y) - span / 2, yAt(x, y) - d.lift * t * tile - span / 2, span, span);
       }
     }
   }
@@ -246,6 +262,18 @@ export function animateLot(elapsed: number) {
     const s = flock[i];
     g.globalAlpha = s.alpha;
     draw(g, sheepLook(s.dir, s.frame, s.carry), s.x - 0.5, s.y - 0.5, s.z);
+    // The art preview supplies the fiddle. Use a tiny wrapped parcel for the cards.
+    if (i === 0 && trip?.item === ITEM_ART.NONE &&
+        elapsed * flightRate >= dealTime(trip) && elapsed * flightRate < trip.total / SPEED + VISIT) {
+      g.save();
+      g.translate(xAt(s.x, s.y), yAt(s.x, s.y) - (s.z + 0.13) * tile * ZK);
+      g.rotate(0.45);
+      g.fillStyle = tint(CAR_COLORS[0]);
+      g.fillRect(-tile * 0.05, -tile * 0.025, tile * 0.1, tile * 0.05);
+      g.fillStyle = tint(SAND_COLORS[0]);
+      g.fillRect(-tile * 0.01, -tile * 0.025, tile * 0.02, tile * 0.05);
+      g.restore();
+    }
   }
   g.globalAlpha = 1;
 }

@@ -14,18 +14,15 @@ export const scale = { 2: 'Small', 3: 'Medium', 4: 'Large' };
 const examples = {
   crop: {
     label: 'Crop',
-    does: 'Grows crops on its own over a few months and stays a farm.',
-    build: 'Choose open land with a road to workers.',
+    does: 'Grows crops on its own over a few months and stays a farm. Adds a few jobs and no pollution.',
   },
   livestock: {
     label: 'Livestock',
-    does: 'Raises a mix of animals, grows on its own over a few months, and stays a farm.',
-    build: 'Choose a roadside plot near workers.',
+    does: 'Raises a mix of animals, grows on its own over a few months, and stays a farm. Adds a few jobs and no pollution.',
   },
   sheep: {
     label: 'Sheep',
-    does: 'Once grown, the flock trades on its own every few months. What it brings back shapes what the farm becomes.',
-    build: 'Link workers and trading partners by road.',
+    does: 'Grows on its own, then periodically sends its flock by road to trade with a reachable building. Adds a few jobs and no pollution, and eventually turns into something else.',
   },
 };
 
@@ -35,7 +32,7 @@ export const plots = kinds.flatMap(kind => sizes.map((size, index) => {
     kind, size, label: data.label, name: `${data.label} Farm`, sizeName: scale[size],
     footprint: `${size}\u00d7${size}`, price: fmtMoney([400, 900, 1600][index]),
     jobs: [4, 6, 8][index], upkeep: 'free to run', pollution: 'Pollution output: 0',
-    does: data.does, build: data.build,
+    does: data.does, build: 'Connect the plot by road to homes with workers.',
   };
 }));
 export type Plot = typeof plots[number];
@@ -58,9 +55,8 @@ export function itemText(id: string) {
   return item;
 }
 
-function change(month: number, year: number, icon: string, title: string, source: string, note: string): Report {
-  const article = title === 'Evil Research Lab' ? 'an' : 'a';
-  return { month, year, title, icon, source, note, headline: `Sheep Farm became ${article} ${title}.` };
+function change(month: number, year: number, icon: string, title: string, source: string, note: string, siteId?: number): Report {
+  return { kind: 'transformation', month, year, siteId, title, icon, source, note, headline: `${title}: ${note}` };
 }
 
 // Old reports illustrate notices without putting results in the build menu or predicting this farm.
@@ -82,30 +78,34 @@ const receipts: readonly Receipt[] = [
   { month: 5, year: 2026, partnerType: BT.SHOP, itemId: 'back-room-deck' },
   { month: 7, year: 2026, partnerType: BT.HOUSE, itemId: 'backyard-telescope' },
 ];
-const trades = receipts.map(receipt => tradeNotice({ type: 'news', item: { kind: 'trade', receipt } }, itemText)!);
+const id = 1;
+const trades = receipts.map(receipt => tradeNotice({ type: 'news', item: { kind: 'trade', receipt, siteId: id } }, itemText)!);
 const mill = change(7, 2026, 'mill', 'Wool Mill', 'On the former Sheep Farm plot',
-  'Permit office stamp: "Change of use approved. Sheep reassigned to inventory."');
+  'Permit office stamp: "Change of use approved. Sheep reassigned to inventory."', id);
 
-export interface Scene extends Dated {
-  stage: Stage;
-  receipts: readonly Receipt[];
+export type Scene = Dated & {
+  id: number;
   news: readonly Report[];
-  result?: Report;
   duration: number;
-}
+} & (
+  | { farm: { stage: Stage; receipts: readonly Receipt[] }; result?: never }
+  | { farm?: never; tradeHistory: readonly Receipt[]; result: Report }
+);
 
-// A storyboard, not a running town. Each frame already contains the closed month's
-// receipts, regardless of whether there is time or motion permission to show a trip.
+// Playback time only. The calendar has turned to May when April's receipt arrives.
+export const tripMs = 4200;
 const growing: Scene[] = ([0, 1, 2] as const).map(stage => ({
-  stage, month: stage, year: 2026, receipts: [], news: [], duration: 2600,
+  id, farm: { stage, receipts: [] }, month: stage, year: 2026, news: [], duration: 2600,
 }));
 const sheep: Scene[] = [
   ...growing,
-  ...trades.map(({ month, year }, index) => ({
-    stage: 2 as const, month, year, receipts: receipts.slice(0, index + 1),
-    news: trades.slice(0, index + 1).reverse(), duration: 6500,
+  ...trades.slice(0, -1).map(({ month, year }, index) => ({
+    id, farm: { stage: 2 as const, receipts: receipts.slice(0, index + 1) }, month: month + 1, year,
+    news: trades.slice(0, index + 1).reverse(), duration: tripMs + 5200,
   })),
-  { stage: 2, month: mill.month, year: mill.year, receipts, news: [mill, ...trades.slice().reverse()], result: mill, duration: 0 },
+  // Both reports belong to the same close. The site keeps the receipts independently of News.
+  { id, month: mill.month + 1, year: mill.year, tradeHistory: receipts,
+    news: [mill, ...trades.slice().reverse()], result: mill, duration: 0 },
 ];
 
 export function story(plot: Plot) {
