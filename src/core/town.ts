@@ -18,7 +18,7 @@ import { Fires } from './fire.js';
 import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
 import { headline, NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
-import type { FarmState, FlockTrip } from './farms.ts';
+import { planFarms, type FarmState, type FlockTrip } from './farms.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
@@ -166,6 +166,9 @@ export class Town {
     this.cars = new Cars(this);
     this.fires = new Fires(this);
     this.schedule.every(1, close => {
+      if (this.sim.hasFarms) return planFarms(close, this.world.n, this.rng);
+    });
+    this.schedule.every(1, close => {
       if (close.mode !== 'budget' || close.funds < 0 || close.funds + close.net >= 0) return;
       return town => {
         const text = town.recordNews({ kind: 'debt' }, undefined, close);
@@ -226,7 +229,9 @@ export class Town {
       v: SAVE_VERSION, name: this.name, mode: this.mode, funds: this.funds, month: this.month, year: this.year,
       timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick, simAcc: this.simAcc,
       variantSalt: this.variantSalt, rng: this.rng.toSave(), world: this.world.serialize() as SavedWorld,
-      fires: this.fires.toSave() as SavedFires, news: { ...this.news, items: this.news.items.map(item => ({ ...item })) },
+      fires: this.fires.toSave() as SavedFires,
+      news: { ...this.news, items: this.news.items.map(item =>
+        item.kind === 'trade' ? { ...item, receipt: { ...item.receipt } } : { ...item }) },
     };
   }
 

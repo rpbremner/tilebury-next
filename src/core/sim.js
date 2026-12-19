@@ -17,6 +17,7 @@ export class Sim {
     this.maps = null;
     this.comp = null;
     this.compCount = 0;
+    this.hasFarms = false;
     // The town's economy, in total and by road network (economy.ts). The HUD reads stats, which
     // repeats the totals and adds happiness, crime and the road counts.
     this.figures = figuresNow(new Map(), 0, 0, 0);
@@ -87,7 +88,9 @@ export class Sim {
     const world = this.town.world, n = world.n, m = this.ensureMaps();
     m.park.fill(0); m.shop.fill(0); m.civic.fill(0); m.poll.fill(0);
     this.buildNetwork();
+    this.hasFarms = false;
     for (const b of world.buildings.values()) {
+      if (b.farm) this.hasFarms = true;
       const roads = [], s = b.size;
       for (let i = 0; i < s; i++) {
         const sides = [[b.x + i, b.y - 1], [b.x + i, b.y + s], [b.x - 1, b.y + i], [b.x + s, b.y + i]];

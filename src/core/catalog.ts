@@ -2,6 +2,9 @@
 export const BT = {
   HOUSE: 1, APARTMENT: 2, SHOP: 3, OFFICE: 4, FACTORY: 5, PARK: 6, TOWNHALL: 7,
   POLICE: 8, FIRE: 9, TOWER: 10, MALL: 11, STADIUM: 12, RUINS: 13,
+  CROP_FARM_3: 14, LIVESTOCK_FARM_3: 15, SHEEP_FARM_3: 16,
+  CROP_FARM_2: 23, LIVESTOCK_FARM_2: 24, SHEEP_FARM_2: 25,
+  CROP_FARM_4: 32, LIVESTOCK_FARM_4: 33, SHEEP_FARM_4: 34,
 } as const;
 
 export type BuildingType = (typeof BT)[keyof typeof BT];
@@ -18,9 +21,12 @@ export const CATEGORIES = [
 export type Category = (typeof CATEGORIES)[number];
 type BuildingGroup = Exclude<Category['id'], 'land'>;
 type Influence = Readonly<{ map: 'park' | 'shop' | 'civic' | 'poll'; radius: number; strength: number }>;
+type FarmFocus = 'crop' | 'livestock' | 'sheep';
+type PlotSize = 2 | 3 | 4;
 
 type KindFields =
   | { kind: 'res'; residents: number; jobs?: never; upkeep?: never; radius?: never }
+  | { kind: 'farm'; focus: FarmFocus; jobs: number; residents?: never; upkeep?: never; radius?: never }
   | { kind: 'com' | 'ind'; residents?: never; jobs: number; upkeep?: never; radius?: never }
   | { kind: 'park'; residents?: never; jobs?: never; upkeep: number; radius?: never }
   | { kind: 'civic'; residents?: never; jobs: number; upkeep: number; radius?: never }
@@ -52,6 +58,25 @@ const base = {
   levels: 1, unlock: null, shortcut: '', needsRoad: true, needsStaff: false, effects: null,
 } as const;
 const happiness = 'Homes within {reach} tiles gain up to {closest} happiness points.';
+
+// Keep the old renderer usable with same-size stand-ins until the farm art is wired in.
+const plotArt = { 2: BT.TOWNHALL, 3: BT.MALL, 4: BT.STADIUM } as const;
+const farmNames = { crop: 'Crop', livestock: 'Livestock', sheep: 'Sheep' };
+const farmPurpose = {
+  crop: 'Grows crops on its own over a few months and stays a farm. Adds a few jobs and no pollution.',
+  livestock: 'Raises a mix of animals, grows on its own over a few months, and stays a farm. Adds a few jobs and no pollution.',
+  sheep: 'Grows on its own, then periodically sends its flock by road to trade with a reachable building. Adds a few jobs and no pollution, and eventually turns into something else.',
+};
+
+function farm(focus: FarmFocus, size: PlotSize) {
+  const name = farmNames[focus], scale = { 2: 'Small', 3: 'Medium', 4: 'Large' }[size];
+  return {
+    ...base, kind: 'farm', focus, group: 'farms', needsStaff: true, size,
+    key: `${focus}_farm_${size}`, name: `${scale} ${name} Farm`, label: `${name} ${size}x${size}`,
+    cost: 100 * size * size, jobs: 2 * size, art: plotArt[size], variants: 1, height: 1.6, fireRisk: 1,
+    does: farmPurpose[focus], build: 'Connect the plot by road to homes with workers.',
+  } as const;
+}
 
 const catalog = {
   [BT.HOUSE]: {
@@ -141,6 +166,15 @@ const catalog = {
     does: 'Clear for free to reuse this lot.',
     build: '',
   },
+  [BT.CROP_FARM_2]: farm('crop', 2),
+  [BT.CROP_FARM_3]: farm('crop', 3),
+  [BT.CROP_FARM_4]: farm('crop', 4),
+  [BT.LIVESTOCK_FARM_2]: farm('livestock', 2),
+  [BT.LIVESTOCK_FARM_3]: farm('livestock', 3),
+  [BT.LIVESTOCK_FARM_4]: farm('livestock', 4),
+  [BT.SHEEP_FARM_2]: farm('sheep', 2),
+  [BT.SHEEP_FARM_3]: farm('sheep', 3),
+  [BT.SHEEP_FARM_4]: farm('sheep', 4),
 } as const satisfies Record<BuildingType, BuildingDef>;
 
 // Keep the exact definition for BT constants while allowing placed buildings' numeric type.

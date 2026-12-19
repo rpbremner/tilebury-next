@@ -3,8 +3,8 @@
    Saves restart at version 2, with no reader for version 1 (Rob, December 17, 2026). Kept: the
    calendar, the money and the game clock; the map; every building with its ID, occupants,
    happiness and crime, and any fire with the damage it has done; burning trees; the random
-   streams; and the news log. Not kept, because they are rebuilt or start afresh: vehicles,
-   particles, the simulation's maps and trips, the undo history, and this session's clock.
+   streams; farm growth and receipts; and the news log. Not kept, because they are rebuilt or
+   start afresh: vehicles, flocks, particles, maps and trips, the undo history and this session's clock.
 
    A save is checked whole before any of it is used. One from a newer version, or one that fails a
    check, is refused with a SaveError, so that the shell can keep it rather than overwrite it.
@@ -15,11 +15,13 @@ import { BT, BUILDINGS, LANDSCAPES, MAP_SIZES, MAX_HEIGHT, POP_MILESTONES, RELIE
 import { b64ToBytes } from './util.js';
 import { World } from './world.js';
 import { FIRE_TICK } from './fire.js';
+import { TRADE_INTERVAL, type FarmState, type TradeReceipt } from './farms.ts';
+import { TRADE_ITEMS } from './trade-items.ts';
 import { NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
 import type { Mode } from './town.ts';
 
-export const SAVE_VERSION = 3; // Version 2 had only text and an optional tile for each story.
+export const SAVE_VERSION = 4; // Version 3 added typed news; version 4 adds farms.
 
 // A building as saved. fire and burn appear only while it burns.
 export interface SavedBuilding {
@@ -33,6 +35,7 @@ export interface SavedBuilding {
   crime: number;
   fire?: number;     // how fiercely it burns, above 0 and up to 1
   burn?: number;     // the damage the fire has done so far
+  farm?: FarmState;
 }
 
 export interface SavedWorld {
@@ -95,10 +98,13 @@ export interface CheckedSave {
 const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'tick', 'simAcc', 'variantSalt', 'rng', 'world', 'fires', 'news', 'camera'];
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
+const FARM_KEYS = [...BUILDING_KEYS, 'farm'];
+const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', 'partnerType', 'partnerTile', 'itemId', 'lean'];
 const RANDOM_KEYS = ['occupancy', 'traffic', 'fire', 'events', 'trees'];
 const NEWS_KEYS = ['id', 'month', 'year', 'x', 'y'];
 
 type Fields = Record<string, unknown>;
+type Calendar = { year: number; month: number; closed: number };
 
 function need(ok: unknown, what: string): asserts ok {
   if (!ok) throw new SaveError('damaged', `Damaged save: ${what}`);
@@ -136,17 +142,18 @@ export function checkSave(d: unknown): CheckedSave {
   need(int(d.milestone) && d.milestone >= 0 && d.milestone <= POP_MILESTONES.length, 'milestones');
   need(finite(d.simAcc) && d.simAcc >= 0, 'time toward the next tick');
   need(int(d.variantSalt) && d.variantSalt >= 0, 'variant salt');
-  const world = checkWorld(d.world);
+  const now = { year: d.year, month: d.month, closed: Math.floor(d.tick / TICKS_PER_MONTH) };
+  const world = checkWorld(d.world, d.v, now);
   need(isFields(d.rng), 'random streams');
   only(d.rng, RANDOM_KEYS, 'the random streams');
   let rng: TownRng;
   try { rng = new TownRng(world.seed, d.rng as unknown as RandomState); } catch { throw new SaveError('damaged', 'Damaged save: random streams'); }
   checkFires(d.fires, world);
-  const news = readNews(d.news, world, d.v);
+  const news = readNews(d.news, world, d.v, now);
   return { saved: { ...d, v: SAVE_VERSION, news } as SavedTown, world, rng };
 }
 
-function checkWorld(o: unknown): World {
+function checkWorld(o: unknown, version: number, now: Calendar): World {
   need(isFields(o), 'map');
   only(o, WORLD_KEYS, 'the map');
   const n = o.n;
@@ -176,20 +183,22 @@ function checkWorld(o: unknown): World {
   w.computeWaterDist();
   // The tile grid holds building IDs in 32 bits.
   need(int(o.nextId) && o.nextId >= 1 && o.nextId <= 0xffffffff, 'next building ID');
+  w.nextId = o.nextId;
   need(Array.isArray(o.buildings), 'buildings');
   const ids = new Set<number>();
   for (const r of o.buildings as unknown[]) {
     need(isFields(r), 'building');
-    only(r, BUILDING_KEYS, 'a building');
     need(int(r.id) && r.id >= 1 && r.id < o.nextId && !ids.has(r.id), 'building ID');
     ids.add(r.id);
     const def = int(r.type) ? BUILDINGS[r.type] : undefined;
-    need(def, `building ${r.id}'s type`);
+    need(def && (version >= 4 || def.kind !== 'farm'), `building ${r.id}'s type`);
+    only(r, def.kind === 'farm' ? FARM_KEYS : BUILDING_KEYS, 'a building');
     need(int(r.variant) && r.variant >= 0 && r.variant <= 255, `building ${r.id}'s variant`);
     // Ruins take the size of the building that burned down, whose type they keep as their variant.
     const burned = r.type === BT.RUINS ? BUILDINGS[r.variant] : def;
-    need(burned && burned.kind !== 'ruins', `building ${r.id}'s variant`);
+    need(burned && burned.kind !== 'ruins' && (version >= 4 || burned.kind !== 'farm'), `building ${r.id}'s variant`);
     need(int(r.x) && int(r.y) && w.canPlace(r.type, r.x, r.y, burned.size) === null, `building ${r.id}'s site`);
+    if (def.kind === 'farm') checkFarm(r.farm, def.focus === 'sheep', r.id, r.y * n + r.x, w, now);
     const room = def.kind === 'res' ? def.residents : def.jobs ?? 0;
     need(int(r.occ) && r.occ >= 0 && r.occ <= room, `building ${r.id}'s occupants`);
     need(finite(r.happy) && r.happy >= 0 && r.happy <= 100, `building ${r.id}'s happiness`);
@@ -201,8 +210,44 @@ function checkWorld(o: unknown): World {
     }
     w.restoreBuilding(r, burned.size);
   }
-  w.nextId = o.nextId;
   return w;
+}
+
+// The partner can be long gone. Check the historical facts, not today's roads,
+// staff or buildings on those tiles. Never reconstruct a missing receipt from news.
+function checkReceipt(r: unknown, world: World, now: Calendar): asserts r is TradeReceipt {
+  need(isFields(r), 'trade receipt');
+  only(r, RECEIPT_KEYS, 'a trade receipt');
+  const n = world.n;
+  need(int(r.farmTile) && r.farmTile >= 0 && r.farmTile < n * n, 'farm tile');
+  need(int(r.tradeNumber) && r.tradeNumber >= 1, 'trade number');
+  need(int(r.year) && int(r.month) && r.month >= 0 && r.month < 12, 'trade date');
+  const ago = (now.year - r.year) * 12 + now.month - r.month;
+  need(ago >= 1 && ago <= now.closed, 'unsettled trade');
+  need(int(r.partnerId) && r.partnerId >= 1 && r.partnerId < world.nextId, 'trade partner');
+  const item = TRADE_ITEMS.find(item => item.id === r.itemId);
+  need(item && item.partnerType === r.partnerType && item.lean === r.lean, 'trade item');
+  const size = BUILDINGS[item.partnerType].size;
+  need(int(r.partnerTile) && r.partnerTile >= 0 && r.partnerTile !== r.farmTile &&
+    r.partnerTile % n + size <= n && Math.floor(r.partnerTile / n) + size <= n, 'trade partner tile');
+}
+
+function checkFarm(f: unknown, sheep: boolean, id: number, tile: number, world: World, now: Calendar): void {
+  need(isFields(f), 'farm');
+  only(f, ['stage', 'tradeIn', 'receipts'], 'a farm');
+  need(int(f.stage) && f.stage >= 0 && f.stage <= 2 && f.stage <= now.closed, 'growth stage');
+  need(int(f.tradeIn) && f.tradeIn >= 0 && f.tradeIn <= TRADE_INTERVAL, 'months to next trade');
+  need(Array.isArray(f.receipts), 'barn');
+  if (!sheep || f.stage < 2) need(!f.receipts.length && !f.tradeIn, 'inactive barn');
+  let previous = 0;
+  for (const [index, r] of f.receipts.entries()) {
+    checkReceipt(r, world, now);
+    need(r.farmTile === tile && r.partnerId !== id && r.tradeNumber === index + 1, 'receipt identity');
+    const close = now.closed - ((now.year - r.year) * 12 + now.month - r.month) + 1;
+    need(close >= (index ? previous : 2) + TRADE_INTERVAL, 'receipt order');
+    previous = close;
+  }
+  if (sheep && f.stage === 2) need(now.closed - (previous || 2) >= TRADE_INTERVAL - f.tradeIn, 'trade countdown');
 }
 
 function checkFires(o: unknown, w: World): void {
@@ -221,7 +266,7 @@ function checkFires(o: unknown, w: World): void {
   }
 }
 
-function readNews(o: unknown, world: World, version: number): NewsLog {
+function readNews(o: unknown, world: World, version: number, now: Calendar): NewsLog {
   need(isFields(o), 'news');
   const old = version === 2, n = world.n;
   only(o, old ? ['next', 'items'] : ['next', 'items', 'readThrough'], 'the news');
@@ -248,9 +293,24 @@ function readNews(o: unknown, world: World, version: number): NewsLog {
         story = { kind, residents: it.residents };
         break;
       case 'debt': story = { kind }; break;
+      case 'trade': {
+        need(version >= 4 && int(it.siteId) && int(it.x) && int(it.y), 'trade news site');
+        const r = it.receipt;
+        checkReceipt(r, world, now);
+        need(r.farmTile === it.y * n + it.x && r.partnerId !== it.siteId &&
+          r.year === it.year && r.month === it.month, 'trade news facts');
+        const b = world.buildings.get(it.siteId);
+        if (b) {
+          const earned = b.farm?.receipts[r.tradeNumber - 1];
+          need(earned && Object.entries(r).every(([k, v]) => earned[k] === v), 'trade news does not match barn');
+        }
+        story = { kind, receipt: { ...r } };
+        break;
+      }
       case 'fire': case 'extinguished': case 'burned':
         // A type may have become fireproof since this report.
-        need(int(it.buildingType) && BUILDINGS[it.buildingType] && it.buildingType !== BT.RUINS, 'news building type');
+        need(int(it.buildingType) && BUILDINGS[it.buildingType] && it.buildingType !== BT.RUINS &&
+          (version >= 4 || it.buildingType <= BT.RUINS), 'news building type');
         story = { kind, buildingType: it.buildingType };
         break;
       default: throw new SaveError('damaged', 'Damaged save: unknown news story');

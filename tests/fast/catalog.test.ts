@@ -15,10 +15,10 @@ test('saved type numbers resolve to the same buildings through config and the ca
     'house', 'apartment', 'shop', 'office', 'factory', 'park', 'townhall',
     'police', 'fire', 'tower', 'mall', 'stadium', 'ruins',
   ];
-  assert.deepEqual(BT, Object.fromEntries(keys.map((key, i) => [key.toUpperCase(), i + 1])));
-  assert.equal(Object.keys(BUILDINGS).length, keys.length);
-  keys.forEach((key, i) => {
-    const def = config.BUILDINGS[i + 1];
+  keys.forEach((key, i) => assert.equal(config.BUILDINGS[i + 1].key, key));
+  assert.equal(Object.keys(BUILDINGS).length, Object.keys(BT).length);
+  for (const [constant, type] of Object.entries(BT)) {
+    const def: BuildingDef = config.BUILDINGS[type], key = constant.toLowerCase();
     assert.equal(def.key, key);
     assert.ok(def.name.trim() && def.label.trim() && def.does.trim(), key);
     assert.equal(Boolean(def.build.trim()), def.kind !== 'ruins', key);
@@ -26,7 +26,7 @@ test('saved type numbers resolve to the same buildings through config and the ca
     if (def.kind === 'res') assert.ok(def.residents > 0, key);
     else if (def.kind !== 'park' && def.kind !== 'ruins') assert.ok(def.jobs > 0, key);
     if (def.kind === 'service') assert.ok(def.radius > 0, key);
-  });
+  }
 });
 
 test('each building except ruins has one tool that plans its footprint at the catalog price', () => {
