@@ -245,7 +245,7 @@ export function sideDoor(p: Painter, side: Side, plane: number, u: number): void
   p.wall(side, plane, u - 0.025, u + 0.025, 0.25, 0.285, on ? p.lit('#e9fff0') : p.col('#c9ccc4', shade));
 }
 
-// A wordless plaque high on a wall: a dark panel with a ring on it, the ring lit green at night.
+// A wordless plaque high on a wall: a dark panel with a ring and a dot on it, lit green at night.
 export function plaque(p: Painter, side: Side, plane: number, u: number, z: number): void {
   const shade = p.shadeOf(side), on = p.night && p.lights;
   p.wall(side, plane, u - 0.1, u + 0.1, z, z + 0.13, p.col('#3d4247', shade));
@@ -259,6 +259,7 @@ export function plaque(p: Painter, side: Side, plane: number, u: number, z: numb
   };
   ring(0.045, on ? p.lit('#8dffb6') : p.col('#9fd8b4', shade));
   ring(0.026, p.col('#3d4247', shade));
+  ring(0.011, on ? p.lit('#8dffb6') : p.col('#9fd8b4', shade));
 }
 
 // ---- Roof gear -------------------------------------------------------------------------------

@@ -2,9 +2,10 @@
    plot: "Windowless concrete block behind a chain-link fence; low fog, flickering street lights
    nearby, an odd hum, and a green glow at night." One look ("Built"), in each farm size:
      2x2  a windowless concrete block with louvered vents low on its walls, a loading door in hazard
-          stripes and a steel side door, an air handler, a fan and a stack on the roof between two
-          slits, and a lattice antenna; a chain-link fence topped with coiled wire, a gatehouse and a
-          boom barrier at the gate, a small lot with a dark sedan and a white van
+          stripes and a steel side door with a potted plant, an air handler, a fan and a stack on
+          the roof between two slits, and a lattice antenna; a chain-link fence topped with coiled
+          wire, a gatehouse and a boom barrier at the gate, a small lot with a dark sedan and a
+          white van
      3x3  a bigger block with three roof slits and a dish, a cooling annex with a big fan, a gas
           tank piped to the wall, and a longer lot
      4x4  the biggest block with four slits, two tanks, a two-fan annex and a full lot
@@ -168,6 +169,13 @@ export function modelLab(m: FarmModel, size: number): void {
     const x = L.door + s * (doorHalf(size) + 0.08), y = B.y + B.d + 0.05;
     m.add(x - 0.02, y - 0.02, 0, x + 0.02, y + 0.02, 0.1, (p) => p.cylinder(x, y, 0, 0.09, 0.018, HAZARD));
   }
+  // A potted plant by the side door, kept nicely.
+  const px = L.pdoor - 0.1, py = B.y + B.d + 0.045;
+  m.add(px - 0.03, py - 0.03, 0, px + 0.03, py + 0.03, 0.12, (p) => {
+    p.cylinder(px, py, 0, 0.045, 0.026, '#b4643c');
+    p.blob(px, py, 0.075, 0.032, '#4f9a45');
+    p.blob(px + 0.012, py + 0.006, 0.098, 0.012, '#e5484d');
+  });
 }
 
 // Massing boxes [x, y, w, d, h]: the fenced plot as a low box, the block and its antenna, the
