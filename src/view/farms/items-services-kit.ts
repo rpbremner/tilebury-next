@@ -6,6 +6,10 @@ import type { Painter } from './model.ts';
 // The back's frame from onBack(): local (x, y) for (u along the travel, v across it).
 export type At = (u: number, v: number) => [number, number];
 
+// Papers, the cassette and the photo lie flat a fifth larger than life, so they read on the
+// lead sheep at close zoom: their carry() scales its k by this.
+export const FLAT = 1.2;
+
 // How near the viewer a local point is: the larger, the nearer.
 export function depth(p: Painter, x: number, y: number): number { return p.A(x, y) + p.Bv(x, y); }
 

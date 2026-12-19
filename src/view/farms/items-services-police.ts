@@ -1,15 +1,15 @@
 /* Trade items from the Police Station: the Evidence Cash Bag, the Sheep Witness Statement, the
    Filed Lights Complaint and the Interrogation Room Cassette. */
 import { INK, ITEM_ART, flatQuad, iconShadow, onBack, scribble, stamp, type ItemArt } from './item-model.ts';
-import { backDot, bars, glow, inked, polygon, ramp, rounded, sheen, sketch, star } from './items-services-kit.ts';
+import { FLAT, backDot, bars, glow, inked, polygon, ramp, rounded, sheen, sketch, star } from './items-services-kit.ts';
 
 // A big clear evidence bag, its red seal strip and custody panel, and at the bottom the whole of
 // the "large amount": one raffle ticket and one mint.
 export const EVIDENCE_CASH_BAG: ItemArt = {
   art: ITEM_ART.EVIDENCE_CASH_BAG,
 
-  carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), dz = 0.003 * k;
+  carry(p, x, y, z, angle, k0) {
+    const k = k0 * FLAT, at = onBack(x, y, angle, k), dz = 0.003 * k;
     flatQuad(p, at, z, -0.054, -0.038, 0.052, 0.038, p.col('#5d7484'));
     flatQuad(p, at, z + dz, -0.051, -0.035, 0.049, 0.035, p.col('#c3d6e2'));
     flatQuad(p, at, z + dz * 1.5, -0.046, -0.03, 0.02, -0.018, p.rgba('#ffffff', 0.6));
@@ -115,8 +115,8 @@ export const EVIDENCE_CASH_BAG: ItemArt = {
 export const SHEEP_WITNESS_STATEMENT: ItemArt = {
   art: ITEM_ART.SHEEP_WITNESS_STATEMENT,
 
-  carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), dz = 0.003 * k;
+  carry(p, x, y, z, angle, k0) {
+    const k = k0 * FLAT, at = onBack(x, y, angle, k), dz = 0.003 * k;
     flatQuad(p, at, z, -0.053, -0.039, 0.053, 0.039, p.col('#e4edf4'));
     flatQuad(p, at, z + dz, -0.049, -0.032, 0.049, 0.035, p.col('#9fb4c7'));
     flatQuad(p, at, z + dz * 2, 0.031, -0.032, 0.049, 0.035, p.col('#2b3f74'));
@@ -206,8 +206,8 @@ export const SHEEP_WITNESS_STATEMENT: ItemArt = {
 export const FILED_LIGHTS_COMPLAINT: ItemArt = {
   art: ITEM_ART.FILED_LIGHTS_COMPLAINT,
 
-  carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), dz = 0.003 * k;
+  carry(p, x, y, z, angle, k0) {
+    const k = k0 * FLAT, at = onBack(x, y, angle, k), dz = 0.003 * k;
     flatQuad(p, at, z, -0.054, -0.04, 0.038, 0.03, p.col('#ebe6da'));
     flatQuad(p, at, z + dz, -0.051, -0.037, 0.041, 0.033, p.col('#f0d258'));
     flatQuad(p, at, z + dz * 2, -0.048, -0.034, 0.044, 0.036, p.col('#ee9bbd'));
@@ -218,7 +218,7 @@ export const FILED_LIGHTS_COMPLAINT: ItemArt = {
       flatQuad(p, at, z + dz * 3.5, 0.024, -0.026, 0.038, 0.004, p.col('#8f2e5a'));
     }
     for (const [u, v] of [[-0.002, -0.02], [0.004, -0.008], [-0.002, 0.004]] as const) {
-      if (p.night) backDot(p, at, u, v, z + dz * 3.5, 0.012, k, p.rgba('#ffe58a', 0.35));
+      if (p.night) backDot(p, at, u, v, z + dz * 3.5, 0.017, k, 'rgba(255,229,138,0.4)');
       backDot(p, at, u, v, z + dz * 4, 0.0055, k, p.night ? p.lit('#fff3b0') : p.col('#f2c230'));
     }
   },
@@ -271,8 +271,8 @@ export const FILED_LIGHTS_COMPLAINT: ItemArt = {
 export const INTERROGATION_ROOM_CASSETTE: ItemArt = {
   art: ITEM_ART.INTERROGATION_ROOM_CASSETTE,
 
-  carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), dz = 0.003 * k;
+  carry(p, x, y, z, angle, k0) {
+    const k = k0 * FLAT, at = onBack(x, y, angle, k), dz = 0.003 * k;
     flatQuad(p, at, z, -0.05, -0.033, 0.05, 0.033, p.col('#a4acb7'));
     flatQuad(p, at, z + dz, -0.047, -0.03, 0.047, 0.03, p.col('#26262c'));
     flatQuad(p, at, z + dz * 2, -0.038, -0.024, 0.038, 0.01, p.col('#efe8d6'));

@@ -1,7 +1,7 @@
 /* Trade items from the Fire Station: the Pancake Fundraiser Cashbox, the Station Karaoke Machine,
    the Rescued Weather Balloon and the Tabbed Block Photo. */
 import { INK, ITEM_ART, PAPER, flatQuad, iconShadow, onBack, scribble, type ItemArt } from './item-model.ts';
-import { backBox, backDot, backLine, glow, inked, nearU, nearV, polygon, quad3, ramp, rounded, sheen, wallEllipse } from './items-services-kit.ts';
+import { FLAT, backBox, backDot, backLine, glow, inked, nearU, nearV, polygon, quad3, ramp, rounded, sheen, wallEllipse } from './items-services-kit.ts';
 
 // A gray steel cashbox with its lid up: a taped label inside the lid, a few coins in the tray, a
 // syrup drip down the front, and a glossy hot tub brochure standing up out of it.
@@ -9,21 +9,23 @@ export const PANCAKE_FUNDRAISER_CASHBOX: ItemArt = {
   art: ITEM_ART.PANCAKE_FUNDRAISER_CASHBOX,
 
   carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), h = 0.03 * k, lid = 0.038 * k, top = z + h;
-    const u0 = -0.04, u1 = 0.036, v0 = -0.031, v1 = 0.031;
+    const at = onBack(x, y, angle, k), h = 0.03 * k, top = z + h;
+    const u0 = -0.042, u1 = 0.038, v0 = -0.033, v1 = 0.033;
+    // The lid swung well back, so the brochure shows from behind too.
     const drawLid = () => {
-      quad3(p, at, [u0, v0, top], [u0, v1, top], [u0 - 0.012, v1, top + lid], [u0 - 0.012, v0, top + lid], p.col('#b7c0c8'));
-      quad3(p, at, [u0 - 0.003, v0 + 0.012, top + lid * 0.35], [u0 - 0.003, v1 - 0.01, top + lid * 0.35], [u0 - 0.007, v1 - 0.01, top + lid * 0.6], [u0 - 0.007, v0 + 0.012, top + lid * 0.6], p.col('#e5d7a6'));
+      quad3(p, at, [u0, v0, top], [u0, v1, top], [u0 - 0.026, v1, top + 0.03 * k], [u0 - 0.026, v0, top + 0.03 * k], p.col('#b7c0c8'));
+      quad3(p, at, [u0 - 0.007, v0 + 0.012, top + 0.008 * k], [u0 - 0.007, v1 - 0.01, top + 0.008 * k], [u0 - 0.014, v1 - 0.01, top + 0.016 * k], [u0 - 0.014, v0 + 0.012, top + 0.016 * k], p.col('#e5d7a6'));
     };
     const brochure = () => {
-      quad3(p, at, [u0 + 0.01, v0 + 0.004, top], [u0 + 0.01, 0.012, top], [u0 + 0.003, 0.014, top + 0.034 * k], [u0 + 0.003, v0 + 0.002, top + 0.034 * k], p.col('#f8f8f4'));
-      quad3(p, at, [u0 + 0.009, v0 + 0.008, top + 0.006 * k], [u0 + 0.009, 0.008, top + 0.006 * k], [u0 + 0.004, 0.01, top + 0.026 * k], [u0 + 0.004, v0 + 0.006, top + 0.026 * k], p.col('#25bfc4'));
+      const b0 = -0.024, b1 = -0.016, hb = 0.04 * k;
+      quad3(p, at, [b0, -0.024, top], [b0, 0.02, top], [b1, 0.022, top + hb], [b1, -0.022, top + hb], p.col('#f8f8f4'));
+      quad3(p, at, [b0 + 0.001, -0.019, top + 0.008 * k], [b0 + 0.001, 0.015, top + 0.008 * k], [b1 - 0.001, 0.017, top + hb * 0.78], [b1 - 0.001, -0.017, top + hb * 0.78], p.col('#22bfc6'));
     };
     if (nearU(p, at) > 0) drawLid();
     backBox(p, at, z, u0, v0, u1, v1, h, '#97a1aa', '#3f454c');
-    flatQuad(p, at, top + 0.001 * k, u0 + 0.034, v0 + 0.004, u1 - 0.004, v1 - 0.004, p.col('#8b949c'));
-    backDot(p, at, 0.012, -0.014, top + 0.002 * k, 0.0065, k, p.col('#e8c15a'));
-    backDot(p, at, 0.022, 0.012, top + 0.002 * k, 0.0055, k, p.col('#d7dce0'));
+    flatQuad(p, at, top + 0.001 * k, -0.008, v0 + 0.004, u1 - 0.004, v1 - 0.004, p.col('#8b949c'));
+    backDot(p, at, 0.014, -0.014, top + 0.002 * k, 0.0065, k, p.col('#e8c15a'));
+    backDot(p, at, 0.024, 0.012, top + 0.002 * k, 0.0055, k, p.col('#d7dce0'));
     brochure();
     if (nearU(p, at) < 0) drawLid();
   },
@@ -262,15 +264,18 @@ export const STATION_KARAOKE_MACHINE: ItemArt = {
 
 // A big pale silver balloon with a band of little lights around it, the instrument box on its
 // string, and the station's filing tag. Carried, it floats high over the lead sheep on its
-// string, trailing behind, and its lights glow at night.
+// string, trailing behind, and its lights glow at night. BALLOON_FLOAT is how high its center
+// rides above the back, and BALLOON_R its radius (world units at full scale).
+const BALLOON_FLOAT = 0.43, BALLOON_R = 0.12;
+
 export const RESCUED_WEATHER_BALLOON: ItemArt = {
   art: ITEM_ART.RESCUED_WEATHER_BALLOON,
-  height: 0.6,
+  height: BALLOON_FLOAT + BALLOON_R * 1.4,
 
   carry(p, x, y, z, angle, k) {
     const at = onBack(x, y, angle, k), g = p.g as CanvasRenderingContext2D;
     const [tx, ty] = at(-0.03, 0), [ix, iy] = at(-0.05, 0), [bx, by] = at(-0.064, 0);
-    const iz = z + 0.2 * k, bz = z + 0.43 * k, R = 0.12 * k * p.S;
+    const iz = z + BALLOON_FLOAT * 0.46 * k, bz = z + BALLOON_FLOAT * k, R = BALLOON_R * k * p.S;
     const cx = p.X(bx, by), cy = p.Y(bx, by, bz);
     g.strokeStyle = p.rgba('#f0f3f6', p.B * k >= 96 ? 0.9 : 0.55);
     g.lineWidth = Math.max(1, p.B * 0.003 * k);
@@ -415,8 +420,8 @@ function house(g: CanvasRenderingContext2D, x: number, base: number, w: number, 
 export const TABBED_BLOCK_PHOTO: ItemArt = {
   art: ITEM_ART.TABBED_BLOCK_PHOTO,
 
-  carry(p, x, y, z, angle, k) {
-    const at = onBack(x, y, angle, k), dz = 0.003 * k;
+  carry(p, x, y, z, angle, k0) {
+    const k = k0 * FLAT, at = onBack(x, y, angle, k), dz = 0.003 * k;
     flatQuad(p, at, z, 0.038, 0.0, 0.058, 0.03, p.col('#9b241c'));
     flatQuad(p, at, z, -0.054, -0.039, 0.047, 0.037, p.col('#8a1f18'));
     flatQuad(p, at, z + dz, -0.051, -0.036, 0.044, 0.034, p.col('#d6463b'));
