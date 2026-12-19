@@ -215,9 +215,9 @@ export const DONOR_PLAQUE: ItemArt = {
     g.save();
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    iconShadow(g, 50, 79, 42, 7);
-    g.translate(48, 52);
-    g.rotate(-0.08);
+    iconShadow(g, 50, 80, 42, 7);
+    g.translate(50, 50);
+    g.rotate(0.08);
     inked(g, rrect(-42, -27, 84, 54, 3), linear(g, -42, -27, 42, 27, [[0, '#fdeaa6'], [0.45, '#d5a547'], [1, '#875c1a']]), 1.7);
     // The bevel: light top and left, dark bottom and right.
     const ix0 = -34, iy0 = -19, ix1 = 34, iy1 = 19;
@@ -228,6 +228,14 @@ export const DONOR_PLAQUE: ItemArt = {
     g.fill(polygon([-42, 27, ix0, iy1, ix1, iy1, 42, 27]));
     g.fill(polygon([42, -27, 42, 27, ix1, iy1, ix1, iy0]));
     inked(g, rrect(ix0, iy0, ix1 - ix0, iy1 - iy0, 1), linear(g, ix0, iy0, ix1, iy1, [[0, '#f7d98a'], [1, '#c69638']]), 1);
+    // The polish: a bright streak across the face.
+    g.save();
+    g.clip(rrect(ix0, iy0, ix1 - ix0, iy1 - iy0, 1));
+    g.fillStyle = 'rgba(255,252,230,0.5)';
+    g.fill(polygon([-14, -20, 2, -20, -22, 20, -38, 20]));
+    g.fillStyle = 'rgba(255,252,230,0.25)';
+    g.fill(polygon([6, -20, 11, -20, -13, 20, -18, 20]));
+    g.restore();
     // Engraving: a border and three lines of a donor nobody can find.
     g.strokeStyle = 'rgba(110,72,16,0.55)';
     g.lineWidth = thin(px, 0.8);

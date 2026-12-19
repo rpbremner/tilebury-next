@@ -28,15 +28,16 @@ export const ZONING_ENVELOPE: ItemArt = {
     g.lineCap = 'butt';
   },
 
-  // A manila envelope stuffed until it bulges, tied up with string, no address, a red stamp,
-  // and the corner of something green showing under the flap.
+  // A manila envelope stuffed until it bulges to the thickness of a brick, tied up with string,
+  // no address, a red stamp, and the corner of something green showing under the flap.
   icon(g, px) {
     g.save();
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    iconShadow(g, 50, 82, 42, 7);
-    g.translate(50, 52);
-    g.rotate(-0.12);
+    iconShadow(g, 50, 85, 42, 7);
+    g.translate(49, 48);
+    g.rotate(-0.2);
+    g.scale(0.92, 0.92);
     const body = new Path2D();
     body.moveTo(-41, -25);
     body.quadraticCurveTo(0, -30, 41, -25);
@@ -44,6 +45,11 @@ export const ZONING_ENVELOPE: ItemArt = {
     body.quadraticCurveTo(0, 31, -41, 26);
     body.quadraticCurveTo(-46, 0, -41, -25);
     body.closePath();
+    // Its thickness, then its face.
+    g.save();
+    g.translate(2.5, 9);
+    inked(g, body, linear(g, 0, 0, 0, 30, [[0, '#c0904c'], [1, '#8a602c']]), 1.7);
+    g.restore();
     inked(g, body, radial(g, -12, -6, 4, 0, 0, 52, [[0, '#f8e0ae'], [0.55, '#dcb26a'], [1, '#a77a38']]), 1.7);
     // Creases from the corners where it's stuffed.
     g.strokeStyle = 'rgba(120,82,30,0.38)';
@@ -71,8 +77,8 @@ export const ZONING_ENVELOPE: ItemArt = {
       g.lineWidth = 2;
       g.stroke();
     };
-    twine([-44, 5, 44, 2]);
-    twine([5, -28, 3, 30]);
+    twine([-44, 5, 44, 2, 46.5, 10]);
+    twine([5, -28, 3, 30, 5, 38.5]);
     twine([4, 3, -3, -4, -6, 3, 4, 3, 12, -3, 13, 5, 4, 3]);
     twine([4, 3, -1, 12]);
     twine([4, 3, 10, 11]);
