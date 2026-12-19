@@ -59,7 +59,7 @@ function boothWindow(p: Painter, side: Side, plane: number, u0: number, u1: numb
   p.wall(side, plane, u0, u1, z0, z1, lit ? wallGradient(p, side, plane, u0, z0, z1, p.lit(BOOTH[0]), p.lit(BOOTH[1]))
     : wallGradient(p, side, plane, u0, z0, z1, p.col('#7f9cb0', shade), p.col('#3d5566', shade)));
   // Silhouettes inside: the microphone on its stand and the singer, a sheep in headphones.
-  const ink = lit ? 'rgba(42,20,60,0.85)' : p.rgba('#1c2731', 0.55), lw = Math.max(1, p.B * 0.01);
+  const ink = lit ? 'rgba(42,20,60,0.85)' : p.rgba('#1c2731', 0.68), lw = Math.max(1, p.B * 0.01);
   const um = u0 + w * 0.3, us = u0 + w * 0.56, zb = z0 + 0.005;
   const [mx, my] = onWall(side, plane, um);
   p.line(mx, my, zb, mx, my, zb + (z1 - z0) * 0.62, ink, lw);
