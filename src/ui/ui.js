@@ -477,7 +477,7 @@ export class UI {
       const btn = this.makeToolButton(t), lock = buildingLock(t.building, game.allUnlocked);
       btn.setAttribute('role', 'menuitemradio');
       btn.setAttribute('aria-describedby', `card-${t.id}`);
-      if (t.building && BUILDINGS[t.building].needsStaff && !safety) {
+      if (t.building && BUILDINGS[t.building].kind === 'service' && !safety) {
         btn.classList.add('safety');
         safety = true;
       }

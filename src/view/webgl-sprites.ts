@@ -1,5 +1,5 @@
-// Opt in with ?renderer=webgl2. Present an entire opaque frame at once. The
-// visible canvas stays available for screenshots and complete fallback frames.
+// Present an entire opaque frame at once. The visible canvas stays available
+// for screenshots and complete fallback frames.
 import { LIGHT_DAY, viewSprite } from '../core/look.ts';
 import { FLAME, GLOW as STREET_LIGHT, SLICE, SPRITE, type CanvasBackend, type FrameList } from './frame.ts';
 import { SpriteAtlas } from './sprite-atlas.ts';

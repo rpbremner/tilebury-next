@@ -47,17 +47,22 @@ Updated at the end of every round, so that a new session can pick up the work.
   - G1, the complete canvas scene list, developed from S and merged after F6, the initial F7
     catalog and the screenshot clock fix. The game still uses Canvas. No changes to gameplay,
     artwork or reference images.
-  - G2, opt-in WebGL2 sprites and effects. Canvas remains the default and fallback.
+  - G2, initially opt-in WebGL2 sprites and effects.
   - F8, shared town figures, paused refresh and version 2 saves.
   - F7 catalog and 3.1/3.2 interface: demand bars open their categories, cards show the selected
     building's own effects and costs, and the inspector explains local jobs and happiness.
   - F9, action-specific Undo and Redo. Version 2 saves are unchanged.
-  - G3, opt-in WebGL2 for the whole scene, context recovery and the fix for the yellow flash
+  - G3, WebGL2 for the whole scene, context recovery and the fix for the yellow flash
     when placing roads and buildings at dawn or dusk in either renderer.
   - F10, monthly scheduling, Menu > News, shared building and music unlocks and the upgrade
     from version 2 to version 3 saves. All current buildings and songs remain available.
-- Next for the renderer: G4, Rob's visual comparison. Canvas stays the default and fallback
-  unless Rob approves switching the default. Turning and zooming can still hitch.
+  - G4, WebGL2 by default after Rob's comparison. Canvas remains the automatic fallback and
+    can be forced with `?renderer=canvas`. Existing `?renderer=webgl2` links still work.
+- G5.1 added optional profiler diagnostics, not new drawing behavior. Measure the cost of
+  `--diagnostics` against the same `871f38a` large WebGL2 city, off/on/on/off, before deciding
+  what to change for rotation and zoom. Keep this separate from the Balance Lab runs.
+- The B3 Balance Lab is in `bench/balance.ts`. Use `--prepare` for scope only. The paired
+  Budget openings on the pre-farm build remain a separate scheduled run on `ee52f3f`.
 - Next for the core: the first playable sheep trade (3.3). Share one saved Shop receipt for a
   Secondhand Fiddle and one temporary flock trip before splitting the work across interfaces.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
@@ -136,7 +141,7 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Full scene in WebGL2 (G3, December 18, 2026)
 
-- `?renderer=webgl2` now composes the whole scene in one batch. Canvas draws a complete frame
+- WebGL2 composes the whole scene in one batch. Canvas draws a complete frame
   if WebGL2 is unavailable, loses its context or runs out of texture space. Both renderers
   paint the day and night layers together before showing an edited tile at dawn or dusk.
 - In the first comparison (`coord3f8f`), G3 `84888d4` improved turning and zooming but spent
@@ -253,8 +258,3 @@ Updated at the end of every round, so that a new session can pick up the work.
   the public repository download from there; npm on the laptop swaps in the feed), and the check
   rejects internal addresses. Two published commits, 680e92f and 6a8c582, have the feed's
   addresses in their lockfiles; Rob chose to keep the published history as it is.
-
-## Open questions for Rob
-
-- G4: after comparing the ordinary URL with `?renderer=webgl2`, should WebGL2 become the
-  default? Canvas remains the fallback either way.

@@ -18,6 +18,7 @@ import { Fires } from './fire.js';
 import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
 import { headline, NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
+import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
@@ -37,6 +38,8 @@ export interface Building {
   fire: number;     // 0 or how fiercely it burns, up to 1
   burn: number;
   crime: number;
+  farm?: FarmState;
+  tradeHistory?: readonly TradeReceipt[]; // barn at the time the plot changed use
 }
 
 // The settings the town reads. The shell passes its own settings object, so changes apply at once.
@@ -65,6 +68,9 @@ export type TownEvent =
   // (paid in Budget mode).
   | { type: 'month'; month: number; year: number; net: number }
   | { type: 'news'; item: Readonly<NewsItem> }
+  | { type: 'flock'; trip: FlockTrip }
+  | { type: 'launch'; siteId: number }
+  | { type: 'studio'; awardKey: string }
   // The population reached a milestone.
   | { type: 'milestone'; residents: number }
   // A building burned down and left ruins.
@@ -163,6 +169,12 @@ export class Town {
     this.cars = new Cars(this);
     this.fires = new Fires(this);
     this.schedule.every(1, close => {
+      if (this.sim.hasFarms) return planFarms(close, this.world.n, this.rng);
+    });
+    this.schedule.every(6, close => {
+      if (this.sim.hasSpaceCenter) return planLaunches(close);
+    });
+    this.schedule.every(1, close => {
       if (close.mode !== 'budget' || close.funds < 0 || close.funds + close.net >= 0) return;
       return town => {
         const text = town.recordNews({ kind: 'debt' }, undefined, close);
@@ -223,7 +235,9 @@ export class Town {
       v: SAVE_VERSION, name: this.name, mode: this.mode, funds: this.funds, month: this.month, year: this.year,
       timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick, simAcc: this.simAcc,
       variantSalt: this.variantSalt, rng: this.rng.toSave(), world: this.world.serialize() as SavedWorld,
-      fires: this.fires.toSave() as SavedFires, news: { ...this.news, items: this.news.items.map(item => ({ ...item })) },
+      fires: this.fires.toSave() as SavedFires,
+      news: { ...this.news, items: this.news.items.map(item =>
+        item.kind === 'trade' ? { ...item, receipt: { ...item.receipt } } : { ...item }) },
     };
   }
 
@@ -335,6 +349,7 @@ export class Town {
   // hover, the action is a single click on the tile under the pointer, before any drag.
   plan(d: Drag, hover = false): Plan | null {
     const t = TOOL_BY_ID[d.tool], w = this.world, n = w.n;
+    if (!Object.hasOwn(TOOL_BY_ID, d.tool)) return null;
     const lock = buildingLock(t.building, this.allUnlocked);
     if (lock) return {
       kind: 'hover', tool: t.id, type: t.building, x: d.ex, y: d.ey, size: BUILDINGS[t.building!].size,

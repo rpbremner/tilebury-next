@@ -30,7 +30,7 @@ const runs: Array<{ trace: number[][]; info: unknown }> = [];
 try {
   for (let r = 0; r < RUNS; r++) {
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 });
-    const { page } = await openGame(context, site.url, 2001, [installHarness, tracer]);
+    const { page } = await openGame(context, site.url + '?renderer=canvas', 2001, [installHarness, tracer]);
     await page.evaluate(() => (window as any).__traceFrames());
     await page.evaluate(() => (window as any).__harness.start());
     await page.evaluate(() => (window as any).__harness.sandboxTown());

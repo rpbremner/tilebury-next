@@ -77,8 +77,9 @@ test('a station still hiring is not told to add homes unless its own roads are s
   assert.match(localNote(station, net(), false), /^No local job seekers/);
 });
 
-test('empty groups stay hidden and a fully locked group still has a thumbnail but not a usable tool', () => {
-  assert.ok(!TOOL_GROUPS.some(g => g.id === 'farms'));
+test('only populated groups appear and a fully locked group still has a thumbnail but not a usable tool', () => {
+  assert.ok(TOOL_GROUPS.every(g => g.tools.length));
+  assert.ok(TOOL_GROUPS.find(g => g.id === 'farms')?.tools.some(t => t.id === 'sheep_farm_3'));
   const homes = TOOL_GROUPS.find(g => g.id === 'homes')!.tools;
   const industry = TOOL_GROUPS.find(g => g.id === 'industry')!.tools;
   try {
