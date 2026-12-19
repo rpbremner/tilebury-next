@@ -44,7 +44,7 @@ export function tube(p: Painter, pts: readonly number[], hex: string, light: Lig
     line(rgba(hex, 0.12), w * 9);
     line(rgba(hex, 0.22), w * 5);
   } else {
-    line(p.col(bg, shade), w * 2.6);
+    line(p.col(bg, shade), w * 2.45);
     line(p.col(GLASS[hex] || hex, 0.55), w);
   }
   g.lineCap = 'butt';
@@ -187,23 +187,25 @@ export function topiarySheep(m: FarmModel, x: number, y: number, angle: number, 
     const fx = Math.cos(angle), fy = Math.sin(angle), sx = -fy, sy = fx;
     const at = (u: number, v: number): [number, number] => [x + (fx * u + sx * v) * k, y + (fy * u + sy * v) * k];
     const depth = (u: number, v: number) => { const [X, Y] = at(u, v); return p.A(X, Y) + p.Bv(X, Y); };
-    const leaf = '#3d7f37', pieces: { key: number; draw: () => void }[] = [];
+    const leaf = '#4a8f3f', pieces: { key: number; draw: () => void }[] = [];
     const lw = Math.max(1, p.B * 0.024 * k);
     for (const [u, v] of [[0.045, -0.025], [0.045, 0.025], [-0.045, -0.025], [-0.045, 0.025]]) {
       const [X, Y] = at(u, v);
       pieces.push({ key: depth(u, v) - 0.3, draw: () => p.line(X, Y, top, X, Y, top + 0.06 * k, p.col('#356f30'), lw) });
     }
-    for (const [u, v, z, r] of [[-0.04, 0, 0.1, 0.05], [0, 0, 0.11, 0.055], [0.04, 0, 0.1, 0.048], [-0.015, -0.03, 0.095, 0.04], [-0.015, 0.03, 0.095, 0.04], [-0.02, 0, 0.14, 0.035]]) {
+    for (const [u, v, z, r] of [[-0.05, 0, 0.1, 0.046], [-0.01, 0, 0.105, 0.052], [0.035, 0, 0.1, 0.046], [-0.025, -0.028, 0.094, 0.038],
+      [-0.025, 0.028, 0.094, 0.038], [0.015, 0, 0.14, 0.036], [-0.035, 0, 0.138, 0.034], [-0.09, 0, 0.115, 0.018]]) {
       const [X, Y] = at(u, v);
       pieces.push({ key: depth(u, v) + z * 0.5, draw: () => p.blob(X, Y, top + z * k, r * k, leaf) });
     }
-    const [hx, hy] = at(0.088, 0), [ex0, ey0] = at(0.076, -0.03), [ex1, ey1] = at(0.076, 0.03);
+    const [hx, hy] = at(0.082, 0), [mx, my] = at(0.108, 0), [ex0, ey0] = at(0.07, -0.032), [ex1, ey1] = at(0.07, 0.032);
     pieces.push({
-      key: depth(0.088, 0) + 0.07,
+      key: depth(0.09, 0) + 0.07,
       draw: () => {
-        p.blob(ex0, ey0, top + 0.155 * k, 0.014 * k, '#336b2e');
-        p.blob(ex1, ey1, top + 0.155 * k, 0.014 * k, '#336b2e');
-        p.blob(hx, hy, top + 0.14 * k, 0.032 * k, '#468a3e');
+        p.blob(ex0, ey0, top + 0.152 * k, 0.013 * k, '#336b2e');
+        p.blob(ex1, ey1, top + 0.152 * k, 0.013 * k, '#336b2e');
+        p.blob(hx, hy, top + 0.142 * k, 0.03 * k, '#3f7f37');
+        p.blob(mx, my, top + 0.125 * k, 0.019 * k, '#3a7633');
       },
     });
     pieces.sort((a, b) => a.key - b.key);

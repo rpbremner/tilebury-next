@@ -41,7 +41,7 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
     lights: [[0.34, 0.36], [1.66, 0.36]],
     carpet: [0.91, 1.09, 1.97],
     topiaries: [[0.66, 1.74, 0], [1.34, 1.74, Math.PI]],
-    palms: [[0.22, 1.76, 0.68, 0.05], [1.8, 1.62, 0.62, -0.05]],
+    palms: [[0.22, 1.76, 0.68, 0.05], [1.88, 1.46, 0.62, -0.05]],
     cars: [], lamps: [],
   },
   3: {
@@ -54,7 +54,7 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
     lights: [[0.36, 0.38], [2.64, 0.38], [0.36, 1.34], [2.64, 1.34]],
     carpet: [1.39, 1.61, 2.97],
     topiaries: [[1.18, 2.2, 0], [1.82, 2.2, Math.PI]],
-    palms: [[0.24, 1.8, 0.86, 0.05], [1.06, 2.84, 0.72, 0.04], [2.86, 1.76, 0.82, -0.05]],
+    palms: [[0.24, 1.8, 0.86, 0.05], [0.26, 2.78, 0.72, 0.04], [2.86, 1.76, 0.82, -0.05]],
     fountain: [0.62, 2.38, 0.32],
     lot: [2.04, 2.0, 2.94, 2.94],
     cars: [[2.24, 2.5, '#d64545'], [2.52, 2.5, '#f0f0ec'], [2.8, 2.52, '#2e3238']],
@@ -188,7 +188,7 @@ export function pilasterNeon(p: Painter, L: Layout, side: Side, light: Light): v
 }
 
 function glyphOf(name: GlyphName, frame: number): { lines: Glyph; hex: string; extra?: Glyph; extraHex?: string } {
-  if (name === 'sheep') { const s = sheepGlyph(frame); return { lines: s.fleece, hex: WHITE, extra: s.rest, extraHex: PINK }; }
+  if (name === 'sheep') { const s = sheepGlyph(frame); return { lines: s.fleece, hex: WHITE, extra: s.rest, extraHex: WHITE }; }
   const hex = name === 'heart' ? PINK : name === 'horseshoe' ? AMBER : name === 'star' ? CYAN : name === 'diamond' ? AMBER : CYAN;
   return { lines: GLYPHS[name], hex };
 }
@@ -217,10 +217,10 @@ export function sheepRest(p: Painter, L: Layout, id: number, light: Light, frame
     const at = L.sign.glyphs.find(([name]) => name === 'sheep');
     if (!at || !p.visible('s')) return;
     const [zc, su, sz] = signGlyphAt(L, 'sheep');
-    glyphOnWall(p, rest, 's', L.sign.y, at[1], zc, su, sz, PINK, light, w, BOARD, p.shadeOf('s'));
+    glyphOnWall(p, rest, 's', L.sign.y, at[1], zc, su, sz, WHITE, light, w, BOARD, p.shadeOf('s'));
   } else if (id === NEON.PYLON && L.pylon) {
     const P = L.pylon, side: Side = p.visible('s') ? 's' : 'n', hz = (P.z1 - P.z0) * 0.21;
-    glyphOnWall(p, rest, side, P.y + (side === 's' ? 0.03 : -0.03), P.x, (P.z0 + P.z1) / 2 - hz, hz, hz, PINK, light, w, BOARD, p.shadeOf(side));
+    glyphOnWall(p, rest, side, P.y + (side === 's' ? 0.03 : -0.03), P.x, (P.z0 + P.z1) / 2 - hz, hz, hz, WHITE, light, w, BOARD, p.shadeOf(side));
   }
 }
 
@@ -234,7 +234,7 @@ export function pylonNeon(p: Painter, L: Layout, side: Side, light: Light, frame
   glyphOnWall(p, GLYPHS.horseshoe, side, plane, P.x, zc + hz * 1.05, hz * 0.85, hz * 0.85, AMBER, light, w, BOARD, shade);
   const s = sheepGlyph(frame);
   glyphOnWall(p, s.fleece, side, plane, P.x, zc - hz * 1.0, hz, hz, WHITE, light, w, BOARD, shade);
-  glyphOnWall(p, s.rest, side, plane, P.x, zc - hz * 1.0, hz, hz, PINK, light, w, BOARD, shade);
+  glyphOnWall(p, s.rest, side, plane, P.x, zc - hz * 1.0, hz, hz, WHITE, light, w, BOARD, shade);
   pylonStar(p, L, side, light);
 }
 

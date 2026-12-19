@@ -14,7 +14,7 @@
    neon, and sweeps searchlight beams across the sky. */
 import { yardLight, type ShadowBox } from './farm-parts.ts';
 import { ART, FarmModel, paintParts, type FarmArt, type Painter } from './model.ts';
-import { allSides, car, ground, lightPool, span, type Side } from './outcome-parts.ts';
+import { allSides, car, ctx, ground, lightPool, span, type Side } from './outcome-parts.ts';
 import {
   BOARD, CREAM, CRIMSON, GOLD, GOLD_DARK, fountain, lightOf, limo, palm, searchlight, topiarySheep,
 } from './casino-parts.ts';
@@ -107,13 +107,14 @@ function signFace(L: Layout, size: number) {
   };
 }
 
-// The marquee canopy over the entrance: a gold fascia with a crimson band and two rows of bulbs.
+// The marquee canopy over the entrance: a gold fascia with two rows of bulbs round a band that is
+// crimson by day and a glowing light box at night.
 function canopyFace(L: Layout, size: number) {
   const C = L.canopy, fy = L.hall.y + L.hall.d;
   return (p: Painter, side: Side) => {
     if (side === 'n') return;
-    const [plane, lo, hi] = span(side, C.x0, fy, C.x1 - C.x0, C.d), shade = p.shadeOf(side);
-    p.wall(side, plane, lo, hi, C.z + 0.04, C.z + C.t - 0.04, p.col(WALL_DARK, shade));
+    const [plane, lo, hi] = span(side, C.x0, fy, C.x1 - C.x0, C.d), shade = p.shadeOf(side), on = p.night && p.lights;
+    p.wall(side, plane, lo + 0.01, hi - 0.01, C.z + 0.033, C.z + C.t - 0.033, on ? p.lit('#ffb54a', shade * 1.1) : p.col(WALL_DARK, shade));
     paintBulbs(p, size, lightOf(p), (b) => b.part === 'canopy' && b.side === side);
   };
 }
@@ -151,8 +152,8 @@ function modelCasino(m: FarmModel, size: number): void {
     p.flat(cx0 - 0.02, fy, 0.005, cx1 - cx0 + 0.04, cy1 - fy, p.col(GOLD));
     p.flat(cx0, fy, 0.0055, cx1 - cx0, cy1 - fy, on ? p.lit('#8c1726') : p.col(CARPET));
     if (on) {
-      p.flat(C.x0 - 0.04, fy, 0.006, C.x1 - C.x0 + 0.08, C.d + 0.06, 'rgba(255,210,140,0.32)');
-      lightPool(p, L.door, fy + C.d + 0.08, 0.55, 0.22);
+      p.flat(C.x0 - 0.04, fy, 0.006, C.x1 - C.x0 + 0.08, C.d + 0.06, 'rgba(255,210,140,0.3)');
+      lightPool(p, L.door, fy + C.d + 0.06, 0.36, 0.16);
       if (L.fountain) p.disc(L.fountain[0], L.fountain[1], 0.0045, L.fountain[2] * 1.5, 'rgba(110,220,255,0.16)');
       for (const [x, y] of L.lamps) lightPool(p, x, y, 0.3, 0.18);
     }
@@ -173,19 +174,31 @@ function modelCasino(m: FarmModel, size: number): void {
       p.cylinder(cx, cy, L.core!.h - 0.01, z, r * 1.04, CREAM);
       p.cylinder(cx, cy, z - 0.025, z, r * 1.06, GOLD, false);
       p.dome(cx, cy, z, r, '#e4b33e');
-      if (p.night && p.lights) p.disc(cx, cy, z + r * 0.4, r * 0.9, 'rgba(255,205,120,0.16)');
+      if (p.night && p.lights) {
+        // Floodlit from the roof: warm gold, brightest at its foot.
+        const g = ctx(p), sx = p.X(cx, cy), sy = p.Y(cx, cy, z), R = r * p.S;
+        const grad = g.createRadialGradient(sx, sy + R * 0.25, R * 0.1, sx, sy + R * 0.25, R * 1.35);
+        grad.addColorStop(0, 'rgba(255,218,130,0.92)');
+        grad.addColorStop(0.6, 'rgba(226,160,62,0.72)');
+        grad.addColorStop(1, 'rgba(130,84,38,0.45)');
+        g.beginPath();
+        g.arc(sx, sy, R, Math.PI, 0, false);
+        g.ellipse(sx, sy, R, R / 2, 0, 0, Math.PI, false);
+        g.closePath();
+        g.fillStyle = grad;
+        g.fill();
+      }
       p.line(cx, cy, zt - 0.02, cx, cy, zt + 0.1, p.col(GOLD_DARK), Math.max(1, p.B * 0.014));
       p.blob(cx, cy, zt + 0.11, 0.022, '#f2c94c');
     });
   }
 
   // The sign board on short gold legs.
-  const sy0 = S.y - SIGN_T, top = L.core ? L.core.h : H.h;
+  const sy0 = S.y - SIGN_T;
   for (const lx of [S.x0 + 0.14, S.x1 - 0.14]) m.box(lx - 0.02, sy0 + 0.005, H.h, 0.04, 0.04, S.z0 - H.h, GOLD_DARK);
   m.box(S.x0, sy0, S.z0, S.x1 - S.x0, SIGN_T, S.z1 - S.z0, GOLD, { faces: allSides(signFace(L, size)), top: GOLD });
   shadows.push([S.x0, sy0, S.x1 - S.x0, SIGN_T, S.z1]);
   for (const [x, y] of L.lights) searchlight(m, x, y, H.h);
-  void top;
 
   // The marquee canopy on two gold posts, and the carpet under it.
   m.box(C.x0, fy, C.z, C.x1 - C.x0, C.d, C.t, GOLD, { faces: allSides(canopyFace(L, size)), top: '#c99a35' });
