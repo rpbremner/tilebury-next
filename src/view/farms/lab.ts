@@ -98,7 +98,7 @@ function labGround(m: FarmModel, size: number, L: LabLayout, shadows: ShadowBox[
   }, shadows);
 }
 
-function modelLab(m: FarmModel, size: number): void {
+export function modelLab(m: FarmModel, size: number): void {
   const L = labLayout(size), B = L.block, shadows: ShadowBox[] = [];
   labGround(m, size, L, shadows);
 
@@ -148,7 +148,10 @@ function modelLab(m: FarmModel, size: number): void {
     for (const [cx, cy, r] of A.fans) fanHousing(m, cx, cy, r, A.h);
     shadows.push([A.x, A.y, A.w, A.d, A.h]);
   }
-  for (const [cx, cy, r, h] of L.tanks) tank(m, cx, cy, r, h, Math.min(cx, B.x + B.w + 0.02), cy, shadows);
+  L.tanks.forEach(([cx, cy, r, h], i) => {
+    const prev = L.tanks[i - 1];
+    tank(m, cx, cy, r, h, prev ? prev[0] + prev[2] : B.x + B.w, shadows);
+  });
 
   chainFence(m, { x0: FENCE, y0: FENCE, x1: size - FENCE, y1: size - FENCE, h: FENCE_H, gate: { at: L.gate, width: GATE_W } });
   for (const [u, kind] of L.signs) fenceSign(m, size - FENCE, u, kind);

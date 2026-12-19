@@ -74,7 +74,12 @@ export function chainFence(m: FarmModel, o: ChainOpts): void {
       const lo = Math.min(x0, x1), hi = Math.max(x0, x1);
       const g = o.gate, inGap = side === 's' && hi > g.at - g.width / 2 + 1e-6 && lo < g.at + g.width / 2 - 1e-6;
       if (inGap) continue;
-      m.add(Math.min(x0, x1) - 0.02, Math.min(y0, y1) - 0.02, 0, Math.max(x0, x1) + 0.02, Math.max(y0, y1) + 0.02, H + 0.06, (p) => {
+      // Boxes padded across the run only, and the east and west runs kept clear of the corners, so
+      // that neighboring segments never overlap and always sort by position.
+      const alongX = side === 'n' || side === 's';
+      const bx0 = alongX ? lo : x0 - 0.02, bx1 = alongX ? hi : x0 + 0.02;
+      const by0 = alongX ? y0 - 0.02 : Math.max(Math.min(y0, y1), o.y0 + 0.021), by1 = alongX ? y0 + 0.02 : Math.min(Math.max(y0, y1), o.y1 - 0.021);
+      m.add(bx0, by0, 0, bx1, by1, H + 0.06, (p) => {
         const lw = Math.max(1, p.B * 0.011);
         p.poly([x0, y0, 0.012, x1, y1, 0.012, x1, y1, H, x0, y0, H], p.rgba('#aab1b7', p.night ? 0.2 : 0.3));
         if (p.B >= 56) mesh(p, x0, y0, x1, y1, H);
@@ -93,7 +98,7 @@ export function chainFence(m: FarmModel, o: ChainOpts): void {
   }
   // Gate posts either side of the gap.
   const gy = o.y1;
-  for (const gx of [o.gate.at - o.gate.width / 2, o.gate.at + o.gate.width / 2]) m.box(gx - 0.02, gy - 0.02, 0, 0.04, 0.04, H + 0.05, '#4d545d');
+  for (const gx of [o.gate.at - o.gate.width / 2, o.gate.at + o.gate.width / 2]) m.box(gx - 0.016, gy - 0.016, 0, 0.032, 0.032, H + 0.05, '#7d858d');
 }
 
 // The diamond weave of chain-link, close up.
@@ -350,10 +355,12 @@ export function dish(m: FarmModel, cx: number, cy: number, z: number, r: number)
   });
 }
 
-// An upright gas tank with bands and a domed top, piped to the wall at (wx, wy).
-export function tank(m: FarmModel, cx: number, cy: number, r: number, h: number, wx: number, wy: number, shadows: ShadowBox[]): void {
-  m.add(Math.min(cx - r, wx), Math.min(cy - r, wy), 0, Math.max(cx + r, wx), Math.max(cy + r, wy), h + r * 0.8, (p) => {
-    p.line(cx, cy, h * 0.45, wx, wy, h * 0.45, p.col('#8d9292'), Math.max(1.5, p.B * 0.022));
+// An upright gas tank with bands and a domed top, and a pipe west from it to x = toX (a wall, or
+// the next tank).
+export function tank(m: FarmModel, cx: number, cy: number, r: number, h: number, toX: number, shadows: ShadowBox[]): void {
+  const z = h * 0.45, x0 = Math.min(toX, cx - r), x1 = Math.max(toX, cx - r);
+  if (x1 - x0 > 0.01) m.add(x0, cy - 0.02, z - 0.02, x1, cy + 0.02, z + 0.02, (p) => p.line(x0, cy, z, x1, cy, z, p.col('#8d9292'), Math.max(1.5, p.B * 0.022)));
+  m.add(cx - r, cy - r, 0, cx + r, cy + r, h + r * 0.8, (p) => {
     p.cylinder(cx, cy, 0, h, r, '#e4e7e4');
     for (const f of [0.22, 0.7]) p.cylinder(cx, cy, h * f, h * f + 0.018, r * 1.01, '#b4bab7', false);
     p.dome(cx, cy, h, r, '#d7dbd8');
