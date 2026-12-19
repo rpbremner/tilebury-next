@@ -19,7 +19,7 @@ import { installProfiler, type Action } from './profile-page.ts';
 
 const arg = (name: string, def: string) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? process.argv[i + 1] : def; };
 const SIZE = arg('size', 'large'), LABEL = arg('label', 'run');
-const RENDERER = arg('renderer', 'canvas');
+const RENDERER = arg('renderer', 'webgl2');
 const DIAGNOSTICS = process.argv.includes('--diagnostics');
 if (RENDERER !== 'canvas' && RENDERER !== 'webgl2') throw new Error('Expected --renderer canvas or webgl2');
 
@@ -34,11 +34,12 @@ const started = new Date().toISOString();
 const profilerCommit = revision(REPO);
 const commit = process.env.TILEBURY_SITE ? revision(process.env.TILEBURY_SITE) : profilerCommit;
 const site = await serveGame();
-const { browser, page, errors, city } = await openBench(site.url + (RENDERER === 'webgl2' ? '?renderer=webgl2' : ''), SIZE);
-if (RENDERER === 'webgl2' && !await page.evaluate(() => Boolean((window as any).tilebury.renderer.webgl))) {
+const { browser, page, errors, city } = await openBench(`${site.url}?renderer=${RENDERER}`, SIZE);
+const actual = await page.evaluate(() => (window as any).tilebury.renderer.webgl ? 'webgl2' : 'canvas');
+if (RENDERER !== actual) {
   await browser.close();
   await site.close();
-  throw new Error('Requested WebGL2 did not start; not profiling the Canvas fallback');
+  throw new Error(`Requested ${RENDERER}, got ${actual}; not profiling the wrong renderer`);
 }
 console.log(`${SIZE} map ${city.n}x${city.n}: ${city.buildings} buildings, ${city.roads} road tiles, ${city.trees} tree tiles; viewport ${VIEW.width}x${VIEW.height} at ${VIEW.dpr}x`);
 

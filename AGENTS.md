@@ -27,9 +27,9 @@ never touch the original's city.
   one number holding family, type, variant, size, level, stage and facing) and makes the numeric
   keys of its sprites. `src/view/frame.ts` holds the frame list, the records the scene walk emits
   each frame, and the canvas back end that draws them.
-- **Rendering (G3):** Canvas is the default and fallback. `?renderer=webgl2` opts into whole-scene
-  composition in `src/view/webgl-sprites.ts` and `src/view/webgl-layers.ts`. Keep the default until
-  Rob's G4 decision. Use `--renderer webgl2` with `bench/profile.ts` to measure the opt-in path.
+- **Rendering (G4):** the ordinary URL and `?renderer=webgl2` try the whole-scene WebGL2
+  renderer. Canvas is the automatic fallback. `?renderer=canvas` bypasses WebGL2 entirely.
+  Keep the Canvas screenshot references and compare the default renderer against Canvas.
 - **Town figures (F8):** read `game.sim.figures` at `changed` or later. Use the town totals for
   demand bars and `networkOf` and `staffTarget` from `src/core/economy.ts` for local job advice.
   Do not recalculate these figures in the interface.
@@ -83,6 +83,8 @@ never touch the original's city.
   follow the [performance benchmarking protocol](docs/plan/tech-rebuild.md#performance-benchmarking).
 - `node bench/profile.ts --size large --label <name>` (about 4 minutes, real GPU): frame rates,
   hitches, memory and simulation costs in a developed city; writes `bench/results/`.
+  Select `--renderer webgl2` (default) or `--renderer canvas`. Use `--diagnostics` only when
+  tracing individual frames; compare against the same build without it to measure its overhead.
   `node bench/compare.ts <before.json> <after.json>` flags anything more than 10% worse.
   `bench/baseline-large.json` is the starting point of the rebuild on Rob's laptop.
 - `node bench/sprites.ts`: how many sprites each way of drawing manages per frame.

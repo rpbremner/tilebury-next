@@ -1,4 +1,4 @@
-/* Canvas and opt-in WebGL2 renderer. The camera looks at the map from one of four sides. "View" coordinates (a, b)
+/* WebGL2 renderer with Canvas fallback. The camera looks at the map from one of four sides. "View" coordinates (a, b)
    are world coordinates turned by the view rotation, so the screen always shows +a toward the
    lower right and +b toward the lower left. Under the isometric canvas transform a point at
    height z is drawn at view position (a - K2 z, b - K2 z).
@@ -77,8 +77,8 @@ export class Renderer {
     this.backend = new CanvasBackend(glow, flame);
     this.noRoadIcon = makeNoRoadIcon();
     this.fireIcon = makeFireIcon();
-    this.webgl = new URLSearchParams(window.location.search).get('renderer') === 'webgl2'
-      ? WebGLScene.create(this.sprites, { glow, flame, fireIcon: this.fireIcon, noRoadIcon: this.noRoadIcon }) : null;
+    this.webgl = new URLSearchParams(window.location.search).get('renderer') === 'canvas'
+      ? null : WebGLScene.create(this.sprites, { glow, flame, fireIcon: this.fireIcon, noRoadIcon: this.noRoadIcon });
     this.toolImage = null;
     this.toolVersion = 0;
     this.dpr = 1; this.w = 1; this.h = 1;

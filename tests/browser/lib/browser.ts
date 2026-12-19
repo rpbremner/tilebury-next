@@ -19,10 +19,19 @@ export interface Opened {
 }
 
 // Collects page errors and console errors and warnings.
-export function watch(page: Page): string[] {
+export function watch(page: Page, renderer?: { swiftShader: boolean }): string[] {
   const errors: string[] = [];
+  let reportedReadback = false;
   page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
   page.on('console', (m) => {
+    // Software Canvas must read the GL layer back from SwiftShader. Report that
+    // specific driver diagnostic separately, never GL errors or hardware stalls.
+    if (renderer?.swiftShader && m.type() === 'warning' && m.text().startsWith('[.WebGL-') &&
+        m.text().includes('GL Driver Message (OpenGL, Performance,') && m.text().includes('GPU stall due to ReadPixels')) {
+      if (!reportedReadback) console.info('SwiftShader: ReadPixels stall while compositing WebGL2');
+      reportedReadback = true;
+      return;
+    }
     if (m.type() === 'error' || m.type() === 'warning') errors.push(`console ${m.type()}: ${m.text()}`);
   });
   return errors;
@@ -56,13 +65,22 @@ export const CLOCK_START = new Date('2026-06-01T09:00:00Z');
 // in the page first.
 export async function openGame(context: BrowserContext, url: string, seed: number, scripts: Array<() => void> = []): Promise<Opened> {
   const page = await context.newPage();
-  const errors = watch(page);
+  const renderer = { swiftShader: false };
+  const errors = watch(page, renderer);
   await page.clock.install({ time: CLOCK_START });
   await page.clock.pauseAt(CLOCK_START);
   await page.addInitScript(prepare, { seed, key: SETTINGS_KEY });
   for (const s of scripts) await page.addInitScript(s);
   await page.goto(url);
-  const clock = await page.evaluate(() => (window as any).tilebury ? (window as any).tilebury.clock : null);
+  const { clock, swiftShader } = await page.evaluate(() => {
+    const game = (window as typeof window & {
+      tilebury?: { clock: number; renderer: { webgl: { gl: WebGL2RenderingContext } | null } };
+    }).tilebury;
+    const gl = game?.renderer.webgl?.gl;
+    const ext = gl?.getExtension('WEBGL_debug_renderer_info');
+    return { clock: game?.clock ?? null, swiftShader: !!gl && !!ext && String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)).includes('SwiftShader') };
+  });
+  renderer.swiftShader = swiftShader;
   if (clock === null) throw new Error(`The game did not start at ${url}: ${errors.join('; ')}`);
   if (clock !== 0) throw new Error(`Frames ran before the test drove the clock (game clock ${clock})`);
   // The game times its first frame from when it started, and loading takes a few milliseconds of

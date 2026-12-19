@@ -1,4 +1,4 @@
-import { test, type TestContext } from 'node:test';
+import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installProfiler } from '../../bench/profile-page.ts';
 import { BT, HEIGHT_STEP, LAND_Z } from '../../src/core/config.js';
@@ -22,11 +22,11 @@ function noWebGL(): void {
   });
 }
 
-test('Canvas requires no WebGL context and still draws if the opt-in context is unavailable', async () => {
+test('Canvas skips context creation when requested and draws if WebGL2 is unavailable', async () => {
   const site = await serveGame();
   const browser = await launch();
   try {
-    for (const query of ['', '?renderer=webgl2']) {
+    for (const query of ['', '?renderer=webgl2', '?renderer=canvas']) {
       const context = await browser.newContext();
       const { page, errors } = await openGame(context, site.url + query, 2001, [noWebGL]);
       const result = await page.evaluate(() => {
@@ -34,7 +34,7 @@ test('Canvas requires no WebGL context and still draws if the opt-in context is 
         r.render(0);
         return { requests: w.__requests, count: r.frameList.count, drawn: r.backend.drawn };
       });
-      assert.equal(result.requests, query ? 1 : 0);
+      assert.equal(result.requests, query === '?renderer=canvas' ? 0 : 1);
       assert.ok(result.count > 0);
       assert.equal(result.drawn, result.count);
       assert.deepEqual(errors, []);
@@ -70,15 +70,6 @@ function monitorGL(): void {
   proto.texSubImage2D = new Proxy(proto.texSubImage2D, {
     apply(send, gl, args) { stats.tiles++; return Reflect.apply(send, gl, args); },
   });
-}
-
-function checkMessages(t: TestContext, errors: string[], software: boolean): void {
-  // SwiftShader must read the GL layer back to composite it on software
-  // Canvas. Report that performance diagnostic, but never excuse a GL error.
-  const unexpected = errors.filter(e => !(software && e.startsWith('console warning: [.WebGL-') &&
-    e.includes('GL Driver Message (OpenGL, Performance,') && e.includes('GPU stall due to ReadPixels')));
-  if (unexpected.length < errors.length) t.diagnostic(`SwiftShader: ${errors.length - unexpected.length} ReadPixels stalls`);
-  assert.deepEqual(unexpected, []);
 }
 
 // Draw both pictures in one page without advancing the clock.
@@ -259,25 +250,25 @@ function compareSprites({ ground, step, offices, light, cars, dark }: {
   views.push(pair('after pressure', 0));
   g.nightFactor = () => 0.5;
   render();
-  return { views, tileUploads, missingCar, missingTint, missingOverlay, overBudget, recycled, firstDuskCalls: stats.calls, software: stats.software };
+  return { views, tileUploads, missingCar, missingTint, missingOverlay, overBudget, recycled, firstDuskCalls: stats.calls };
 }
 
-test('one instanced draw matches Canvas on the same frames, including dusk and fire', async (t) => {
+test('the default WebGL2 draw matches Canvas on the same frames, including dusk and fire', async (t) => {
   const site = await serveGame();
   const browser = await launch();
   try {
     const context = await browser.newContext({ viewport: { width: 864, height: 600 }, deviceScaleFactor: 1.5 });
-    const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [installHarness, monitorGL]);
+    const { page, errors } = await openGame(context, site.url, 2001, [installHarness, monitorGL]);
     const offices = Array.from({ length: 16 }, (_, i) => viewKey(buildingLook({ type: BT.OFFICE, variant: i % 4 }), i >> 2));
     const cars = [0, 1].map(i => viewKey(vehicleLook('car', i, false, 0), 0));
-    const { views, tileUploads, missingCar, missingTint, missingOverlay, overBudget, recycled, firstDuskCalls, software } = await page.evaluate(compareSprites,
+    const { views, tileUploads, missingCar, missingTint, missingOverlay, overBudget, recycled, firstDuskCalls } = await page.evaluate(compareSprites,
       { ground: LAND_Z, step: HEIGHT_STEP, offices, light: LIGHT_LIT, cars, dark: LIGHT_DARK });
     const matches = (v: typeof missingCar) =>
       v.peak <= PICTURE_TOLERANCE.delta && v.outliers <= PICTURE_TOLERANCE.pixels &&
       v.mean < Math.max(0.5, v.rounding) && v.excess < 0.5;
     t.diagnostic(`${views.length} pairs, peak channel difference ${Math.max(...views.map(v => v.peak))}, ` +
       `worst mean ${Math.max(...views.map(v => v.mean)).toFixed(3)}, most outliers ${Math.max(...views.map(v => v.outliers))}`);
-    checkMessages(t, errors, software);
+    assert.deepEqual(errors, []);
     for (const v of views) if (!matches(v)) t.diagnostic(JSON.stringify(v));
     assert.ok(!matches(missingCar), `missed a missing fading vehicle: ${JSON.stringify(missingCar)}`);
     assert.ok(!matches(missingTint), `missed the dusk tint: ${JSON.stringify(missingTint)}`);
@@ -304,7 +295,7 @@ test('one instanced draw matches Canvas on the same frames, including dusk and f
   }
 });
 
-test('an idle view keeps its paint cache and batches a turn and a zoom reversal', async (t) => {
+test('an idle view keeps its paint cache and batches a turn and a zoom reversal', async () => {
   const site = await serveGame();
   const browser = await launch();
   try {
@@ -373,7 +364,7 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
         }
         frame();
         return { retained, turn, zoom, back, swappedBack, wheel, destination,
-          pinch: [...sizes], final: r.zoom, software: stats.software };
+          pinch: [...sizes], final: r.zoom };
       };
     });
 
@@ -389,7 +380,7 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
     assert.equal(result.swappedBack.uploads, 0, 'returning after the swap reused the spare array');
     assert.deepEqual(result.wheel, [result.destination], 'only rasterize the destination of an animated zoom');
     assert.deepEqual(result.pinch, [result.final], 'do not rebuild the ground on every pinch input');
-    checkMessages(t, errors, result.software);
+    assert.deepEqual(errors, []);
     await context.close();
   } finally {
     await browser.close();
@@ -397,7 +388,7 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
   }
 });
 
-test('a lost context never presents a partial frame, then restores the edited town and its textures', async t => {
+test('a lost context never presents a partial frame, then restores the edited town and its textures', async () => {
   const site = await serveGame();
   const browser = await launch();
   try {
@@ -473,11 +464,11 @@ test('a lost context never presents a partial frame, then restores the edited to
         const restored = once('webglcontextrestored');
         lose.restoreContext();
         await restored;
-        return { ready, fallback, canceled, matches, changed, resumed: warm(), software: stats.software };
+        return { ready, fallback, canceled, matches, changed, resumed: warm() };
       };
     });
     const outcome = await resume.evaluate(run => run());
-    checkMessages(t, errors, outcome.software);
+    assert.deepEqual(errors, []);
     assert.ok(outcome.canceled && outcome.fallback && outcome.matches && outcome.changed, JSON.stringify(outcome));
     for (const f of [outcome.ready, outcome.resumed]) {
       assert.deepEqual(f.ops, ['present'], 'the only visible Canvas operation should be the completed GL frame');
@@ -509,7 +500,7 @@ test('a lost context never presents a partial frame, then restores the edited to
     for await (const chunk of await download.createReadStream()) png.push(chunk);
     const diff = await page.evaluate(diffPngs, [capture.expected, Buffer.concat(png).toString('base64')] as [string, string]);
     assert.equal(diff.pixels, 0, JSON.stringify(diff));
-    checkMessages(t, errors, outcome.software);
+    assert.deepEqual(errors, []);
     await context.close();
   } finally {
     await browser.close();
@@ -518,10 +509,10 @@ test('a lost context never presents a partial frame, then restores the edited to
 });
 
 // One sprite on the paused clock. Verify attribution, not real-time performance.
-test('frame diagnostics distinguish upload queues, first use and GPU completion without counting their own polls', async t => {
+test('frame diagnostics distinguish upload queues, first use and GPU completion without counting their own polls', async () => {
   type GameWindow = typeof window & {
     tilebury: { setSpeed(speed: number): void; nightFactor(): number; renderer: Renderer; world: { n: number } };
-    __gl: { checkDraw: boolean; software: boolean; waits: number };
+    __gl: { checkDraw: boolean; waits: number };
   };
   const site = await serveGame(), browser = await launch();
   try {
@@ -612,11 +603,11 @@ test('frame diagnostics distinguish upload queues, first use and GPU completion 
         assert.equal(turn.diagnostics.timeline[0].completion?.observedAfterFrames, 1);
       }
       assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.renderer.webgl!.gl.getError()), 0);
-      checkMessages(t, errors, await page.evaluate(() => (window as GameWindow).__gl.software));
+      assert.deepEqual(errors, []);
       await context.close();
     }
     const canvas = await browser.newContext({ viewport: { width: 480, height: 320 } });
-    const { page, errors } = await openGame(canvas, site.url, 2001, [noWebGL]);
+    const { page, errors } = await openGame(canvas, site.url + '?renderer=canvas', 2001, [noWebGL]);
     const profiler = await page.evaluateHandle(installProfiler, true);
     await profiler.evaluate(p => { p.trace(); p.startHitch('pan'); });
     await page.clock.runFor(48);
@@ -632,7 +623,7 @@ test('frame diagnostics distinguish upload queues, first use and GPU completion 
   }
 });
 
-test('dusk and placement reuse checked ground storage without synchronizing after tile uploads', async t => {
+test('dusk and placement reuse checked ground storage without synchronizing after tile uploads', async () => {
   const site = await serveGame();
   const browser = await launch();
   try {
@@ -672,7 +663,7 @@ test('dusk and placement reuse checked ground storage without synchronizing afte
         g.nightFactor = () => step === 'day' ? 0 : 0.5;
         stats.calls = stats.tiles = lateChecks = 0;
         r.render(0);
-        return { draws: stats.calls, tiles: stats.tiles, checks, lateChecks, allocations, software: stats.software,
+        return { draws: stats.calls, tiles: stats.tiles, checks, lateChecks, allocations,
           error: step === 'edit' ? getError.call(gl) : gl.NO_ERROR };
       };
     });
@@ -691,7 +682,7 @@ test('dusk and placement reuse checked ground storage without synchronizing afte
     assert.equal(edit.draws, 1);
     assert.equal(edit.lateChecks, 0);
     assert.equal(edit.error, 0);
-    checkMessages(t, errors, edit.software);
+    assert.deepEqual(errors, []);
     await context.close();
   } finally {
     await browser.close();
@@ -699,7 +690,7 @@ test('dusk and placement reuse checked ground storage without synchronizing afte
   }
 });
 
-test('road and house edits at dawn and dusk show the settled ground immediately in both renderers', async t => {
+test('road and house edits at dawn and dusk show the settled ground immediately in both renderers', async () => {
   const site = await serveGame();
   const browser = await launch();
   try {
@@ -756,7 +747,7 @@ test('road and house edits at dawn and dusk show the settled ground immediately 
         r.render(0);
         if (!old.map.size || old.map.size >= cached) throw new Error(`zoom edit kept ${old.map.size}/${cached} old tiles`);
       }
-      return { edits, software: stats.software };
+      return { edits };
     });
     for (const edit of result.edits) {
       assert.equal(edit.draws, edit.gpu ? 1 : 0, JSON.stringify(edit));
@@ -765,7 +756,7 @@ test('road and house edits at dawn and dusk show the settled ground immediately 
       assert.ok(edit.extra <= 0, `unrelated offscreen paint on edit: ${JSON.stringify(edit)}`);
       assert.equal(edit.lateUploads, 0, `unfinished ground on edit: ${JSON.stringify(edit)}`);
     }
-    checkMessages(t, errors, result.software);
+    assert.deepEqual(errors, []);
     await context.close();
   } finally {
     await browser.close();

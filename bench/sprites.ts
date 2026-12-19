@@ -11,7 +11,7 @@ const WAYS = (process.argv[3] || 'c2d-separate,c2d-atlas,c2d-bitmap,webgl2').spl
 const BUCKETS = [64, 48, 32, 24, 16];
 
 const site = await serveGame();
-const { browser, page, errors } = await openBench(site.url, 'medium');
+const { browser, page, errors } = await openBench(site.url + '?renderer=canvas', 'medium');
 
 // Collect the game's 1x1 sprites (buildings, trees, vehicles) at each sprite size, in all four
 // views, by drawing the city at the zoom that uses that size. Each size is collected straight

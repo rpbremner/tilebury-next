@@ -30,7 +30,9 @@ const LIGHTS: Array<[string, number]> = [['day', 0.5], ['dusk', 0.25], ['night',
 // as classic scripts they were all in it.
 const GAME_NAMES = ['BUILDINGS', 'SAVE_KEY', 'World', 'Game', 'Renderer', 'Sim', 'Cars', 'Fires', 'UI', 'mulberry32', 'planRoadGrades', 'buildingSprite'];
 
-export async function characterize(url: string, opts: { screens: boolean }): Promise<Run> {
+export async function characterize(site: string, opts: { screens: boolean }): Promise<Run> {
+  // The reference images are Canvas. The default renderer is compared to Canvas on the same frames.
+  const url = site + '?renderer=canvas';
   const run: Run = { digests: {}, screens: new Map(), errors: [], problems: [], logs: {} };
   const browser = await launch();
   const checkpoint = async (page: Page, scenario: string, name: string) => {
