@@ -180,9 +180,13 @@ export class CanvasBackend {
     return !this.day && lookFamily(key) === LOOK_BUILDING ? alpha : alpha * this.nightA;
   }
 
-  // Street lights always precede the sprites. They stay on the ground canvas in both modes.
-  flushGlows(list: FrameList): void {
-    if (this.drawn < list.count && list.kind[this.drawn] === GLOW) this.drawn = this.drawGlows(list, this.drawn);
+  glowRect(list: FrameList, i: number) {
+    const v = this.view!, a = list.a[i], b = list.b[i], w = 2 * list.radius[i] * (2 * v.hw);
+    const box = this.box;
+    box.x = v.ox + (a - b) * v.hw - w / 2;
+    box.y = v.oy + (a + b) * v.hq - list.z[i] * v.zk - w / 4;
+    box.w = w; box.h = w / 2;
+    return box;
   }
 
   // Draws the records added since the frame began or since the last flush.
@@ -241,14 +245,13 @@ export class CanvasBackend {
 
   // Keep consecutive street lights in one additive pass.
   private drawGlows(list: FrameList, i: number): number {
-    const ctx = this.ctx!, v = this.view!;
+    const ctx = this.ctx!;
     ctx.globalCompositeOperation = 'lighter';
     let alpha = 1;
     for (; i < list.count && list.kind[i] === GLOW; i++) {
-      const a = list.a[i], b = list.b[i], w = 2 * list.radius[i] * (2 * v.hw);
-      const x = v.ox + (a - b) * v.hw, y = v.oy + (a + b) * v.hq - list.z[i] * v.zk;
+      const box = this.glowRect(list, i);
       if (alpha !== list.alpha[i]) ctx.globalAlpha = alpha = list.alpha[i];
-      ctx.drawImage(this.glow, x - w / 2, y - w / 4, w, w / 2);
+      ctx.drawImage(this.glow, box.x, box.y, box.w, box.h);
     }
     ctx.globalCompositeOperation = 'source-over';
     ctx.globalAlpha = 1;

@@ -27,8 +27,8 @@ never touch the original's city.
   one number holding family, type, variant, size, level, stage and facing) and makes the numeric
   keys of its sprites. `src/view/frame.ts` holds the frame list, the records the scene walk emits
   each frame, and the canvas back end that draws them.
-- **Rendering (G2):** Canvas is the default and fallback. `?renderer=webgl2` opts into the sprite
-  pass in `src/view/webgl-sprites.ts` using the same ordered frame list. Keep the default until
+- **Rendering (G3):** Canvas is the default and fallback. `?renderer=webgl2` opts into whole-scene
+  composition in `src/view/webgl-sprites.ts` and `src/view/webgl-layers.ts`. Keep the default until
   Rob's G4 decision. Use `--renderer webgl2` with `bench/profile.ts` to measure the opt-in path.
 - **Town figures (F8):** read `game.sim.figures` at `changed` or later. Use the town totals for
   demand bars and `networkOf` and `staffTarget` from `src/core/economy.ts` for local job advice.
