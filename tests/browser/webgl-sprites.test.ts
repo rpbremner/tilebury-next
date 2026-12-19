@@ -1,8 +1,10 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { installProfiler } from '../../bench/profile-page.ts';
 import { BT, HEIGHT_STEP, LAND_Z } from '../../src/core/config.js';
 import { LIGHT_DARK, LIGHT_LIT, buildingLook, vehicleLook, viewKey } from '../../src/core/look.ts';
 import type { FrameList } from '../../src/view/frame.ts';
+import type { Renderer } from '../../src/view/render.js';
 import { launch, openGame } from './lib/browser.ts';
 import { PICTURE_TOLERANCE } from './lib/characterize.ts';
 import { diffPngs, installHarness } from './lib/page-lib.ts';
@@ -509,6 +511,121 @@ test('a lost context never presents a partial frame, then restores the edited to
     assert.equal(diff.pixels, 0, JSON.stringify(diff));
     checkMessages(t, errors, outcome.software);
     await context.close();
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+// One sprite on the paused clock. Verify attribution, not real-time performance.
+test('frame diagnostics distinguish upload queues, first use and GPU completion without counting their own polls', async t => {
+  type GameWindow = typeof window & {
+    tilebury: { setSpeed(speed: number): void; nightFactor(): number; renderer: Renderer; world: { n: number } };
+    __gl: { checkDraw: boolean; software: boolean; waits: number };
+  };
+  const site = await serveGame(), browser = await launch();
+  try {
+    for (const detailed of [false, true]) {
+      const context = await browser.newContext({ viewport: { width: 480, height: 320 } });
+      const { page, errors } = await openGame(context, site.url + '?renderer=webgl2', 2001, [monitorGL]);
+      await page.evaluate(({ keys, light }) => {
+        const g = (window as GameWindow).tilebury, r = g.renderer, mid = g.world.n / 2;
+        g.setSpeed(0);
+        g.nightFactor = () => 0;
+        r.setZoomNow(24);
+        r.centerOn(mid, mid);
+        r.scene.emit = (_: unknown, __: unknown, list: FrameList) => list.sprite(keys[r.rot], light, mid, mid, 0, 0, 1);
+        // Simulate one missed poll. Only the profiler captures this stub.
+        const gl = r.webgl!.gl;
+        let first = true;
+        gl.clientWaitSync = (_, flags, timeout) => {
+          if (flags || timeout) throw new Error('blocking fence poll');
+          if (first) { first = false; return gl.TIMEOUT_EXPIRED; }
+          return gl.CONDITION_SATISFIED;
+        };
+      }, { keys: [0, 1, 2, 3].map(rot => viewKey(buildingLook({ type: BT.HOUSE, variant: 0 }), rot)), light: LIGHT_LIT });
+      const profiler = await page.evaluateHandle(installProfiler, detailed);
+      await page.evaluate(() => {
+        const w = window as GameWindow, gl = w.tilebury.renderer.webgl!.gl;
+        w.__gl.waits = 0;
+        gl.clientWaitSync = function (...args) {
+          w.__gl.waits++;
+          return WebGL2RenderingContext.prototype.clientWaitSync.apply(this, args);
+        };
+      });
+      await profiler.evaluate(p => p.startView());
+      await page.clock.runFor(48);
+      const view = await profiler.evaluate(p => p.stats());
+      assert.equal(view.meanMs, 16);
+      assert.ok(view.batched > 0 && view.batched === view.frames);
+      assert.ok(view.memory.groundMiB > 0 && view.memory.atlasReservedMiB >= view.memory.atlasImageMiB);
+      await profiler.evaluate(p => p.countOn());
+      await page.clock.runFor(32);
+      assert.equal((await profiler.evaluate(p => p.countOff())).drawImage, 1);
+
+      await page.evaluate(() => {
+        const stats = (window as GameWindow).__gl;
+        stats.waits = 0;
+        stats.checkDraw = false;
+      });
+      await profiler.evaluate(p => p.trace());
+      await profiler.evaluate(p => p.startHitch('zoom-in'));
+      await page.clock.runFor(96);
+      const zoom = await profiler.evaluate(p => p.finishHitch());
+      assert.equal(zoom.worstInterval, 16);
+      assert.equal(zoom.maxJs, 0);
+      assert.equal(zoom.batched, zoom.frames);
+      assert.equal(zoom.calls.clientWaitSync ?? 0, await page.evaluate(() => (window as GameWindow).__gl.waits));
+      assert.ok(zoom.calls.texSubImage3D > 0 && zoom.calls.texStorage3D > 0);
+      assert.equal(!!zoom.diagnostics, detailed);
+      if (zoom.diagnostics) {
+        const { timeline, after } = zoom.diagnostics;
+        assert.equal(timeline.length, zoom.frames);
+        assert.ok(timeline.every(f => f.renderer === 'webgl2' && f.draws === 1));
+        assert.equal(timeline[0].completion?.observedAfterFrames, 2);
+        assert.equal(timeline[0].completion?.observedAfterMs, 32);
+        assert.equal(timeline.at(-1)?.completion?.status, 'pending');
+        const events = timeline.flatMap(f => f.events);
+        const uploads = events.filter(e => 'sprite' in e);
+        const allocations = events.filter(e => 'reservedBytes' in e).filter(e => e.op === 'texStorage3D');
+        assert.equal(uploads.length, zoom.calls.texSubImage3D);
+        assert.equal(allocations.length, zoom.calls.texStorage3D);
+        assert.deepEqual(new Set(uploads.map(u => u.sprite?.queue)), new Set(['required', 'next-light', 'turn']));
+        assert.ok(uploads.every(u => u.sprite?.target === 'destination'));
+        assert.deepEqual(uploads.map(u => u.firstAfterStorage), uploads.map((_, i) => i === 0));
+        assert.ok('textures' in after && after.textures.active && after.textures.spare);
+        assert.equal(after.textures.active.bucket, uploads[0].sprite?.bucket);
+        assert.equal(allocations[0].reservedBytes, after.textures.active.reservedBytes);
+        assert.equal(after.textures.active.reservedBytes + after.textures.spare.reservedBytes, after.atlasReservedMiB * 1048576);
+
+        await page.evaluate(() => { (window as GameWindow).tilebury.nightFactor = () => 0.5; });
+        await profiler.evaluate(p => p.startHitch('rotate-default'));
+        await page.clock.runFor(48);
+        const turn = await profiler.evaluate(p => p.finishHitch());
+        assert.ok(turn.diagnostics);
+        const work = turn.diagnostics.timeline.flatMap(f => f.events);
+        const paints = work.filter(e => 'light' in e);
+        assert.equal(paints.length, turn.calls.renderTile);
+        assert.deepEqual(new Set(paints.filter(p => p.upperPixels).map(p => p.light)), new Set(['day', 'night']));
+        assert.ok(work.some(e => 'source' in e && e.source === 'drawGround'));
+        assert.ok(work.some(e => 'sprite' in e && e.sprite?.target === 'active' && e.firstAfterStorage === false));
+        assert.equal(turn.diagnostics.timeline[0].completion?.observedAfterFrames, 1);
+      }
+      assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.renderer.webgl!.gl.getError()), 0);
+      checkMessages(t, errors, await page.evaluate(() => (window as GameWindow).__gl.software));
+      await context.close();
+    }
+    const canvas = await browser.newContext({ viewport: { width: 480, height: 320 } });
+    const { page, errors } = await openGame(canvas, site.url, 2001, [noWebGL]);
+    const profiler = await page.evaluateHandle(installProfiler, true);
+    await profiler.evaluate(p => { p.trace(); p.startHitch('pan'); });
+    await page.clock.runFor(48);
+    const pan = await profiler.evaluate(p => p.finishHitch());
+    assert.ok(pan.diagnostics && pan.diagnostics.timeline.every(f => f.renderer === 'canvas' && f.completion === null));
+    assert.equal(pan.batched, 0);
+    assert.equal(await page.evaluate(() => Reflect.get(window, '__requests')), 0);
+    assert.deepEqual(errors, []);
+    await canvas.close();
   } finally {
     await browser.close();
     await site.close();
