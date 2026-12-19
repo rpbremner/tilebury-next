@@ -15,10 +15,10 @@ import { SpriteCache, pickBucket } from '../../src/view/sprite-cache.ts';
 import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, buildingShadowShapes, makeFlameSprite, makeGlowSprite } from '../../src/view/sprites.js';
 import { FARM_ARTS, farmArt, farmLook, farmShadowShapes, ownsLook, paintFarmSprite } from '../../src/view/farms/farm-sprites.ts';
 import { dealTime, facingToward, findRoute, gateTiles, planTrip, sampleTrip, tilesBeside, tripDuration, turned, type SheepState, type Trip } from '../../src/view/farms/flock.ts';
-import { ITEM_ART, itemIcon } from '../../src/view/farms/items.ts';
+import { ITEM_ART, itemHeight, itemIcon } from '../../src/view/farms/items.ts';
 import { ART, STAGE, type FxItem } from '../../src/view/farms/model.ts';
 import { flockSize } from '../../src/view/farms/sheep-farm.ts';
-import { sheepLook, trotBob } from '../../src/view/farms/sheep.ts';
+import { BACK_Z, sheepLook, trotBob } from '../../src/view/farms/sheep.ts';
 import { CHANGE, changeDust, planChange, sampleChange, type Change } from '../../src/view/farms/transform.ts';
 import { CATALOG_ITEMS, ITEM_PAGES, type CatalogItem } from './items-catalog.ts';
 
@@ -748,8 +748,11 @@ function drawItems(night: number): void {
     ctx.drawImage(iconAt(it.art, 28), x0 + 110, y0 + 104, 28, 28);
     text('pop-up', x0 + 54, y0 + 146, 10, 500, 'center', true);
     text('barn', x0 + 124, y0 + 146, 10, 500, 'center', true);
-    const sx = x0 + cw * 0.5, sy = y0 + 150 + Math.min(ch - 160, big * 0.24);
-    drawDirect(sheepLook(dir, 0, it.art), sx, sy - big / 4, big, night, LIGHT_DARK);
+    // The close-up fits the card below the pictures: a tall item (a balloon on its string) gets a
+    // smaller sheep.
+    const reach = (BACK_Z + itemHeight(it.art) + 0.03) * ZK, T = Math.min(big, (ch - 160) / (reach + 0.12));
+    const sx = x0 + cw * 0.5, sy = y0 + 152 + reach * T;
+    drawDirect(sheepLook(dir, 0, it.art), sx, sy - T / 4, T, night, LIGHT_DARK);
     const nx = x0 + cw - 34, ny = y0 + 118;
     drawDirect(sheepLook(dir, 0, it.art), nx, ny - 10, 40, night, LIGHT_DARK);
     text('normal zoom', nx, ny + 28, 10, 500, 'center', true);

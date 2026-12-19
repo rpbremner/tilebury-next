@@ -12,7 +12,7 @@ import { drawCarried, itemHeight } from './items.ts';
 import { ANIMAL, LOOK_ANIMAL, type Painter } from './model.ts';
 
 export const SHEEP_HEIGHT = 0.4;   // sprite height in world units, as a vehicle's
-const BACK_Z = 0.152;              // the top of a standing sheep's back at full scale
+export const BACK_Z = 0.152;       // the top of a standing sheep's back at full scale
 
 // The view-space shadow offset per unit of height in sprites.js (not exported there).
 const SHADOW_DX = 0.3, SHADOW_DY = -0.45;

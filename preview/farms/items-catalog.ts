@@ -75,7 +75,7 @@ export const CATALOG_ITEMS: readonly CatalogItem[] = [
 
 // The preview's pages of items, one per group of buildings and the file that draws them.
 export const ITEM_PAGES: readonly { readonly title: string; readonly buildings: readonly number[] }[] = [
-  { title: 'Homes: House, Apartments, Tower Block', buildings: [BT.HOUSE, BT.APARTMENT, BT.TOWER] },
+  { title: 'Homes: House, Apartments, High-Rise', buildings: [BT.HOUSE, BT.APARTMENT, BT.TOWER] },
   { title: 'Shops and offices: Shop, Office Tower, Shopping Mall', buildings: [BT.SHOP, BT.OFFICE, BT.MALL] },
   { title: 'Work and civic: Factory, Park, Town Hall', buildings: [BT.FACTORY, BT.PARK, BT.TOWNHALL] },
   { title: 'Services: Police Station, Fire Station, Stadium', buildings: [BT.POLICE, BT.FIRE, BT.STADIUM] },

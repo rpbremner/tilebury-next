@@ -92,7 +92,7 @@ export function textLines(g: CanvasRenderingContext2D, x: number, y: number, w: 
   color = 'rgba(70,60,50,0.55)', weight = 1.4, seed = 1): void {
   g.fillStyle = color;
   for (let i = 0; i < lines; i++) {
-    const f = 0.55 + 0.45 * ((Math.sin((i + 1) * 12.9898 * seed) * 43758.5453) % 1 + 1) % 1;
+    const r = (((Math.sin((i + 1) * 12.9898 * seed) * 43758.5453) % 1) + 1) % 1, f = 0.55 + 0.45 * r;
     g.fillRect(x, y + i * gap - weight / 2, w * (i === lines - 1 ? f * 0.6 : f), weight);
   }
 }
