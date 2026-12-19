@@ -27,6 +27,7 @@ interface Field {
   strips: readonly (readonly [number, Crop, Crop, Crop])[];
 }
 interface Look {
+  yard?: Rect;                                                        // a smaller yard than the layout's
   shed?: BarnOpts;
   barn?: BarnOpts;
   house?: HouseOpts;
@@ -62,6 +63,7 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
     ],
     looks: [
       {
+        yard: [0.08, 0.1, 1.02, 0.6],
         shed: { x: 0.14, y: 0.16, w: 0.36, d: 0.28, wallH: 0.2, roofH: 0.13, axis: 'x', ...SHED },
         sacks: [[0.58, 0.2, 3]],
         barrow: [0.56, 0.44, true],
@@ -91,6 +93,7 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
     ],
     looks: [
       {
+        yard: [0.1, 0.1, 1.41, 0.7],
         shed: { x: 0.16, y: 0.16, w: 0.42, d: 0.3, wallH: 0.21, roofH: 0.14, axis: 'x', ...SHED },
         sacks: [[0.68, 0.2, 4], [0.7, 0.36, 2]],
         barrow: [0.72, 0.6, true],
@@ -123,6 +126,7 @@ const LAYOUTS: Readonly<Record<number, Layout>> = {
     ],
     looks: [
       {
+        yard: [0.12, 0.12, 1.74, 0.78],
         shed: { x: 0.18, y: 0.18, w: 0.46, d: 0.32, wallH: 0.22, roofH: 0.15, axis: 'x', ...SHED },
         sacks: [[0.76, 0.22, 4], [0.78, 0.4, 3]],
         barrow: [0.82, 0.66, true],
@@ -165,7 +169,7 @@ export function modelCropFarm(m: FarmModel, size: number, stage: number): void {
   const L = LAYOUTS[size] || LAYOUTS[2], st = Math.max(0, Math.min(STAGE.GROWN, stage)), look = L.looks[st];
   const shadows: ShadowBox[] = [], all = L.fields.flatMap((f) => strips(f, st));
   const flat = all.filter((s) => cropHeight(s.crop) === 0);
-  cropGround(m, size, { inset: INSET, verge: st === STAGE.NEW ? '#a3bd6b' : '#8fc05c', yard: L.yard, tracks: [L.track], flat, shadows });
+  cropGround(m, size, { inset: INSET, verge: st === STAGE.NEW ? '#a3bd6b' : '#8fc05c', yard: look.yard || L.yard, tracks: [L.track], flat, shadows });
   for (const s of all) if (cropHeight(s.crop) > 0) standingCrop(m, s, shadows);
 
   if (look.shed) barn(m, look.shed, shadows);
