@@ -1,4 +1,4 @@
-// The saved town, version 2 (src/core/saves.ts): it keeps every building's state, burning
+// The saved town (src/core/saves.ts): it keeps every building's state, burning
 // buildings and trees, the news log and the building IDs, so a reopened town burns on, with
 // engines sent again once; burning trees cleared while paused don't spoil a save; reopening
 // rebuilds the crime and cover maps, and with fires off puts the fires out; and a damaged save is
@@ -6,9 +6,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Town, type Building, type TownEvent } from '../../src/core/town.ts';
+import { BUILDINGS } from '../../src/core/catalog.ts';
 import type { SavedTown } from '../../src/core/saves.ts';
+import { headline, NEWS_LIMIT } from '../../src/core/news.ts';
 import { b64ToBytes, bytesToB64 } from '../../src/core/util.js';
-import { assertRules, budgetTown, buildTown, run, use } from './lib/towns.ts';
+import { assertRules, budgetTown, buildTown, findSite, run, use } from './lib/towns.ts';
 
 // A Budget town with a burning house, a burning tree, a gap in its building IDs and two news items.
 function burningTown() {
@@ -23,16 +25,67 @@ function burningTown() {
   assert.ok(house.fire > 0 && house.burn > 0 && town.fires.trees.has(tree), 'burning');
   assert.ok(town.demolish(town.world.buildingAt(x + 6, y + 5).id));
   town.news = {
-    next: 3,
+    next: 3, readThrough: 1,
     items: [
-      { id: 1, month: 0, year: 2026, text: 'A shop opened its doors.', x: x + 6, y: y + 5 },
-      { id: 2, month: 1, year: 2026, text: 'The town counted its residents.' },
+      { id: 1, month: 0, year: 2026, kind: 'note', text: 'A shop opened its doors.', x: x + 6, y: y + 5 },
+      { id: 2, month: 1, year: 2026, kind: 'note', text: 'The town counted its residents.' },
     ],
   };
   return { town, ledger, x, y, tree };
 }
 
 const plain = (save: SavedTown): SavedTown => JSON.parse(JSON.stringify(save));
+
+test('every fire is news even when alarms are throttled; old reports survive the loss of a site', () => {
+  const { town, ledger } = budgetTown();
+  const { x, y } = findSite(town, 2, 1);
+  assert.ok(use(town, 'house', x, y, x + 1, y));
+  const a = town.world.buildingAt(x, y), b = town.world.buildingAt(x + 1, y);
+  town.fires.ignite(a);
+  town.fires.ignite(b);
+  town.fires.ignite(a);
+  town.fires.putOut(b);
+  town.fires.destroy(a);
+  assert.equal(ledger.events.filter(e => e.type === 'sound' && e.name === 'alarm').length, 1);
+  const ruins = town.world.buildingAt(x, y);
+  assert.deepEqual(town.news.items.map(i => [i.kind, i.siteId]), [
+    ['fire', a.id], ['fire', b.id], ['extinguished', b.id], ['burned', ruins.id],
+  ]);
+  assert.ok(town.demolish(ruins.id) && use(town, 'shop', x, y));
+  const copy = new Town(), saved = plain(town.toSave());
+  const def = BUILDINGS[a.type], fireRisk = def.fireRisk;
+  try {
+    Object.assign(def, { fireRisk: 0 });
+    copy.fromSave(saved);
+  } finally {
+    Object.assign(def, { fireRisk });
+  }
+  assert.deepEqual(copy.news, town.news);
+  assert.equal(headline(copy.news.items.at(-1)!, copy.name), 'House burned down');
+  Object.assign(saved.news.items[0], { buildingType: 999 });
+  assert.throws(() => copy.fromSave(saved), { kind: 'damaged' });
+  assertRules(town, ledger, 'replaced site');
+});
+
+test('version 2 news upgrades without guessing site IDs; the recent history keeps counting across reloads', () => {
+  const { town } = budgetTown();
+  const legacy = { id: 9, year: town.year, month: 0, text: 'Old news', x: 0, y: 0 };
+  const old = { ...town.toSave(), v: 2, news: { next: 10, items: [legacy] } };
+  town.fromSave(old);
+  assert.deepEqual(town.news, { next: 10, readThrough: 0, items: [{ ...legacy, kind: 'note' }] });
+  town.news.readThrough = 9;
+  const before = town.toSave();
+  for (let i = 0; i < NEWS_LIMIT + 1; i++) town.recordNews({ kind: 'note', text: `Report ${i}` }, { x: 0, y: 0 });
+  assert.equal(before.news.items.length, 1);
+  const copy = new Town();
+  copy.fromSave(plain(town.toSave()));
+  copy.recordNews({ kind: 'note', text: 'More news' });
+  assert.equal(copy.news.readThrough, 9);
+  assert.deepEqual(copy.news.items.map(i => i.id), Array.from({ length: NEWS_LIMIT }, (_, i) => i + 12));
+  budgetTown(7, copy);
+  assert.deepEqual(copy.news, { next: 1, readThrough: 0, items: [] });
+  assert.throws(() => town.fromSave({ ...old, news: { ...old.news, readThrough: 9 } }), { kind: 'damaged' });
+});
 
 test('a save keeps every building, fires, the news and building IDs, and the town burns on as before', () => {
   const { town } = burningTown();
@@ -180,6 +233,10 @@ test('a damaged save is refused whole, and the town is left as it was', () => {
     'building IDs beyond the tile grid': (s) => { s.world.nextId = 2 ** 32; },
     'news out of order': (s) => { s.news.items.reverse(); },
     'news placed off the map': (s) => { s.news.items[0].x = n; },
+    'unrecognized news': (s) => { s.news.items[0].kind = 'unknown'; },
+    'missing news facts': (s) => { delete s.news.items[0].text; },
+    'news about a future building': (s) => { s.news.items[0].siteId = s.world.nextId; },
+    'read past the end': (s) => { s.news.readThrough = s.news.next; },
   };
   for (const [why, change] of Object.entries(damage)) {
     const bad = structuredClone(good), replaced = change(bad);

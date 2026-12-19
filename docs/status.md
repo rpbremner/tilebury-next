@@ -54,10 +54,12 @@ Updated at the end of every round, so that a new session can pick up the work.
   - F9, action-specific Undo and Redo. Version 2 saves are unchanged.
   - G3, opt-in WebGL2 for the whole scene, context recovery and the fix for the yellow flash
     when placing roads and buildings at dawn or dusk in either renderer.
+  - F10, monthly scheduling, Menu > News, shared building and music unlocks and the upgrade
+    from version 2 to version 3 saves. All current buildings and songs remain available.
 - Next for the renderer: G4, Rob's visual comparison. Canvas stays the default and fallback
   unless Rob approves switching the default. Turning and zooming can still hitch.
-- Next for the core: F10. Use the existing month close for scheduling, the saved news log
-  for events and the catalog for shared unlock messages. Start with one working example.
+- Next for the core: the first playable sheep trade (3.3). Share one saved Shop receipt for a
+  Secondhand Fiddle and one temporary flock trip before splitting the work across interfaces.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -163,7 +165,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   city options, actions and time steps repeat in Node without seeding `Math.random`. The browser
   baseline changes because the town no longer shares a sequence with sounds and particles, so a
   local picture baseline recorded before F6 has to be recorded again (`npm run golden`).
-- Version 2 saves require the stream positions in `rng`. Undo doesn't rewind the streams.
+- Saves since version 2 require the stream positions in `rng`. Undo doesn't rewind the streams.
 - `town.rng.sheepTrade(tile, tradeNumber)` returns a fresh generator for that trade. Use the
   farm's origin tile, not its building ID. No trading rules or artwork are included.
 
@@ -190,9 +192,9 @@ Updated at the end of every round, so that a new session can pick up the work.
 - `Sim.refresh()` updates the figures after a paused edit or load without advancing time or
   drawing random numbers. Reopening the budget town stays at tick 480, not 481. The changed
   digests reflect the refreshed figures and saved state, not a new screenshot baseline.
-- `src/core/saves.ts` validates version 2 before replacing the town. It keeps building IDs and
-  state, fires on buildings and trees, the partial tick, random streams and a news log. F10
-  will write the news. Farm receipts need a future format upgrade.
+- `src/core/saves.ts` validates the town before loading. It keeps building IDs and state,
+  fires on buildings and trees, the partial tick, random streams and a news log. F10 upgrades
+  version 2 cities to version 3 in the same slot. Farm receipts need a future format upgrade.
 - `src/storage.ts` stores the city under `tilebury-next.save.v2`. On first use, the game sets
   aside `tilebury-next.save.v1` under `tilebury-next.save.v1.backup` and starts fresh rather
   than importing it. A failed backup leaves v1 intact. The original game's keys are untouched.
@@ -210,6 +212,21 @@ Updated at the end of every round, so that a new session can pick up the work.
   station disappears. The Budget replay now records the sealed purchase after a house fire.
 - Future trades should call `Town.sealBuilding` for both participants at settlement. Record the
   receipt once, before animation. Reloading or replaying an edit must not pay it out again.
+
+## Monthly rules, news and unlocks (F10)
+
+- `Sim.step` calls `Town.finishTick`. At month close, `town.schedule.every(months, plan)`
+  rules see the same figures, milestones and sites in tile order. Return an action to run
+  after the bill is paid, before the `month` event. Only `Town.endMonth` advances the calendar.
+  The saved tick determines which months have already closed.
+- `Town.recordNews` stores milestones, debt warnings and building fire reports, even if a
+  pop-up is suppressed. Pass the closing date for monthly stories. Menu > News tracks the last
+  read ID and shows the latest 32 entries. Show on map selects a building only if its ID still
+  matches. Future channels can tell the same story differently without applying it twice.
+  Keep trade receipts with the farm, not in the bounded log.
+- Building tools and Redo use `buildingLock`; the song picker and playback use the same
+  `lockText` convention. `Music.unlock(id)` persists by song ID in browser settings, not
+  in the town. Unlocking all buildings in Sandbox does not grant songs.
 
 ## Decisions
 

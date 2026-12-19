@@ -8,6 +8,7 @@ import { type Page } from 'playwright';
 import { serveGame } from './lib/server.ts';
 import { launch, openGame, SAVE_KEY } from './lib/browser.ts';
 import { KEPT_KEY, OLD_BACKUP_KEY, OLD_SAVE_KEY } from '../../src/storage.ts';
+import { SAVE_VERSION } from '../../src/core/saves.ts';
 
 // What the page has stored, and how it treats the save it couldn't open.
 function look(keys: string[]) {
@@ -37,7 +38,7 @@ test('a save the game cannot open is kept until the player starts a new city', a
   const ORIGINAL = { 'tilebury.save.v1': 'the original game\'s city', 'tilebury.settings.v1': '{"sound":true}' };
   const keys = [SAVE_KEY, KEPT_KEY, OLD_SAVE_KEY, OLD_BACKUP_KEY, ...Object.keys(ORIGINAL)];
   try {
-    for (const [kind, save] of [['damaged', '{"v":2,"name":'], ['newer', '{"v":3,"name":"From the future"}']]) {
+    for (const [kind, save] of [['damaged', '{"v":2,"name":'], ['newer', JSON.stringify({ v: SAVE_VERSION + 1, name: 'From the future' })]]) {
       await t.test(kind, async () => {
         const context = await browser.newContext();
         // Storage as the page finds it, set before the game starts.

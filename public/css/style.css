@@ -206,6 +206,7 @@ kbd {
 .menu-song .song .icon { width: 15px; height: 15px; color: var(--muted); }
 .menu-song .song-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .menu-song.off { opacity: 0.45; }
+#lockedSongs .lock-line { padding: 4px 10px; font-size: 13px; }
 .menu-volume { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px 12px; }
 .menu-volume .icon { width: 16px; height: 16px; color: var(--muted); }
 .menu-volume input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); color-scheme: dark; cursor: pointer; }
@@ -527,6 +528,25 @@ button.danger .icon { width: 17px; height: 17px; }
 .dialog h2 { margin: 0 0 8px; font-size: 22px; }
 .dialog h3 { margin: 18px 0 6px; font-size: 15px; }
 .dialog p { margin: 8px 0; }
+#newsCount { margin-left: auto; color: var(--accent); font-size: 13px; }
+.dialog[data-kind="news"] { display: flex; flex-direction: column; }
+.news-header, .news-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.news-header h2 { margin: 0; }
+.news-header button, .news-list button {
+  flex: none;
+  min-height: 42px;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--good);
+  font-weight: 600;
+}
+.news-header button:hover, .news-list button:hover { color: var(--text); }
+.news-list { margin: 12px -4px 0; padding: 0 4px; overflow-y: auto; }
+.news-list li { border-top: 1px solid var(--line); padding: 10px 0; overflow-wrap: anywhere; }
+.news-list small { display: block; color: var(--muted); }
+.news-list b { margin-left: 6px; color: var(--accent); }
 .tips { padding-left: 20px; margin: 10px 0; }
 .tips li { margin: 6px 0; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }

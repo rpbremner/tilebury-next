@@ -21,7 +21,7 @@ test('undoing a road after two months and redoing it a month later moves only it
   assert.ok(price > 0 && home.comp === shop.comp);
   run(town, ledger, 0.5, 1, () => ledger.months.length === start + 2);
   town.update(0.125, 1);
-  town.news.items.push({ id: town.news.next++, month: town.month, year: town.year, text: 'Two months later.' });
+  town.recordNews({ kind: 'note', text: 'Two months later.' });
   const joined = town.toSave(), clock = town.clock, version = w.version;
   const earned = ledger.months.slice(start).reduce((sum, m) => sum + m.net, 0);
   assert.ok(earned > 0);

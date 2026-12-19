@@ -4,13 +4,13 @@
    actions to it, and turns what it reports into toasts, sounds and particles. */
 import { clamp, smoothstep } from './core/util.js';
 import { BUILDINGS, GAME_TITLE, OVERLAYS, SPEEDS, TOOL_BY_ID } from './core/config.js';
+import { buildingLock } from './core/catalog.ts';
 import { Town } from './core/town.ts';
 import { Renderer } from './view/render.js';
 import { Particles } from './view/particles.js';
 import { Music, Sfx, volumeGain } from './ui/audio.js';
 import { Input } from './ui/input.js';
 import { UI } from './ui/ui.js';
-import { lockMessage } from './ui/build-info.ts';
 import { SETTINGS_KEY, SaveSlot } from './storage.ts';
 
 // The browser's storage, or null where the page may not use it.
@@ -95,6 +95,7 @@ class Game {
   get fires() { return this.town.fires; }
   get cityName() { return this.town.name; }
   get mode() { return this.town.mode; }
+  get allUnlocked() { return this.town.allUnlocked; }
   get funds() { return this.town.funds; }
   get month() { return this.town.month; }
   get year() { return this.town.year; }
@@ -121,9 +122,12 @@ class Game {
       case 'burned': if (this.selectedId === e.building.id) this.select(e.ruins.id); break;
       case 'undo': case 'redo': this.drag = null; break;
       case 'month': if (this.mode === 'budget' && e.net) this.refreshCursor(); break;
+      case 'news':
+        this.markUnsaved();
+        this.ui?.updateNewsCount();
+        break;
       case 'changed':
-        this.unsaved = true;
-        this.saveTimer = Math.min(this.saveTimer, 3);
+        this.markUnsaved();
         if (this.selectedId && !this.world.buildings.has(this.selectedId)) this.select(0);
         this.refreshCursor();
         if (this.ui) this.ui.update();
@@ -132,6 +136,11 @@ class Game {
   }
 
   // ---- City lifecycle ---------------------------------------------------
+
+  markUnsaved() {
+    this.unsaved = true;
+    this.saveTimer = Math.min(this.saveTimer, 3);
+  }
 
   // Replaces the city with a new one. chosen is false for the city the game starts with when it
   // has no save to open; a city the player chooses first sets aside a save that couldn't be opened,
@@ -149,6 +158,7 @@ class Game {
     r.setZoomNow(clamp(r.fitZoom() * 1.7, 22, 56));
     r.centerOn(n / 2, n / 2);
     if (this.ui) {
+      if (buildingLock(TOOL_BY_ID[this.tool].building, this.allUnlocked)) this.setTool('inspect');
       this.ui.showInspector(null);
       this.ui.onViewRotated();
       this.ui.update();
@@ -311,14 +321,10 @@ class Game {
 
   // ---- Tools ---------------------------------------------------------------
 
-  get allUnlocked() {
-    return this.mode === 'sandbox' && this.settings.allBuildingsUnlocked !== false;
-  }
-
   setTool(id) {
     const t = TOOL_BY_ID[id];
     if (!t) return;
-    const lock = lockMessage(t.building, this.allUnlocked);
+    const lock = buildingLock(t.building, this.allUnlocked);
     if (lock) { this.ui.toast(lock, 'warn'); return; }
     this.drag = null;
     this.tool = id;
@@ -408,6 +414,19 @@ class Game {
   }
 
   // ---- Selection -----------------------------------------------------------
+
+  jumpToNews({ x, y, siteId }) {
+    const b = this.world.buildingAt(x, y);
+    const sameSite = b && b.id === siteId;
+    this.setHover(null, null);
+    this.setTool('inspect');
+    const r = this.renderer;
+    r.zoomFocus = null;
+    if (sameSite) r.centerOn(b.x + b.size / 2, b.y + b.size / 2);
+    else r.centerOn(x + 0.5, y + 0.5);
+    r.clampCamera();
+    this.select(sameSite ? b.id : 0);
+  }
 
   clickAt(screen, w) {
     let b = this.renderer.pickBuilding(screen.x, screen.y);

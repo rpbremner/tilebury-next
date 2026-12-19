@@ -13,6 +13,7 @@
    The shell (src/main.js) owns the slot; the tests give it a stand-in for the browser's storage. */
 import { SAVE_VERSION, SaveError } from './core/saves.ts';
 
+// Keep the slot across format upgrades. The version inside the save protects it from older builds.
 export const SAVE_KEY = 'tilebury-next.save.v2';
 export const SETTINGS_KEY = 'tilebury-next.settings.v1';
 export const OLD_SAVE_KEY = 'tilebury-next.save.v1';
