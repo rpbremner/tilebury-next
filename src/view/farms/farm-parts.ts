@@ -79,6 +79,39 @@ export interface FenceOpts {
   rails?: string;
 }
 
+// The sorting box of one short piece of a straight fence run from (x0, y0) to (x1, y1), along x or
+// y. It is padded by `pad` across the run only, so that neighboring pieces touch without
+// overlapping and always sort by position: pieces whose boxes overlap keep the order they were
+// added in, and round a fence that forms a loop the sort can't settle, drawing parts out of order.
+// Pieces of runs along y stop just short of the run's ends (first, last: this piece starts or
+// ends the run), clear of the runs along x at the corners. keepOut, a stretch along the run, keeps
+// the box clear of a gate's posts and leaf; a piece wholly inside it gets an empty box at its edge.
+export function runPiece(m: FarmModel, x0: number, y0: number, x1: number, y1: number, h: number,
+  first: boolean, last: boolean, pad: number, draw: (p: Painter) => void, keepOut?: readonly [number, number]): void {
+  const alongX = Math.abs(y1 - y0) < 1e-9, s0 = alongX ? x0 : y0, s1 = alongX ? x1 : y1;
+  let lo = Math.min(s0, s1), hi = Math.max(s0, s1);
+  if (!alongX) {
+    const up = s1 > s0, gap = pad + 0.001;
+    if (up ? first : last) lo += gap;
+    if (up ? last : first) hi -= gap;
+    if (hi < lo) lo = hi = (lo + hi) / 2;
+  }
+  if (keepOut && hi > keepOut[0] && lo < keepOut[1]) {
+    const below = keepOut[0] - lo, above = hi - keepOut[1];
+    if (below <= 0 && above <= 0) lo = hi = Math.abs(s0 - keepOut[0]) < Math.abs(s0 - keepOut[1]) ? keepOut[0] : keepOut[1];
+    else if (below >= above) hi = keepOut[0];
+    else lo = keepOut[1];
+  }
+  if (alongX) m.add(lo, y0 - pad, 0, hi, y0 + pad, h, draw);
+  else m.add(x0 - pad, lo, 0, x0 + pad, hi, h, draw);
+}
+
+// The stretch along a fence's side to keep its pieces' boxes out of: the gate's gap and its posts
+// (gate() posts are 0.04 wide, an arch's 0.044).
+export function gateKeepOut(at: number, width: number): [number, number] {
+  return [at - width / 2 - 0.025, at + width / 2 + 0.025];
+}
+
 // A post-and-rail fence round a rectangle, in short parts so that sheep and buildings sort
 // against it, with a gap for a gate.
 export function fence(m: FarmModel, o: FenceOpts): void {
@@ -90,6 +123,7 @@ export function fence(m: FarmModel, o: FenceOpts): void {
   for (const [side, ax, ay, bx, by] of sides) {
     const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(len / 0.24));
     const gate = o.gate && o.gate.side === side ? o.gate : null;
+    const keep = gate ? gateKeepOut(gate.at, gate.width) : undefined;
     for (let k = 0; k < n; k++) {
       const t0 = k / n, t1 = (k + 1) / n;
       const x0 = ax + (bx - ax) * t0, y0 = ay + (by - ay) * t0, x1 = ax + (bx - ax) * t1, y1 = ay + (by - ay) * t1;
@@ -98,13 +132,13 @@ export function fence(m: FarmModel, o: FenceOpts): void {
       const inGap = !!gate && hi > gate.at - gate.width / 2 + 1e-6 && lo < gate.at + gate.width / 2 - 1e-6;
       const bare = !!o.bare && o.bare(side, (t0 + t1) / 2);
       const post = !(gate && Math.abs(along - gate.at) < gate.width / 2 - 1e-6);
-      m.add(Math.min(x0, x1) - 0.02, Math.min(y0, y1) - 0.02, 0, Math.max(x0, x1) + 0.02, Math.max(y0, y1) + 0.02, 0.13, (p) => {
+      runPiece(m, x0, y0, x1, y1, 0.13, k === 0, k === n - 1, 0.02, (p) => {
         if (!inGap && !bare) {
           const width = Math.max(1, p.B * 0.013);
           for (const z of [0.05, 0.095]) p.line(x0, y0, z, x1, y1, z, p.col(rails, 0.95), width);
         }
         if (post) p.box(x0 - 0.014, y0 - 0.014, 0, 0.028, 0.028, 0.12, POST);
-      });
+      }, keep);
     }
   }
 }

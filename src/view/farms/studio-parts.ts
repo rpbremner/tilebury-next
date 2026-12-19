@@ -593,9 +593,10 @@ export function stage(m: FarmModel, x: number, y: number, w: number, d: number, 
   }
   m.box(x + w / 2 - 0.08, y + 0.03, H, 0.16, 0.07, 0.09, '#2a2c32', { top: '#c9b48a' });
   const mx = x + w / 2, my = y + d - 0.06;
-  // The band: a sheep at the microphone and two backing singers.
+  // The band: a sheep at the microphone and two backing singers, each sorted by a box round the
+  // middle of its body so that it stays clear of its neighbors' and the stage gear's.
   for (const [sx, sy, k] of [[x + w * 0.24, y + d * 0.52, 0.82], [x + w * 0.76, y + d * 0.52, 0.82], [mx, my - 0.11, 1]] as const) {
-    m.add(sx - 0.1, sy - 0.1, H, sx + 0.1, sy + 0.1, H + 0.15, (p) => drawSheep(p, sx, sy, H, Math.PI / 2, { pose: 'stand', scale: k }));
+    m.add(sx - 0.06, sy - 0.06, H, sx + 0.06, sy + 0.06, H + 0.15, (p) => drawSheep(p, sx, sy, H, Math.PI / 2, { pose: 'stand', scale: k }));
   }
   m.add(mx - 0.03, my - 0.03, H, mx + 0.03, my + 0.03, H + 0.2, (p) => {
     p.line(mx, my, H, mx, my, H + 0.17, p.col('#3a3d42'), Math.max(1, p.B * 0.008));
@@ -614,7 +615,8 @@ export function stage(m: FarmModel, x: number, y: number, w: number, d: number, 
       }
     }
   });
-  for (const lx of [x + 0.02, x + w - 0.02]) m.add(lx - 0.01, y, H, lx + 0.01, y + 0.02, H + 0.26, (p) => p.line(lx, y + 0.015, H, lx, y + 0.015, H + 0.25, p.col('#3a3d42'), Math.max(1, p.B * 0.01)));
+  // The poles are boxed up to the bar they hold, not into it, so the two always sort.
+  for (const lx of [x + 0.02, x + w - 0.02]) m.add(lx - 0.01, y, H, lx + 0.01, y + 0.02, H + 0.2, (p) => p.line(lx, y + 0.015, H, lx, y + 0.015, H + 0.25, p.col('#3a3d42'), Math.max(1, p.B * 0.01)));
   shadows.push([x, y, w, d, H], [x + 0.02, y + 0.02, w - 0.04, 0.09, H + 0.2]);
 }
 
@@ -631,7 +633,11 @@ export function festoon(m: FarmModel, x0: number, y0: number, z0: number, x1: nu
   }
   for (let k = 0; k < n; k++) {
     const a = at(k / n), b = at((k + 1) / n), c = at((k + 0.5) / n);
-    m.add(Math.min(a[0], b[0]) - 0.01, Math.min(a[1], b[1]) - 0.01, Math.min(a[2], b[2], c[2]) - 0.03, Math.max(a[0], b[0]) + 0.01, Math.max(a[1], b[1]) + 0.01, Math.max(a[2], b[2]) + 0.01, (p) => {
+    // Pieces touch end to end without overlapping, so they always sort by position; only a piece
+    // with no width across x or y gets a little.
+    const lx = Math.min(a[0], b[0]), hx = Math.max(a[0], b[0]), ly = Math.min(a[1], b[1]), hy = Math.max(a[1], b[1]);
+    const px = hx - lx < 0.02 ? 0.01 : 0, py = hy - ly < 0.02 ? 0.01 : 0;
+    m.add(lx - px, ly - py, Math.min(a[2], b[2], c[2]) - 0.03, hx + px, hy + py, Math.max(a[2], b[2]) + 0.01, (p) => {
       p.strokePoly([...a, ...c, ...b], p.night ? p.col('#2e2a26') : p.rgba('#3d3a35', 0.75), Math.max(0.6, p.B * 0.005), false);
       const g = ctx(p), X = p.X(c[0], c[1]), Y = p.Y(c[0], c[1], c[2] - 0.014), r = Math.max(0.012 * p.S, 0.9), hex = BULBS[k % BULBS.length];
       if (on(p)) {

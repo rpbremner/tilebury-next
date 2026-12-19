@@ -229,23 +229,25 @@ function modelLivestockFarm(m: FarmModel, vc: number, size: number, stage: numbe
   if (L.light) yardLight(m, L.light[0], L.light[1]);
 
   // The animals: cows in the paddock or the pasture, pigs in their pen (one wallowing), hens in
-  // their run.
+  // their run. Each sorts by a box round the middle of its body, smaller than scatter's spacing:
+  // boxes as big as the bodies would overlap each other's and the fences', and overlapping boxes
+  // can't always be put in order.
   const area: Rect = L.paddock ? [L.paddock[0] + 0.16, L.paddock[1] + 0.16, L.paddock[2] - 0.16, L.paddock[3] - 0.16]
     : [f0 + 0.18, f0 + 0.18, f1 - 0.18, f1 - 0.18];
   for (const [x, y] of scatter(L.cows, area, obstacles(L), 0.17, 0.32, rnd)) {
     const r = rnd(), pose: CowPose = r < 0.45 ? 'graze' : r < 0.8 ? 'stand' : 'lie';
     const breed = rnd() < 0.62 ? 'holstein' : 'hereford', angle = rnd() * Math.PI * 2, spots = (rnd() * 4) | 0;
-    m.add(x - 0.17, y - 0.17, 0, x + 0.17, y + 0.17, 0.2, (p) => drawCow(p, x, y, 0, angle, { breed, pose, spots }));
+    m.add(x - 0.1, y - 0.1, 0, x + 0.1, y + 0.1, 0.2, (p) => drawCow(p, x, y, 0, angle, { breed, pose, spots }));
   }
   if (L.pen) {
     const [x0, y0, x1, y1] = L.pen.rect, [mx, my, mr] = L.pen.mud, [ax, ay, aw, ad] = L.pen.ark;
     const lie = { x: mx - mr * 0.15, y: my + mr * 0.1, angle: rnd() * Math.PI * 2 };
-    m.add(lie.x - 0.1, lie.y - 0.1, 0, lie.x + 0.1, lie.y + 0.1, 0.1, (p) => drawPig(p, lie.x, lie.y, 0, lie.angle, { pose: 'lie' }));
+    m.add(lie.x - 0.06, lie.y - 0.06, 0, lie.x + 0.06, lie.y + 0.06, 0.1, (p) => drawPig(p, lie.x, lie.y, 0, lie.angle, { pose: 'lie' }));
     const blocks = [[ax, ay, aw, ad], [x1 - 0.36, y1 - 0.16, 0.26, 0.08], [lie.x - 0.06, lie.y - 0.06, 0.12, 0.12]];
     for (const [x, y] of scatter(L.pen.pigs - 1, [x0 + 0.13, y0 + 0.13, x1 - 0.13, y1 - 0.13], blocks, 0.1, 0.2, rnd)) {
       const pose: PigPose = rnd() < 0.5 ? 'root' : 'stand', angle = rnd() * Math.PI * 2;
       const muddy = Math.hypot(x - mx, y - my) < mr * 1.3;
-      m.add(x - 0.1, y - 0.1, 0, x + 0.1, y + 0.1, 0.1, (p) => drawPig(p, x, y, 0, angle, { pose, muddy }));
+      m.add(x - 0.07, y - 0.07, 0, x + 0.07, y + 0.07, 0.1, (p) => drawPig(p, x, y, 0, angle, { pose, muddy }));
     }
   }
   if (L.coop) {
@@ -253,7 +255,7 @@ function modelLivestockFarm(m: FarmModel, vc: number, size: number, stage: numbe
     const blocks = [[hx, hy, hw, hd + 0.16]];
     for (const [x, y] of scatter(L.coop.hens, [x0 + 0.07, y0 + 0.07, x1 - 0.07, y1 - 0.07], blocks, 0.05, 0.09, rnd)) {
       const r = rnd(), pose: ChickenPose = r < 0.5 ? 'peck' : r < 0.88 ? 'stand' : 'sit', angle = rnd() * Math.PI * 2;
-      m.add(x - 0.05, y - 0.05, 0, x + 0.05, y + 0.05, 0.09, (p) => drawChicken(p, x, y, 0, angle, { pose, scale: 1.15 }));
+      m.add(x - 0.03, y - 0.03, 0, x + 0.03, y + 0.03, 0.09, (p) => drawChicken(p, x, y, 0, angle, { pose, scale: 1.15 }));
     }
   }
 }

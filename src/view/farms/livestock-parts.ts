@@ -2,7 +2,7 @@
    wire run, a pig ark, round hay bales, milk churns and the discs of a mud wallow. Each adds parts
    to a FarmModel in the farm's local coordinates, as farm-parts.ts does. */
 import { mulberry32 } from '../../core/util.js';
-import type { ShadowBox } from './farm-parts.ts';
+import { runPiece, type ShadowBox } from './farm-parts.ts';
 import type { FarmModel, Painter } from './model.ts';
 
 type Side = 'n' | 'e' | 's' | 'w';
@@ -85,7 +85,7 @@ export function wireRun(m: FarmModel, x0: number, y0: number, x1: number, y1: nu
       const sx = ax + (bx - ax) * t0, sy = ay + (by - ay) * t0, ex = ax + (bx - ax) * t1, ey = ay + (by - ay) * t1;
       const along = side === 'n' || side === 's' ? (sx + ex) / 2 : (sy + ey) / 2;
       if (skip && skip.side === side && along > skip.from && along < skip.to) continue;
-      m.add(Math.min(sx, ex) - 0.01, Math.min(sy, ey) - 0.01, 0, Math.max(sx, ex) + 0.01, Math.max(sy, ey) + 0.01, h, (p) => {
+      runPiece(m, sx, sy, ex, ey, h, k === 0, k === n - 1, 0.01, (p) => {
         p.poly([sx, sy, 0, ex, ey, 0, ex, ey, h, sx, sy, h], p.rgba('#dfe5ea', p.night ? 0.16 : 0.32));
         const g = ctx(p), lw = Math.max(0.5, p.B * 0.004);
         g.strokeStyle = p.rgba('#f4f6f8', p.night ? 0.3 : 0.6);

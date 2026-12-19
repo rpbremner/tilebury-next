@@ -6,7 +6,7 @@
    farm-parts.ts does; the rocket, its exhaust, the crawler and the beams also paint straight onto
    a painter, for the props. */
 import { FACE_LEFT, FACE_RIGHT, FACE_TOP } from '../sprites.js';
-import type { ShadowBox } from './farm-parts.ts';
+import { runPiece, type ShadowBox } from './farm-parts.ts';
 import type { FarmModel, Painter } from './model.ts';
 import { allSides, ctx, span, type Side } from './outcome-parts.ts';
 
@@ -417,7 +417,7 @@ export function chainFence(m: FarmModel, size: number, inset: number, gateW: num
     for (let k = 0; k < n; k++) {
       const sx = ax + (bx - ax) * k / n, sy = ay + (by - ay) * k / n, ex = ax + (bx - ax) * (k + 1) / n, ey = ay + (by - ay) * (k + 1) / n;
       const last = k === n - 1;
-      m.add(Math.min(sx, ex) - 0.012, Math.min(sy, ey) - 0.012, 0, Math.max(sx, ex) + 0.012, Math.max(sy, ey) + 0.012, h + 0.02, (p) => {
+      runPiece(m, sx, sy, ex, ey, h + 0.02, k === 0, last, 0.012, (p) => {
         p.poly([sx, sy, 0, ex, ey, 0, ex, ey, h, sx, sy, h], p.rgba('#cfd6dc', p.night ? 0.12 : 0.3));
         const lw = Math.max(1, p.B * 0.009), post = p.col('#7b838b');
         p.line(sx, sy, h, ex, ey, h, p.col('#9aa2aa'), lw);

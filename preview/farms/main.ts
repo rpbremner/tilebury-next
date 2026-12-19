@@ -489,6 +489,9 @@ const FX_KIND = { smoke: SMOKE, dust: DUST, soot: SOOT, flame: FLAME, glow: GLOW
 function emitFx(night: number, d: number): void {
   const art = farmArt(farm.type);
   if (!art.fx) return;
+  // Just after a farm changes, its effects fade in as the dust settles rather than arriving whole.
+  const fade = clamp((state.clock - farmBorn - 0.3) / 1.2, 0, 1);
+  if (fade <= 0) return;
   const r = state.rot;
   const n = art.fx({ size: farm.size, t: state.clock, since: eventSince(), night, lights: true }, fxItems);
   for (let i = 0; i < n; i++) {
@@ -496,9 +499,9 @@ function emitFx(night: number, d: number): void {
     const [wx, wy] = turned(farm, it.x, it.y), a = rotX(r, N, wx, wy), b = rotY(r, N, wx, wy), z = LAND_Z + it.z;
     if (it.kind === 'prop') {
       const look = (it.look & ~3) | ((it.look + farm.facing) & 3), s = lookSize(look);
-      list.sprite(viewKey(look, r), LIGHT_LIT, a - s / 2, b - s / 2, z, d, it.alpha, it.scaleY);
+      list.sprite(viewKey(look, r), LIGHT_LIT, a - s / 2, b - s / 2, z, d, it.alpha * fade, it.scaleY);
     } else {
-      list.effect(FX_KIND[it.kind], a, b, z, d, it.alpha, it.radius);
+      list.effect(FX_KIND[it.kind], a, b, z, d, it.alpha * fade, it.radius);
     }
   }
 }

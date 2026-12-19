@@ -15,7 +15,16 @@
      records, and props, small sprites in family LOOK_PROP = 5 (another free family) that move,
      fade and change frame. Draw them after the building, on its frontmost diagonal, as the game
      draws a building's smoke and flames. A repeating event (a rocket launch) may change the
-     building's look once when it starts and once when it ends (eventStage), never in between. */
+     building's look once when it starts and once when it ends (eventStage), never in between.
+   - Drawn that way, effects meant to sit behind part of the building show through it (a ground
+     glow seen from behind, fog behind the lab, the departing rocket where the gantry stands in
+     front from the north-west). The art keeps such effects out of the way; for the game, sort
+     each item by its own position, or give FxItem a layer.
+   - squash() scales the whole sprite about its anchor, plot included, so the studio keeps its
+     beat to 2%. Scaling only the building would allow a stronger thump.
+   - Parts sort by their boxes, and boxes that overlap can form loops the sort can't settle (see
+     orderParts). Fences build their pieces with runPiece (farm-parts.ts), and animals and trees
+     sort by a box round their middle; tests/fast/farm-order.test.ts checks every look. */
 import { makeLook } from '../../core/look.ts';
 import { rotX, rotY } from '../../core/util.js';
 import type { renderSprite } from '../sprites.js';
@@ -66,7 +75,7 @@ export interface FxFrame {
   readonly t: number;       // seconds of game time, at the game's speed; any start
   readonly since: number;   // seconds since its event last began, or Infinity
   readonly night: number;   // 0 by day, 1 at night
-  readonly lights: boolean; // staffed: its lights may come on at night
+  readonly lights: boolean; // staffed, day and night; unstaffed, a special stays dark and may go still
 }
 
 // A prop's art: painted in its own coordinates (0 to size), centered at (size / 2, size / 2), for
@@ -118,9 +127,11 @@ export class FarmModel {
 }
 
 // Back-to-front order of a model's parts in one view, as in sprites.js: a part goes after another
-// when it lies beyond it along a view axis (or above it); parts whose boxes intersect keep the
-// order they were added in.
-export function orderParts(parts: readonly Part[], rot: number, size: number): Part[] {
+// when it lies beyond it along a view axis (or above it); parts whose boxes intersect keep the order
+// they were added in. Boxes that overlap in a chain can form a loop the sort can't settle; it then
+// takes the earliest part added and draws others out of order. stats counts those loops
+// (tests/fast/farm-order.test.ts keeps them at none).
+export function orderParts(parts: readonly Part[], rot: number, size: number, stats?: { loops: number }): Part[] {
   const n = parts.length, E = 1e-6;
   const v = parts.map((p) => {
     const a0 = rotX(rot, size, p.x0, p.y0), a1 = rotX(rot, size, p.x1, p.y1);
@@ -141,7 +152,10 @@ export function orderParts(parts: readonly Part[], rot: number, size: number): P
   while (out.length < n) {
     let pick = -1;
     for (let k = 0; k < n; k++) if (!done[k] && indeg[k] <= 0) { pick = k; break; }
-    if (pick < 0) for (let k = 0; k < n; k++) if (!done[k]) { pick = k; break; }
+    if (pick < 0) {
+      if (stats) stats.loops++;
+      for (let k = 0; k < n; k++) if (!done[k]) { pick = k; break; }
+    }
     done[pick] = 1;
     out.push(parts[pick]);
     for (const j of adj[pick]) indeg[j]--;

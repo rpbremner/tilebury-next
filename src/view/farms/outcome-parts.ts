@@ -4,7 +4,7 @@
    board, a gift shack and a picnic table. Each adds parts to a FarmModel in the building's local
    coordinates, as farm-parts.ts does. */
 import { convexHull, hash01, hashInt } from '../../core/util.js';
-import type { ShadowBox } from './farm-parts.ts';
+import { gateKeepOut, runPiece, type ShadowBox } from './farm-parts.ts';
 import type { FarmModel, Painter } from './model.ts';
 
 // The view-space shadow offset per unit of height in sprites.js (not exported there).
@@ -191,19 +191,20 @@ export function whiteFence(m: FarmModel, o: WhiteFenceOpts): void {
     ['n', o.x0, o.y0, o.x1, o.y0], ['e', o.x1, o.y0, o.x1, o.y1],
     ['s', o.x1, o.y1, o.x0, o.y1], ['w', o.x0, o.y1, o.x0, o.y0],
   ];
-  // Straight runs of fence: one per side, or two either side of a gate.
-  const runs: [number, number, number, number][] = [];
+  // Straight runs of fence: one per side, or two either side of a gate, whose pieces' boxes stay
+  // clear of the gate.
+  const runs: [number, number, number, number, readonly [number, number] | undefined][] = [];
   for (const [side, ax, ay, bx, by] of sides) {
     const g = o.gate && o.gate.side === side ? o.gate : null;
-    if (!g) { runs.push([ax, ay, bx, by]); continue; }
+    if (!g) { runs.push([ax, ay, bx, by, undefined]); continue; }
     const alongX = side === 'n' || side === 's', a = alongX ? ax : ay, b = alongX ? bx : by;
     const near = b > a ? g.at - g.width / 2 : g.at + g.width / 2, far = b > a ? g.at + g.width / 2 : g.at - g.width / 2;
-    const P = (u: number): [number, number] => (alongX ? [u, ay] : [ax, u]);
-    runs.push([ax, ay, ...P(near)], [...P(far), bx, by]);
+    const P = (u: number): [number, number] => (alongX ? [u, ay] : [ax, u]), keep = gateKeepOut(g.at, g.width);
+    runs.push([ax, ay, ...P(near), keep], [...P(far), bx, by, keep]);
   }
   const POLE = 0.3, SAG = 0.065;
   let nb = 0;
-  for (const [ax, ay, bx, by] of runs) {
+  for (const [ax, ay, bx, by, keep] of runs) {
     const len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(len / 0.2));
     const spans = Math.max(1, Math.round(len / 0.62)), poleAt = (j: number) => Math.round(j * n / spans);
     for (let k = 0; k < n; k++) {
@@ -215,7 +216,7 @@ export function whiteFence(m: FarmModel, o: WhiteFenceOpts): void {
       const lights = !!o.lights, pole = lights && k === ks, b0 = nb;
       if (lights) nb += 2;
       const zs = (u: number) => POLE - SAG * 4 * u * (1 - u);
-      m.add(Math.min(x0, x1) - 0.02, Math.min(y0, y1) - 0.02, 0, Math.max(x0, x1) + 0.02, Math.max(y0, y1) + 0.02, lights ? POLE + 0.02 : 0.12, (p) => {
+      runPiece(m, x0, y0, x1, y1, lights ? POLE + 0.02 : 0.12, k === 0, k === n - 1, 0.02, (p) => {
         const lw = Math.max(1, p.B * 0.011), white = p.col(WHITE, 0.97);
         for (const z of [0.035, 0.08]) p.line(x0, y0, z, x1, y1, z, white, lw);
         if (p.B >= 80) {
@@ -235,7 +236,7 @@ export function whiteFence(m: FarmModel, o: WhiteFenceOpts): void {
           const u = u0 + (u1 - u0) * t;
           bulb(p, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, zs(u) - 0.012, b0 + q);
         }
-      });
+      }, keep);
     }
   }
 }

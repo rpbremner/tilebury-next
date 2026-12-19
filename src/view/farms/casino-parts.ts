@@ -150,7 +150,8 @@ export function glyphOnWall(p: Painter, gl: Glyph, side: Side, plane: number, u:
 // A palm: a ringed trunk curving up from (x, y), and a crown of drooping fronds.
 export function palm(m: FarmModel, x: number, y: number, h: number, lean: number, shadows: ShadowBox[]): void {
   const tx = x + lean, ty = y - lean * 0.4;
-  m.add(x - 0.24, y - 0.24, 0, x + 0.24, y + 0.24, h + 0.1, (p) => {
+  // Sorted by its trunk, as trees are: a box round the fronds would reach into the hall's.
+  m.add(Math.min(x, tx) - 0.06, Math.min(y, ty) - 0.06, 0, Math.max(x, tx) + 0.06, Math.max(y, ty) + 0.06, h + 0.1, (p) => {
     const lw = Math.max(1.2, p.B * 0.026), n = 6;
     let px = x, py = y, pz = 0;
     for (let k = 1; k <= n; k++) {
