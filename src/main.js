@@ -8,7 +8,7 @@ import { buildingLock } from './core/catalog.ts';
 import { Town } from './core/town.ts';
 import { Renderer } from './view/render.js';
 import { Particles } from './view/particles.js';
-import { Music, Sfx, volumeGain } from './ui/audio.js';
+import { MUSIC_TRACKS, Music, Sfx, volumeGain } from './ui/audio.js';
 import { Input } from './ui/input.js';
 import { UI } from './ui/ui.js';
 import { SETTINGS_KEY, SaveSlot } from './storage.ts';
@@ -122,6 +122,17 @@ class Game {
       case 'burned': if (this.selectedId === e.building.id) this.select(e.ruins.id); break;
       case 'undo': case 'redo': this.drag = null; break;
       case 'month': if (this.mode === 'budget' && e.net) this.refreshCursor(); break;
+      case 'studio': {
+        // The claim and its song must travel together, even if an earlier city save is reopened.
+        const claimed = Array.isArray(this.settings.studioAwards) ? this.settings.studioAwards : [];
+        if (claimed.includes(e.awardKey)) break;
+        const next = MUSIC_TRACKS.find((_, i) => this.music.lock(i));
+        if (next) {
+          this.settings.studioAwards = [...claimed, e.awardKey];
+          this.music.unlock(next.id);
+        }
+        break;
+      }
       case 'news':
         this.markUnsaved();
         this.ui?.updateNewsCount();

@@ -15,7 +15,7 @@ import { BT, BUILDINGS, LANDSCAPES, MAP_SIZES, MAX_HEIGHT, POP_MILESTONES, RELIE
 import { b64ToBytes } from './util.js';
 import { World } from './world.js';
 import { FIRE_TICK } from './fire.js';
-import { TRADE_INTERVAL, type FarmState, type TradeReceipt } from './farms.ts';
+import { FIRST_CHANGE, LAST_CHANGE, TRADE_INTERVAL, type FarmState, type TradeReceipt } from './farms.ts';
 import { TRADE_ITEMS } from './trade-items.ts';
 import { NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
@@ -36,6 +36,7 @@ export interface SavedBuilding {
   fire?: number;     // how fiercely it burns, above 0 and up to 1
   burn?: number;     // the damage the fire has done so far
   farm?: FarmState;
+  tradeHistory?: readonly TradeReceipt[];
 }
 
 export interface SavedWorld {
@@ -99,6 +100,7 @@ const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', '
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
 const FARM_KEYS = [...BUILDING_KEYS, 'farm'];
+const OUTCOME_KEYS = [...BUILDING_KEYS, 'tradeHistory'];
 const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', 'partnerType', 'partnerTile', 'itemId', 'lean'];
 const RANDOM_KEYS = ['occupancy', 'traffic', 'fire', 'events', 'trees'];
 const NEWS_KEYS = ['id', 'month', 'year', 'x', 'y'];
@@ -191,14 +193,18 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
     need(int(r.id) && r.id >= 1 && r.id < o.nextId && !ids.has(r.id), 'building ID');
     ids.add(r.id);
     const def = int(r.type) ? BUILDINGS[r.type] : undefined;
-    need(def && (version >= 4 || def.kind !== 'farm'), `building ${r.id}'s type`);
-    only(r, def.kind === 'farm' ? FARM_KEYS : BUILDING_KEYS, 'a building');
+    need(def && (version >= 4 || (def.kind !== 'farm' && def.kind !== 'outcome')), `building ${r.id}'s type`);
+    only(r, def.kind === 'farm' ? FARM_KEYS : def.kind === 'outcome' ? OUTCOME_KEYS : BUILDING_KEYS, 'a building');
     need(int(r.variant) && r.variant >= 0 && r.variant <= 255, `building ${r.id}'s variant`);
     // Ruins take the size of the building that burned down, whose type they keep as their variant.
     const burned = r.type === BT.RUINS ? BUILDINGS[r.variant] : def;
-    need(burned && burned.kind !== 'ruins' && (version >= 4 || burned.kind !== 'farm'), `building ${r.id}'s variant`);
+    need(burned && burned.kind !== 'ruins' && (version >= 4 || (burned.kind !== 'farm' && burned.kind !== 'outcome')), `building ${r.id}'s variant`);
     need(int(r.x) && int(r.y) && w.canPlace(r.type, r.x, r.y, burned.size) === null, `building ${r.id}'s site`);
     if (def.kind === 'farm') checkFarm(r.farm, def.focus === 'sheep', r.id, r.y * n + r.x, w, now);
+    if (def.kind === 'outcome') {
+      need(Array.isArray(r.tradeHistory) && r.tradeHistory.length >= FIRST_CHANGE && r.tradeHistory.length <= LAST_CHANGE, 'outcome history');
+      checkHistory(r.tradeHistory, r.id, r.y * n + r.x, w, now);
+    }
     const room = def.kind === 'res' ? def.residents : def.jobs ?? 0;
     need(int(r.occ) && r.occ >= 0 && r.occ <= room, `building ${r.id}'s occupants`);
     need(finite(r.happy) && r.happy >= 0 && r.happy <= 100, `building ${r.id}'s happiness`);
@@ -220,7 +226,7 @@ function checkReceipt(r: unknown, world: World, now: Calendar): asserts r is Tra
   only(r, RECEIPT_KEYS, 'a trade receipt');
   const n = world.n;
   need(int(r.farmTile) && r.farmTile >= 0 && r.farmTile < n * n, 'farm tile');
-  need(int(r.tradeNumber) && r.tradeNumber >= 1, 'trade number');
+  need(int(r.tradeNumber) && r.tradeNumber >= 1 && r.tradeNumber <= LAST_CHANGE, 'trade number');
   need(int(r.year) && int(r.month) && r.month >= 0 && r.month < 12, 'trade date');
   const ago = (now.year - r.year) * 12 + now.month - r.month;
   need(ago >= 1 && ago <= now.closed, 'unsettled trade');
@@ -237,17 +243,22 @@ function checkFarm(f: unknown, sheep: boolean, id: number, tile: number, world: 
   only(f, ['stage', 'tradeIn', 'receipts'], 'a farm');
   need(int(f.stage) && f.stage >= 0 && f.stage <= 2 && f.stage <= now.closed, 'growth stage');
   need(int(f.tradeIn) && f.tradeIn >= 0 && f.tradeIn <= TRADE_INTERVAL, 'months to next trade');
-  need(Array.isArray(f.receipts), 'barn');
+  need(Array.isArray(f.receipts) && f.receipts.length < LAST_CHANGE, 'barn');
   if (!sheep || f.stage < 2) need(!f.receipts.length && !f.tradeIn, 'inactive barn');
-  let previous = 0;
-  for (const [index, r] of f.receipts.entries()) {
+  const last = checkHistory(f.receipts, id, tile, world, now);
+  if (sheep && f.stage === 2) need(now.closed - last >= TRADE_INTERVAL - f.tradeIn, 'trade countdown');
+}
+
+function checkHistory(receipts: unknown[], id: number, tile: number, world: World, now: Calendar): number {
+  let previous = 2; // earliest possible close at which a farm can be grown
+  for (const [index, r] of receipts.entries()) {
     checkReceipt(r, world, now);
     need(r.farmTile === tile && r.partnerId !== id && r.tradeNumber === index + 1, 'receipt identity');
     const close = now.closed - ((now.year - r.year) * 12 + now.month - r.month) + 1;
-    need(close >= (index ? previous : 2) + TRADE_INTERVAL, 'receipt order');
+    need(close >= previous + TRADE_INTERVAL, 'receipt order');
     previous = close;
   }
-  if (sheep && f.stage === 2) need(now.closed - (previous || 2) >= TRADE_INTERVAL - f.tradeIn, 'trade countdown');
+  return previous;
 }
 
 function checkFires(o: unknown, w: World): void {
@@ -301,10 +312,22 @@ function readNews(o: unknown, world: World, version: number, now: Calendar): New
           r.year === it.year && r.month === it.month, 'trade news facts');
         const b = world.buildings.get(it.siteId);
         if (b) {
-          const earned = b.farm?.receipts[r.tradeNumber - 1];
+          const earned = (b.farm?.receipts ?? b.tradeHistory)?.[r.tradeNumber - 1];
           need(earned && Object.entries(r).every(([k, v]) => earned[k] === v), 'trade news does not match barn');
         }
         story = { kind, receipt: { ...r } };
+        break;
+      }
+      case 'transformation': {
+        need(version >= 4 && int(it.siteId) && int(it.buildingType) &&
+          BUILDINGS[it.buildingType]?.kind === 'outcome', 'farm transformation');
+        const b = world.buildings.get(it.siteId);
+        if (b) {
+          const last = b.tradeHistory?.at(-1);
+          need(it.buildingType === b.type && b.x === it.x && b.y === it.y &&
+            last?.year === it.year && last?.month === it.month, 'transformation news facts');
+        }
+        story = { kind, buildingType: it.buildingType };
         break;
       }
       case 'fire': case 'extinguished': case 'burned':

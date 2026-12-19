@@ -3,8 +3,11 @@ export const BT = {
   HOUSE: 1, APARTMENT: 2, SHOP: 3, OFFICE: 4, FACTORY: 5, PARK: 6, TOWNHALL: 7,
   POLICE: 8, FIRE: 9, TOWER: 10, MALL: 11, STADIUM: 12, RUINS: 13,
   CROP_FARM_3: 14, LIVESTOCK_FARM_3: 15, SHEEP_FARM_3: 16,
+  WOOL_MILL_3: 17, PETTING_FARM_3: 18, CASINO_3: 19, STUDIO_3: 20, SPACE_CENTER_3: 21, LAB_3: 22,
   CROP_FARM_2: 23, LIVESTOCK_FARM_2: 24, SHEEP_FARM_2: 25,
+  WOOL_MILL_2: 26, PETTING_FARM_2: 27, CASINO_2: 28, STUDIO_2: 29, SPACE_CENTER_2: 30, LAB_2: 31,
   CROP_FARM_4: 32, LIVESTOCK_FARM_4: 33, SHEEP_FARM_4: 34,
+  WOOL_MILL_4: 35, PETTING_FARM_4: 36, CASINO_4: 37, STUDIO_4: 38, SPACE_CENTER_4: 39, LAB_4: 40,
 } as const;
 
 export type BuildingType = (typeof BT)[keyof typeof BT];
@@ -23,10 +26,12 @@ type BuildingGroup = Exclude<Category['id'], 'land'>;
 type Influence = Readonly<{ map: 'park' | 'shop' | 'civic' | 'poll'; radius: number; strength: number }>;
 type FarmFocus = 'crop' | 'livestock' | 'sheep';
 type PlotSize = 2 | 3 | 4;
+export type FarmOutcome = keyof typeof outcomes;
 
 type KindFields =
   | { kind: 'res'; residents: number; jobs?: never; upkeep?: never; radius?: never }
   | { kind: 'farm'; focus: FarmFocus; jobs: number; residents?: never; upkeep?: never; radius?: never }
+  | { kind: 'outcome'; outcome: FarmOutcome; notice: string; income: number; jobs: number; residents?: never; upkeep?: never; radius?: never }
   | { kind: 'com' | 'ind'; residents?: never; jobs: number; upkeep?: never; radius?: never }
   | { kind: 'park'; residents?: never; jobs?: never; upkeep: number; radius?: never }
   | { kind: 'civic'; residents?: never; jobs: number; upkeep: number; radius?: never }
@@ -75,6 +80,43 @@ function farm(focus: FarmFocus, size: PlotSize) {
     key: `${focus}_farm_${size}`, name: `${scale} ${name} Farm`, label: `${name} ${size}x${size}`,
     cost: 100 * size * size, jobs: 2 * size, art: plotArt[size], variants: 1, height: 1.6, fireRisk: 1,
     does: farmPurpose[focus], build: 'Connect the plot by road to homes with workers.',
+  } as const;
+}
+
+const outcomes = {
+  wool_mill: {
+    name: 'Wool Mill', does: `An ordinary result of a sheep farm's trading. Replaces the farm on the same plot.`,
+    notice: 'Permit office stamp: "Change of use approved. Sheep reassigned to inventory."',
+  },
+  petting_farm: {
+    name: 'Petting Farm', does: `An ordinary result of a sheep farm's trading. Replaces the farm on the same plot.`,
+    notice: 'Gate sign: "Petting Farm. Open daily. The sheep have agreed to this in writing."',
+  },
+  casino: {
+    name: 'Casino', does: `A rare result of a sheep farm's trading. Pays monthly income.`,
+    notice: 'Gaming register: "License issued. Applicant signed with a hoofprint; clerk\'s notary seal attached."',
+  },
+  studio: {
+    name: 'Music Production Studio', does: `A rare result of a sheep farm's trading. Unlocks the next locked song and its genre in the song picker.`,
+    notice: `Neighbor's noise complaint, amended: "Withdrawn. Also, are they hiring backup singers?"`,
+  },
+  space_center: {
+    name: 'Space Center', does: `A rare result of a sheep farm's trading. Launches a rocket every so often.`,
+    notice: 'County airspace notice: "Vertical launches approved for this parcel. Please bring in outdoor livestock."',
+  },
+  lab: {
+    name: 'Evil Research Lab', does: `A rare result of a sheep farm's trading. Brings fog, flickering street lights, an odd hum, and a glow at night, with no effect on money, happiness, or growth.`,
+    notice: 'Night inspection memo: "Fog and hum logged within municipal tolerance. No further action."',
+  },
+};
+
+// Same jobs and footprint as the farm. No tool, including in unlocked Sandbox.
+function result(outcome: FarmOutcome, size: PlotSize) {
+  const text = outcomes[outcome];
+  return {
+    ...base, ...text, kind: 'outcome', outcome, group: null, needsStaff: true, size,
+    key: `${outcome}_${size}`, label: text.name, build: '', cost: 0, jobs: 2 * size,
+    income: outcome === 'casino' ? 100 : 0, art: plotArt[size], variants: 1, height: 1.6, fireRisk: 1,
   } as const;
 }
 
@@ -175,10 +217,37 @@ const catalog = {
   [BT.SHEEP_FARM_2]: farm('sheep', 2),
   [BT.SHEEP_FARM_3]: farm('sheep', 3),
   [BT.SHEEP_FARM_4]: farm('sheep', 4),
+  [BT.WOOL_MILL_2]: result('wool_mill', 2),
+  [BT.WOOL_MILL_3]: result('wool_mill', 3),
+  [BT.WOOL_MILL_4]: result('wool_mill', 4),
+  [BT.PETTING_FARM_2]: result('petting_farm', 2),
+  [BT.PETTING_FARM_3]: result('petting_farm', 3),
+  [BT.PETTING_FARM_4]: result('petting_farm', 4),
+  [BT.CASINO_2]: result('casino', 2),
+  [BT.CASINO_3]: result('casino', 3),
+  [BT.CASINO_4]: result('casino', 4),
+  [BT.STUDIO_2]: result('studio', 2),
+  [BT.STUDIO_3]: result('studio', 3),
+  [BT.STUDIO_4]: result('studio', 4),
+  [BT.SPACE_CENTER_2]: result('space_center', 2),
+  [BT.SPACE_CENTER_3]: result('space_center', 3),
+  [BT.SPACE_CENTER_4]: result('space_center', 4),
+  [BT.LAB_2]: result('lab', 2),
+  [BT.LAB_3]: result('lab', 3),
+  [BT.LAB_4]: result('lab', 4),
 } as const satisfies Record<BuildingType, BuildingDef>;
 
 // Keep the exact definition for BT constants while allowing placed buildings' numeric type.
 export const BUILDINGS: typeof catalog & { readonly [type: number]: BuildingDef } = catalog;
+
+export function outcomeType(outcome: FarmOutcome, size: number): BuildingType {
+  const type = Object.values(BT).find(type => {
+    const def = BUILDINGS[type];
+    return def.kind === 'outcome' && def.outcome === outcome && def.size === size;
+  });
+  if (!type) throw new RangeError(`Missing ${size}x${size} ${outcome}`);
+  return type;
+}
 
 // A nonempty message both prevents use and tells the player how to unlock the item.
 export function lockText(instruction: string | null | undefined, granted: boolean): string {

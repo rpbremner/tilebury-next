@@ -1,5 +1,5 @@
-import { BUILDINGS } from './catalog.ts';
-import { staffTarget } from './economy.ts';
+import { BUILDINGS, outcomeType, type FarmOutcome } from './catalog.ts';
+import { hasStaff } from './economy.ts';
 import type { TownRng } from './rng.ts';
 import type { ClosingMonth } from './scheduler.ts';
 import type { Building, Town } from './town.ts';
@@ -35,18 +35,17 @@ export interface FlockTrip {
 }
 
 export const TRADE_INTERVAL = 2;
+export const FIRST_CHANGE = 3, LAST_CHANGE = 6;
 
 export function copyFarm(farm: FarmState): FarmState {
   return { ...farm, receipts: farm.receipts.map(r => ({ ...r })) };
 }
 
-// Staff can still be leaving after a street is cut. A positive headcount alone
-// doesn't mean a workplace has anyone on this network to keep it running.
 function operating(b: Readonly<Building>, close: ClosingMonth): boolean {
   if (!b.road || b.comp < 0 || b.fire > 0) return false;
   const def = BUILDINGS[b.type];
   if (def.kind === 'park') return true;
-  return b.occ > 0 && (def.kind === 'res' || staffTarget(b, close.figures.networks[b.comp].fill) > 0);
+  return def.kind === 'res' ? b.occ > 0 : hasStaff(b, close.figures.networks[b.comp].fill);
 }
 
 function partners(close: ClosingMonth) {
@@ -64,6 +63,17 @@ interface FarmChange {
   id: number;
   farm: FarmState;
   receipt?: TradeReceipt;
+  outcome?: FarmOutcome;
+}
+
+const specials = { music: 'studio', money: 'casino', space: 'space_center', weird: 'lab' } as const;
+
+function changeOfUse(barn: readonly TradeReceipt[], draw: () => number): FarmOutcome | undefined {
+  if (barn.length < FIRST_CHANGE || (barn.length < LAST_CHANGE && draw() >= 1 / 3)) return;
+  if (draw() < 0.8) return draw() < 0.5 ? 'wool_mill' : 'petting_farm';
+  // Every special has a chance. Each matching item, including today's, adds one more entry.
+  const choices = [...Object.values(specials), ...barn.map(r => specials[r.lean])];
+  return choices[Math.floor(draw() * choices.length)];
 }
 
 // The scheduler supplies one closing snapshot in tile order. Pick a building, not
@@ -101,29 +111,56 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
       farmTile, tradeNumber, month: close.month, year: close.year, partnerId: partner.id,
       partnerType: partner.type, partnerTile: partner.y * width + partner.x, itemId: item.id, lean: item.lean,
     });
-    changes.push({ id, receipt, farm: { ...farm, receipts: [...farm.receipts, receipt], tradeIn: TRADE_INTERVAL } });
+    const receipts = [...farm.receipts, receipt];
+    changes.push({ id, receipt, farm: { ...farm, receipts, tradeIn: TRADE_INTERVAL }, outcome: changeOfUse(receipts, draw) });
   }
   if (!changes.length) return;
 
   return (town: Town) => {
     // Commit the whole batch before any listener can see a trip or take a save.
-    let grew = false;
-    for (const { id, farm, receipt } of changes) {
+    let changed = false;
+    for (const { id, farm, receipt, outcome } of changes) {
       const b: Building = town.world.buildings.get(id);
-      if (b.farm!.stage !== farm.stage) grew = true;
-      b.farm = farm;
+      if (b.farm!.stage !== farm.stage || outcome) changed = true;
+      if (outcome) {
+        // The same ID still owns every tile. Its staff stay, and the old bill is already paid.
+        b.type = outcomeType(outcome, b.size);
+        b.tradeHistory = farm.receipts;
+        delete b.farm;
+        b.born = town.clock;
+        if (outcome === 'space_center') town.sim.hasSpaceCenter = true;
+      } else b.farm = farm;
       if (receipt) {
         town.sealBuilding(id);
         town.sealBuilding(receipt.partnerId);
       }
     }
-    if (grew) town.world.version++;
+    if (changed) town.world.version++;
+    for (const { id, receipt, outcome } of changes) {
+      if (!receipt) continue;
+      const site: Building = town.world.buildings.get(id);
+      town.recordNews({ kind: 'trade', receipt }, site, close);
+      if (outcome) town.recordNews({ kind: 'transformation', buildingType: site.type }, site, close);
+      if (outcome === 'studio') {
+        town.emit({ type: 'studio', awardKey: `${town.world.seed}:${width}:${receipt.farmTile}` });
+      }
+    }
+    if (changed) town.emit({ type: 'changed' });
     for (const { id, receipt } of changes) {
       if (!receipt) continue;
-      town.recordNews({ kind: 'trade', receipt }, town.world.buildings.get(id), close);
       const { partnerId, tradeNumber, itemId } = receipt;
       town.emit({ type: 'flock', trip: { farmId: id, partnerId, tradeNumber, itemId } });
     }
-    if (grew) town.emit({ type: 'changed' });
+  };
+}
+
+export function planLaunches(close: ClosingMonth) {
+  const ready = close.sites.filter(b => {
+    const def = BUILDINGS[b.type];
+    return def.kind === 'outcome' && def.outcome === 'space_center' && operating(b, close);
+  });
+  if (!ready.length) return;
+  return (town: Town) => {
+    for (const b of ready) town.emit({ type: 'launch', siteId: b.id });
   };
 }

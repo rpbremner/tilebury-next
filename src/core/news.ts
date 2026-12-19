@@ -10,6 +10,7 @@ export type Story =
   | { kind: 'milestone'; residents: number }
   | { kind: 'debt' }
   | { kind: 'trade'; receipt: TradeReceipt }
+  | { kind: 'transformation'; buildingType: number }
   | { kind: 'fire' | 'extinguished' | 'burned'; buildingType: number };
 
 export type NewsItem = Story & {
@@ -37,6 +38,11 @@ export function headline(story: Story, city: string): string {
     case 'trade': {
       const { partnerType, itemId } = story.receipt;
       return `Flock from the Sheep Farm traded with the ${BUILDINGS[partnerType].name} for ${tradeItem(itemId).name}.`;
+    }
+    case 'transformation': {
+      const def = BUILDINGS[story.buildingType];
+      if (def.kind !== 'outcome') throw new Error('Invalid farm transformation');
+      return `${def.name}: ${def.notice}`;
     }
     case 'fire': return `${BUILDINGS[story.buildingType].name} on fire!`;
     case 'extinguished': return `${BUILDINGS[story.buildingType].name} fire put out`;

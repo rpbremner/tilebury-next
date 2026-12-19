@@ -1,29 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BT, BUILDINGS, SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
+import { BT, BUILDINGS, SIM_STEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TICKS_PER_MONTH } from '../../src/core/config.js';
 import { buildingLook, lookStage } from '../../src/core/look.ts';
 import { headline, NEWS_LIMIT } from '../../src/core/news.ts';
 import { SAVE_VERSION } from '../../src/core/saves.ts';
-import { Town, type Building, type TownEvent } from '../../src/core/town.ts';
+import { Town, type TownEvent } from '../../src/core/town.ts';
 import { offers, TRADE_ITEMS, tradeItem } from '../../src/core/trade-items.ts';
 import { apartment, city, farm, flockEvent, newsEvent, road, savedFarm, shop } from './fixtures/sheep-trade.ts';
-import { Ledger, assertRules, findSite, run, use } from './lib/towns.ts';
+import { Ledger, assertRules, findSite, meadowbank, run, use } from './lib/towns.ts';
 
 const FIRST = 4 * TICKS_PER_MONTH;
-
-function meadowbank() {
-  const town = new Town({ settings: { fires: false, dayNight: true } });
-  town.newCity(city);
-  const ledger = new Ledger(town);
-  assert.ok(use(town, 'road', ...road[0], ...road.at(-1)!));
-  assert.ok(road.every(([x, y]) => town.world.hasRoad(x, y)));
-  assert.ok(use(town, 'sheep_farm_3', farm.x, farm.y));
-  assert.ok(use(town, 'shop', shop.x, shop.y));
-  assert.ok(use(town, 'apartment', apartment.x, apartment.y));
-  const plot = (): Building => town.world.buildings.get(farm.id);
-  const to = (tick: number) => run(town, ledger, SIM_STEP, 1, () => town.sim.tick >= tick);
-  return { town, ledger, plot, to };
-}
 
 test('a staffed sheep farm grows, trades with the reachable Shop and gets one Secondhand Fiddle at the April close', () => {
   const { town, ledger, plot, to } = meadowbank();
@@ -210,4 +196,65 @@ test('pre-farm saves upgrade in place; damaged barns and contradictory news are 
   assert.deepEqual(town.world.buildings.get(farm.id).farm, savedFarm);
   assert.deepEqual(copy.world.buildings.get(farm.id).farm, savedFarm);
   assert.deepEqual(good.news.items, [newsEvent.item]);
+});
+
+test('the last trade changes the whole plot once, preserving the barn through load and demolition Undo', () => {
+  for (const [seed, type, trades] of [
+    [16, BT.WOOL_MILL_3, 3], [1, BT.PETTING_FARM_3, 5], [7, BT.CASINO_3, 5],
+    [10, BT.STUDIO_3, 6], [26, BT.SPACE_CENTER_3, 3], [118, BT.LAB_3, 5],
+  ]) {
+    const { town, ledger, plot, to } = meadowbank(seed);
+    const when = (2 + 2 * trades) * TICKS_PER_MONTH;
+    to(when - 1);
+    const before = town.toSave(), grid = town.world.bld.slice(), old = plot(), version = town.world.version;
+    assert.equal(old.farm!.receipts.length, trades - 1);
+    to(when);
+    assert.equal(plot(), old);
+    assert.equal(plot().type, type);
+    assert.equal(plot().farm, undefined);
+    assert.equal(plot().tradeHistory!.length, trades);
+    assert.equal(town.world.version, version + 1);
+    assert.deepEqual(town.world.bld, grid);
+    const reports = town.news.items.slice(-2);
+    assert.deepEqual(reports.map(i => i.kind), ['trade', 'transformation']);
+    const def = BUILDINGS[type];
+    assert.ok(def.kind === 'outcome' && headline(reports[1], city.name).includes(def.notice));
+    const copy = new Town({ settings: { ...town.settings } });
+    copy.fromSave(before);
+    copy.update(SIM_STEP, 1);
+    assert.equal(copy.world.buildings.get(farm.id).type, type);
+    assert.deepEqual(copy.world.buildings.get(farm.id).tradeHistory, plot().tradeHistory);
+    const settled = town.toSave();
+    assert.ok(town.demolish(farm.id) && town.undo());
+    assert.deepEqual(town.toSave(), settled);
+    town.fromSave(settled);
+    assert.deepEqual(town.toSave(), settled);
+    to(when + 2 * TICKS_PER_MONTH);
+    assert.equal(ledger.events.filter(e => e.type === 'flock').length, trades);
+    assert.equal(ledger.events.filter(e => e.type === 'studio').length, type === BT.STUDIO_3 ? 1 : 0);
+    assert.equal(town.news.items.filter(i => i.kind === 'transformation').length, 1);
+    assertRules(town, ledger, def.name);
+  }
+});
+
+test('only an operating Casino adds income, starting the month after conversion; launches honor the same staffing rule', () => {
+  const { town, ledger, to } = meadowbank(7);
+  const extra = () => {
+    const f = town.sim.figures;
+    return f.income - Math.round(f.pop * TAX_PER_RESIDENT + f.workers * TAX_PER_WORKER);
+  };
+  to(12 * TICKS_PER_MONTH);
+  assert.equal(extra(), 0);
+  to(13 * TICKS_PER_MONTH);
+  assert.equal(extra(), BUILDINGS[BT.CASINO_3].income);
+  assert.equal(ledger.months.at(-1)!.net, town.sim.figures.income - town.sim.figures.upkeep);
+  assert.ok(town.demolish(apartment.id));
+  assert.equal(extra(), 0);
+  const space = meadowbank(26);
+  space.to(8 * TICKS_PER_MONTH);
+  space.town.fromSave(space.town.toSave());
+  space.to(12 * TICKS_PER_MONTH);
+  assert.ok(space.town.demolish(apartment.id));
+  space.to(18 * TICKS_PER_MONTH);
+  assert.deepEqual(space.ledger.events.filter(e => e.type === 'launch'), [{ type: 'launch', siteId: farm.id }]);
 });

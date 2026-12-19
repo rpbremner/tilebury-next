@@ -12,6 +12,7 @@ export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 export function savedBuilding(b) {
   const r = { id: b.id, type: b.type, x: b.x, y: b.y, variant: b.variant, occ: b.occ, happy: b.happy, crime: b.crime };
   if (b.farm) r.farm = copyFarm(b.farm);
+  if (b.tradeHistory) r.tradeHistory = b.tradeHistory.map(receipt => ({ ...receipt }));
   if (b.fire > 0) { r.fire = b.fire; r.burn = b.burn; }
   return r;
 }
@@ -130,6 +131,7 @@ export class World {
     b.happy = r.happy;
     b.crime = r.crime;
     if (r.farm) b.farm = copyFarm(r.farm);
+    if (r.tradeHistory) b.tradeHistory = r.tradeHistory.map(receipt => ({ ...receipt }));
     if (r.fire > 0) { b.fire = r.fire; b.burn = r.burn; }
     return b;
   }

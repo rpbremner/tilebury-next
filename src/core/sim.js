@@ -4,7 +4,7 @@
    network, so a town split into unconnected parts has separate job markets (economy.ts). */
 import { clamp } from './util.js';
 import { BT, BUILDINGS, TERRAIN, isTreeDeco } from './config.js';
-import { figuresNow, quoteBill, sampleMarket, staffTarget, townFigures } from './economy.ts';
+import { figuresNow, hasStaff, quoteBill, sampleMarket, staffTarget, townFigures } from './economy.ts';
 import { DIRS } from './world.js';
 
 export const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that counts as jammed
@@ -18,6 +18,7 @@ export class Sim {
     this.comp = null;
     this.compCount = 0;
     this.hasFarms = false;
+    this.hasSpaceCenter = false;
     // The town's economy, in total and by road network (economy.ts). The HUD reads stats, which
     // repeats the totals and adds happiness, crime and the road counts.
     this.figures = figuresNow(new Map(), 0, 0, 0);
@@ -89,8 +90,10 @@ export class Sim {
     m.park.fill(0); m.shop.fill(0); m.civic.fill(0); m.poll.fill(0);
     this.buildNetwork();
     this.hasFarms = false;
+    this.hasSpaceCenter = false;
     for (const b of world.buildings.values()) {
       if (b.farm) this.hasFarms = true;
+      if (BUILDINGS[b.type].outcome === 'space_center') this.hasSpaceCenter = true;
       const roads = [], s = b.size;
       for (let i = 0; i < s; i++) {
         const sides = [[b.x + i, b.y - 1], [b.x + i, b.y + s], [b.x - 1, b.y + i], [b.x + s, b.y + i]];
@@ -235,7 +238,7 @@ export class Sim {
     const staffed = new Float64Array(this.compCount);
 
     this.clearTrips();
-    let happySum = 0, happyWeight = 0, workers = 0, crimeSum = 0, crimeWeight = 0;
+    let happySum = 0, happyWeight = 0, workers = 0, operatingIncome = 0, crimeSum = 0, crimeWeight = 0;
     for (const b of world.buildings.values()) {
       const def = BUILDINGS[b.type], ci = this.centre(b);
       const u = b.comp >= 0 ? jobless[b.comp] : 1;
@@ -266,6 +269,7 @@ export class Sim {
         else if (b.occ > target) b.occ = Math.max(target, b.occ - stepSize);
         workers += b.occ;
         if (b.comp >= 0) staffed[b.comp] += b.occ;
+        if (def.income && hasStaff(b, fill[b.comp])) operatingIncome += def.income;
       }
 
       // Crime grows with crowding, joblessness and unhappiness, and police cover cuts it.
@@ -283,7 +287,7 @@ export class Sim {
     }
 
     // The month's bill: taxes on the population as sampled and on the workers after staffing.
-    const s = this.stats, bill = quoteBill(market, workers, s.roads, s.bridges);
+    const s = this.stats, bill = quoteBill(market, workers, s.roads, s.bridges, operatingIncome);
     this.figures = townFigures(market, workers, staffed, bill);
     s.pop = market.pop; s.cap = market.cap; s.jobs = market.jobs; s.workers = workers; s.labor = market.labor; s.unemp = market.unemp;
     s.happy = happyWeight > 0 ? happySum / happyWeight : null;
