@@ -3,7 +3,7 @@
    item-model.ts and items-works-kit.ts. */
 import { ITEM_ART, INK, flatQuad, iconShadow, onBack, scribble, type ItemArt } from './item-model.ts';
 import type { Painter } from './model.ts';
-import { type At, circle, inked, linear, polygon, pw, radial, rrect, thin, uBox, uCard, uLine, uPoly } from './items-works-kit.ts';
+import { type At, circle, dot, inked, linear, polygon, pw, radial, rrect, thin, uBox, uCard, uLine, uPoly } from './items-works-kit.ts';
 
 // ---- Busker's Guitar Case ----------------------------------------------------------------------
 
@@ -16,13 +16,16 @@ function caseWidth(x: number): number {
   return Math.max(bout(-24, 22, 22), bout(5, 15, 16.5), neck, head);
 }
 
-// The case's outline in the icon (x along its length, y across): the base, or with lid > 0 the
-// open lid standing up behind it, its width foreshortened by lid.
+const BASE = 0.55;   // the share of its width the open case's base shows, seen from the front
+
+// The case's outline in the icon (x along its length, y across), seen from the front and above:
+// the base, flattened to BASE of its width, or with lid > 0 the open lid standing up behind it at
+// lid of its width; dy moves it down.
 function casePath(scale: number, inset: number, lid = 0, dy = 0): Path2D {
   const path = new Path2D(), x0 = -46 + inset, x1 = 46 - inset, n = 92;
   const edge = (x: number, side: number) => {
     const w = caseWidth(x), wi = Math.max(0, w * scale - inset);
-    return (lid ? -w - w * lid + side * wi * lid : side * wi) + dy;
+    return (lid ? -w * BASE - w * lid + side * wi * lid : side * wi * BASE) + dy;
   };
   for (let i = 0; i <= n; i++) {
     const x = x0 + (x1 - x0) * i / n;
@@ -64,11 +67,13 @@ export const GUITAR_CASE: ItemArt = {
     if (px >= 70) caseOnBack(p, at, z + t + 0.0006 * k, s, 0.5, 4, p.col('#d8455a'));
     const zc = z + t + 0.001 * k;
     uPoly(p, at, [-0.074, -0.02, zc, -0.05, -0.024, zc, -0.06, 0.0, zc], p.col('#e9c47e'));
-    uCard(p, at, -0.04, 0.02, zc + 0.0002 * k, 0.012, 0.009, 0.5, p.col('#f08a24'));
+    uCard(p, at, -0.04, 0.02, zc + 0.0002 * k, 0.014, 0.01, 0.5, p.col('#f08a24'));
     const [bx, by] = at(-0.03, -0.012);
-    p.disc(bx, by, zc + 0.0004 * k, 0.0055 * k, p.col('#3b8fd6'));
+    p.disc(bx, by, zc + 0.0004 * k, dot(p, k, 0.0055), p.col('#3b8fd6'));
     if (px >= 90) {
       uCard(p, at, 0.012, 0.0, zc + 0.0004 * k, 0.016, 0.011, -0.2, p.col('#c9a26a'));
+    }
+    if (px >= 200) {
       const g = p.g as CanvasRenderingContext2D;
       g.lineCap = 'round';
       uLine(p, at, 0.008, -0.006, zc + 0.0006 * k, 0.016, 0.006, zc + 0.0006 * k, p.col('#2a2320'), pw(p, k, 0.003));
@@ -76,60 +81,62 @@ export const GUITAR_CASE: ItemArt = {
     }
   },
 
-  // The case open, its lid standing up behind: a black shell round red velvet, holding the
-  // day's takings (half a sandwich, an orange parking ticket and a button), with the cardboard
-  // sign propped against the lid.
+  // The case open, seen from the front: its lid standing up behind, lined in red velvet with the
+  // cardboard sign propped against it, and in the base the day's takings: half a sandwich, an
+  // orange parking ticket and a button.
   icon(g, px) {
     g.save();
     g.lineJoin = 'round';
     g.lineCap = 'round';
-    iconShadow(g, 50, 82, 42, 8);
-    g.translate(51, 60);
-    g.rotate(-0.36);
-    g.scale(0.84, 0.84);
-    const black = linear(g, -40, -30, 40, 24, [[0, '#57504b'], [0.4, '#2a2523'], [1, '#141211']]);
-    const rim = 'rgba(205,195,185,0.6)';
+    iconShadow(g, 50, 80, 42, 8);
+    g.translate(54, 63);
+    g.rotate(-0.3);
+    g.scale(0.86, 0.86);
+    const black = linear(g, -40, -45, 40, 16, [[0, '#57504b'], [0.4, '#2a2523'], [1, '#141211']]);
+    const rim = 'rgba(205,195,185,0.6)', LID = 0.78;
     // The lid.
-    inked(g, casePath(1, 0, 0.5), black, 1.8);
+    inked(g, casePath(1, 0, LID), black, 1.8);
     g.strokeStyle = rim;
     g.lineWidth = thin(px, 1.1);
-    g.stroke(casePath(1, 1.6, 0.5));
-    const lining = casePath(0.76, 4, 0.5);
-    inked(g, lining, linear(g, -30, -46, 30, -20, [[0, '#a82638'], [1, '#5e0c1c']]), 1, '#2a060c');
+    g.stroke(casePath(1, 1.6, LID));
+    const lining = casePath(1, 4.5, LID);
+    inked(g, lining, linear(g, -30, -45, 30, -12, [[0, '#b52a3e'], [1, '#6a0f20']]), 1, '#2a060c');
     if (px >= 56) {
       g.save();
       g.clip(lining);
       g.fillStyle = 'rgba(255,170,180,0.35)';
-      for (let tx = -40; tx < 44; tx += 7) for (const ty of [-30, -38]) g.fill(circle(tx + (ty === -38 ? 3.5 : 0), ty, 0.9));
+      for (let ty = -46, row = 0; ty < -10; ty += 6, row++) {
+        for (let tx = -44 + (row % 2) * 3.5; tx < 44; tx += 7) g.fill(circle(tx, ty, 0.9));
+      }
       g.restore();
     }
     // The cardboard sign, propped against the lid.
     g.save();
-    g.translate(8, -30);
-    g.rotate(-0.08);
-    inked(g, rrect(-13, -8, 26, 15, 1), linear(g, -13, -8, 13, 7, [[0, '#e6c48c'], [1, '#b58b52']]), 1.2);
-    scribble(g, -9, -1, 17, '#1f1a17', 1.8, 2.8);
+    g.translate(9, -25);
+    g.rotate(-0.06);
+    inked(g, rrect(-14, -8.5, 28, 16, 1), linear(g, -14, -8.5, 14, 7.5, [[0, '#e6c48c'], [1, '#b58b52']]), 1.2);
+    scribble(g, -10, -1, 19, '#1f1a17', 1.8, 2.8);
     g.restore();
-    // The base: its side, its rim, then the velvet.
-    inked(g, casePath(1, 0, 0, 4.5), '#1b1817', 1.8);
+    // The base: its front wall, its rim, then the velvet.
+    inked(g, casePath(1, 0, 0, 5), '#1b1817', 1.8);
     g.strokeStyle = rim;
     g.lineWidth = thin(px, 1);
-    g.stroke(casePath(0.98, 0.6, 0, 5));
+    g.stroke(casePath(0.98, 0.6, 0, 5.4));
     inked(g, casePath(1, 0), black, 1.6);
     g.strokeStyle = rim;
     g.lineWidth = thin(px, 1.1);
     g.stroke(casePath(1, 1.4));
-    inked(g, casePath(0.8, 3), radial(g, -30, -8, 2, -18, 0, 52, [[0, '#ef6070'], [0.45, '#c42a3c'], [1, '#7c1020']]), 1.1, '#3a0a10');
-    // The velvet's sheen.
-    g.fillStyle = 'rgba(255,200,205,0.16)';
-    g.beginPath(); g.ellipse(-27, -7, 10, 6, -0.3, 0, Math.PI * 2); g.fill();
+    inked(g, casePath(1, 4.5), radial(g, -30, -3, 2, -18, 0, 50, [[0, '#ef6070'], [0.45, '#c42a3c'], [1, '#7c1020']]), 1.1, '#3a0a10');
     // The neck's accessory pocket, shut.
-    inked(g, rrect(12, -5.5, 13, 11, 1.5), linear(g, 12, -5.5, 25, 5.5, [[0, '#4a4442'], [1, '#191615']]), 1.1);
+    inked(g, rrect(12, -3.6, 13, 7.2, 1.5), linear(g, 12, -3.6, 25, 3.6, [[0, '#4a4442'], [1, '#191615']]), 1.1);
     g.fillStyle = 'rgba(205,195,185,0.7)';
-    g.fillRect(12.5, -5, 1.2, 10);
+    g.fillRect(12.5, -3.2, 1.2, 6.4);
+    // The takings, lying in the base.
+    g.save();
+    g.scale(1, 0.72);
     // Half a sandwich: crust, bread, then the filling along the cut.
     g.save();
-    g.translate(-30, -3);
+    g.translate(-30, 0);
     g.rotate(0.3);
     inked(g, polygon([-9, 8, 9, 8, -9, -10]), '#d9a35a', 1.2);
     g.fillStyle = '#f4ddaa';
@@ -143,7 +150,7 @@ export const GUITAR_CASE: ItemArt = {
     g.restore();
     // The parking ticket.
     g.save();
-    g.translate(-14, 8);
+    g.translate(-13, 3);
     g.rotate(0.45);
     inked(g, rrect(-5.5, -8, 11, 16, 1), '#f08a24', 1.1);
     g.fillStyle = 'rgba(255,245,225,0.9)';
@@ -154,17 +161,18 @@ export const GUITAR_CASE: ItemArt = {
     }
     g.restore();
     // A button.
-    inked(g, circle(-17, -13, 4), radial(g, -18.5, -14.5, 0.5, -17, -13, 4.5, [[0, '#8fc6f2'], [1, '#2d78c0']]), 1);
+    inked(g, circle(-2, -5, 4), radial(g, -3.5, -6.5, 0.5, -2, -5, 4.5, [[0, '#8fc6f2'], [1, '#2d78c0']]), 1);
     if (px >= 56) {
       g.fillStyle = '#183a5e';
-      for (const [dx, dy] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) g.fill(circle(-17 + dx, -13 + dy, 0.7));
+      for (const [dx, dy] of [[-1.2, -1.2], [1.2, -1.2], [-1.2, 1.2], [1.2, 1.2]]) g.fill(circle(-2 + dx, -5 + dy, 0.7));
     }
-    // The latches and the handle on the near side.
+    g.restore();
+    // The latches and the handle on the front wall.
     g.fillStyle = '#d9dde0';
-    for (const [lx, ly] of [[-26, 25.5], [-6, 18.5], [20, 10.5]]) g.fillRect(lx - 2, ly - 1.4, 4, 2.8);
+    for (const [lx, ly] of [[-28, 14.4], [2, 11.4], [24, 6.2]]) g.fillRect(lx - 2, ly - 1.4, 4, 2.8);
     g.strokeStyle = INK;
     g.lineWidth = 3.6;
-    g.beginPath(); g.moveTo(-12, 19); g.bezierCurveTo(-12, 27, 0, 27, 0, 19); g.stroke();
+    g.beginPath(); g.moveTo(-15, 13.5); g.bezierCurveTo(-15, 20, -4, 20, -4, 12.5); g.stroke();
     g.strokeStyle = '#4a4542';
     g.lineWidth = 2;
     g.stroke();
@@ -183,20 +191,22 @@ export const DONOR_PLAQUE: ItemArt = {
     const at = onBack(x, y, angle, k), px = p.B * k, h = 0.008 * k, zt = z + h;
     uBox(p, at, -0.07, -0.048, 0.07, 0.048, z, h, '#b07f2a', '#e6bb52');
     flatQuad(p, at, zt + 0.0004 * k, -0.058, -0.036, 0.058, 0.036, p.col('#f6d576'));
-    if (px >= 70) {
+    if (px >= 90) {
       const c = p.col('#8a5e1c'), w = pw(p, k, 0.004);
-      uLine(p, at, -0.04, -0.016, zt + 0.0008 * k, 0.04, -0.016, zt + 0.0008 * k, c, w);
       uLine(p, at, -0.046, 0, zt + 0.0008 * k, 0.046, 0, zt + 0.0008 * k, c, w);
-      uLine(p, at, -0.026, 0.016, zt + 0.0008 * k, 0.026, 0.016, zt + 0.0008 * k, c, w);
+      if (px >= 180) {
+        uLine(p, at, -0.04, -0.02, zt + 0.0008 * k, 0.04, -0.02, zt + 0.0008 * k, c, w);
+        uLine(p, at, -0.026, 0.02, zt + 0.0008 * k, 0.026, 0.02, zt + 0.0008 * k, c, w);
+      }
     }
-    if (px >= 110) {
+    if (px >= 200) {
       for (const [u, v] of [[-0.063, -0.041], [0.063, -0.041], [-0.063, 0.041]]) {
         const [sx, sy] = at(u, v);
-        p.disc(sx, sy, zt + 0.0008 * k, 0.004 * k, p.col('#d9dde0'));
+        p.disc(sx, sy, zt + 0.0008 * k, dot(p, k, 0.004), p.col('#d9dde0'));
       }
     }
     uCard(p, at, 0.044, 0.028, zt + 0.0016 * k, 0.021, 0.02, 0.35, p.col('#fff06a'));
-    if (px >= 90) uLine(p, at, 0.036, 0.022, zt + 0.002 * k, 0.05, 0.03, zt + 0.002 * k, p.col('#2d3b6b'), pw(p, k, 0.003));
+    if (px >= 200) uLine(p, at, 0.036, 0.022, zt + 0.002 * k, 0.05, 0.03, zt + 0.002 * k, p.col('#2d3b6b'), pw(p, k, 0.003));
   },
 
   // A beveled brass bench plaque with engraved lines, prised off (one screw hole is empty), and a
@@ -265,13 +275,18 @@ export const POND_INVENTORY: ItemArt = {
     uBox(p, at, -0.074, -0.054, 0.074, 0.054, z, h, '#7f532c', '#ad7743');
     flatQuad(p, at, zt + 0.0004 * k, -0.064, -0.046, 0.056, 0.046, p.col('#f6f1e2'));
     flatQuad(p, at, zt + 0.0006 * k, -0.064, -0.046, -0.026, 0.046, p.rgba('#8f9a6a', 0.5));
-    if (px >= 70) {
-      const ink = p.col('#2d3b6b'), tick = p.col('#c63b2b'), w = pw(p, k, 0.004);
-      for (const u of [0.03, 0.013, -0.004, -0.021]) {
+    const ink = p.col('#2d3b6b'), tick = p.col('#c63b2b'), w = pw(p, k, 0.004);
+    if (px >= 180) {
+      for (const u of [0.034, 0.014, -0.006, -0.026]) {
         const [dx, dy] = at(u, -0.032);
-        p.disc(dx, dy, zt + 0.0008 * k, 0.0055 * k, ink);
+        p.disc(dx, dy, zt + 0.0008 * k, dot(p, k, 0.0055), ink);
         uLine(p, at, u, -0.02, zt + 0.0008 * k, u, 0.018, zt + 0.0008 * k, p.col('#9a958a'), w);
         uLine(p, at, u - 0.004, 0.028, zt + 0.0008 * k, u + 0.005, 0.036, zt + 0.0008 * k, tick, w);
+      }
+    } else if (px >= 100) {
+      for (const u of [0.03, -0.006]) {
+        uLine(p, at, u, -0.034, zt + 0.0008 * k, u, 0.018, zt + 0.0008 * k, p.col('#8a857a'), w);
+        uLine(p, at, u, 0.026, zt + 0.0008 * k, u, 0.036, zt + 0.0008 * k, tick, w);
       }
     }
     uBox(p, at, 0.046, -0.026, 0.072, 0.026, zt, 0.007 * k, '#9aa1a8', '#e1e5e8');

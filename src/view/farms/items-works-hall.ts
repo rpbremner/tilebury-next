@@ -2,7 +2,7 @@
    Corridor Easement and the Redacted Council Minutes. The style follows the Secondhand Fiddle
    (items-fiddle.ts); the shared shapes are in item-model.ts and items-works-kit.ts. */
 import { ITEM_ART, INK, flatQuad, iconShadow, onBack, scribble, stamp, type ItemArt } from './item-model.ts';
-import { circle, facing, inked, linear, polygon, pw, radial, rrect, thin, uBox, uCard, uLine, uPoly } from './items-works-kit.ts';
+import { circle, dot, facing, inked, linear, polygon, pw, radial, rrect, thin, uBox, uCard, uLine, uPoly } from './items-works-kit.ts';
 
 // ---- Unmarked Zoning Envelope -------------------------------------------------------------------
 
@@ -24,7 +24,7 @@ export const ZONING_ENVELOPE: ItemArt = {
     uLine(p, at, 0.066 * fu, 0.004, zt, 0.066 * fu, 0.004, z, twine, w);
     uLine(p, at, 0.008, 0.047 * fv, zt, 0.008, 0.047 * fv, z, twine, w);
     const [kx, ky] = at(0.008, 0.004);
-    p.disc(kx, ky, zt + 0.006 * k, 0.006 * k, twine);
+    p.disc(kx, ky, zt + 0.006 * k, dot(p, k, 0.006), twine);
     g.lineCap = 'butt';
   },
 
@@ -99,12 +99,12 @@ export const FANFARE_SCORE: ItemArt = {
     const edge: number[] = [];
     for (let i = 0; i < card.length; i += 3) { const [ex, ey] = at(card[i], 0); edge.push(ex, ey, card[i + 2]); }
     p.strokePoly(edge, p.col('#7a6a52'), 1, true);
-    if (px >= 56) {
-      const staff = p.col('#9a9184'), sw = pw(p, k, 0.0022);
-      for (const zz of [0.095, 0.078, 0.061]) uLine(p, at, -0.044, 0, z + zz * k, 0.044, 0, z + zz * k, staff, sw);
-    }
     if (px >= 100) {
-      for (const [nu, nz] of [[-0.03, 0.097], [-0.012, 0.093], [0.008, 0.08], [0.026, 0.076], [-0.022, 0.063]]) {
+      const staff = p.col('#9a9184'), sw = pw(p, k, 0.0022);
+      for (const zz of px >= 150 ? [0.096, 0.074, 0.052] : [0.074]) uLine(p, at, -0.044, 0, z + zz * k, 0.044, 0, z + zz * k, staff, sw);
+    }
+    if (px >= 240) {
+      for (const [nu, nz] of [[-0.03, 0.098], [-0.012, 0.094], [0.008, 0.077], [0.026, 0.072], [-0.022, 0.055]]) {
         const [nx, ny] = at(nu, 0);
         p.blob(nx, ny, z + nz * k, 0.0035 * k, '#2c2621');
       }
@@ -113,7 +113,7 @@ export const FANFARE_SCORE: ItemArt = {
       const pts = [0, z + 0.036 * k, 0.034 * s, z + 0.044 * k, 0.058 * s, z + 0.076 * k, 0.052 * s, z + 0.116 * k];
       for (let i = 0; i + 2 < pts.length; i += 2) uLine(p, at, pts[i], 0, pts[i + 1], pts[i + 2], 0, pts[i + 3], brass, w);
       const [tx, ty] = at(0.05 * s, 0);
-      p.blob(tx, ty, z + 0.119 * k, 0.007 * k, '#e6b84c');
+      p.blob(tx, ty, z + 0.119 * k, dot(p, k, 0.007), '#e6b84c');
     }
     uLine(p, at, -0.009, 0, z + 0.11 * k, 0.009, 0, z + 0.11 * k, brass, pw(p, k, 0.01));
     g.lineCap = 'butt';
@@ -191,7 +191,7 @@ export const CORRIDOR_EASEMENT: ItemArt = {
     const at = onBack(x, y, angle, k), px = p.B * k, g = p.g as CanvasRenderingContext2D;
     const zt = z + 0.003 * k;
     uBox(p, at, -0.078, -0.055, 0.05, 0.055, z, 0.003 * k, '#24599e', '#3878c4');
-    if (px >= 60) {
+    if (px >= 130) {
       const line = p.rgba('#e8f1ff', 0.75), w = pw(p, k, 0.0025);
       for (const v of [-0.028, 0, 0.028]) uLine(p, at, -0.072, v, zt, 0.048, v, zt, line, w);
       for (const u of [-0.048, -0.018, 0.012]) uLine(p, at, u, -0.05, zt, u, 0.05, zt, line, w);
@@ -280,9 +280,9 @@ export const REDACTED_MINUTES: ItemArt = {
     const at = onBack(x, y, angle, k), px = p.B * k, h = 0.01 * k, zt = z + h;
     uBox(p, at, -0.064, -0.048, 0.064, 0.048, z, h, '#cfccc2', '#fcfbf7');
     const bar = p.col('#141414'), zb = zt + 0.0004 * k;
-    const rows: readonly (readonly [number, number])[] = [[0.038, 0.036], [0.022, 0.03], [0.006, 0.038], [-0.026, 0.02], [-0.042, 0.034]];
-    for (const [u, v1] of rows) flatQuad(p, at, zb, u - 0.0055, -0.038, u + 0.0055, v1, bar);
-    uLine(p, at, -0.01, -0.038, zb, -0.01, -0.012, zb, p.col('#8a867c'), pw(p, k, 0.003));
+    const rows: readonly (readonly [number, number])[] = [[0.044, 0.036], [0.02, 0.03], [-0.004, 0.038], [-0.052, 0.024]];
+    for (const [u, v1] of rows) flatQuad(p, at, zb, u - 0.0065, -0.038, u + 0.0065, v1, bar);
+    uLine(p, at, -0.028, -0.038, zb, -0.028, -0.014, zb, p.col('#8a867c'), pw(p, k, 0.003));
     if (px >= 100) {
       const g = p.g as CanvasRenderingContext2D, [cx, cy] = at(-0.03, 0.028), r = 0.016 * k * p.S;
       g.beginPath();

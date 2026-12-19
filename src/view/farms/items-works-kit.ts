@@ -20,6 +20,11 @@ export function pw(p: Painter, k: number, w: number): number {
   return Math.max(1, p.B * k * w);
 }
 
+// The radius of a dot of r world units at the sheep's scale, never under about a pixel across.
+export function dot(p: Painter, k: number, r: number): number {
+  return Math.max(r * k, 0.6 / p.S);
+}
+
 // A box in the back's frame, corners (u0, v0) and (u1, v1), from z up by h. Directions of travel
 // are quarter turns, so the box stays square to the world's axes.
 export function uBox(p: Painter, at: At, u0: number, v0: number, u1: number, v1: number, z: number, h: number,

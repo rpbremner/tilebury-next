@@ -3,7 +3,7 @@
    (items-fiddle.ts); the shared shapes are in item-model.ts and items-works-kit.ts. */
 import { ITEM_ART, INK, flatQuad, iconShadow, onBack, scribble, textLines, type ItemArt } from './item-model.ts';
 import {
-  circle, facing, frontArc, frontPatch, inked, linear, polygon, pw, radial, rrect, thin, uBox, uCard, uLine, uPoly,
+  circle, dot, facing, frontArc, frontPatch, inked, linear, polygon, pw, radial, rrect, thin, uBox, uCard, uLine, uPoly,
 } from './items-works-kit.ts';
 
 // ---- Break-Room Turntable ----------------------------------------------------------------------
@@ -20,15 +20,15 @@ export const TURNTABLE: ItemArt = {
     const [cx, cy] = at(-0.014, 0.002);
     p.disc(cx, cy, zt, 0.046 * k, p.col('#c9ccd0'));
     p.disc(cx, cy, zt + 0.001 * k, 0.043 * k, p.col('#1d1917'));
-    if (px >= 70) {
-      p.disc(cx, cy, zt + 0.0012 * k, 0.032 * k, p.col('#36302c'));
-      p.disc(cx, cy, zt + 0.0014 * k, 0.028 * k, p.col('#1d1917'));
+    if (px >= 240) {
+      p.disc(cx, cy, zt + 0.0012 * k, 0.033 * k, p.col('#36302c'));
+      p.disc(cx, cy, zt + 0.0014 * k, 0.027 * k, p.col('#1d1917'));
     }
     p.disc(cx, cy, zt + 0.002 * k, 0.015 * k, p.col('#d8352b'));
     g.lineCap = 'round';
     uLine(p, at, 0.048, -0.04, zt + 0.007 * k, 0.012, 0.018, zt + 0.003 * k, p.col('#eef0f2'), pw(p, k, 0.007));
     const [qx, qy] = at(0.048, -0.04);
-    p.disc(qx, qy, zt + 0.004 * k, 0.01 * k, p.col('#8d9196'));
+    p.disc(qx, qy, zt + 0.004 * k, dot(p, k, 0.01), p.col('#8d9196'));
     const cord = [-0.03, 0.054, zt - 0.006 * k, -0.046, 0.07, z - 0.018 * k, -0.034, 0.078, z - 0.042 * k, -0.014, 0.074, z - 0.05 * k];
     for (let i = 0; i + 3 < cord.length; i += 3) {
       uLine(p, at, cord[i], cord[i + 1] * fv, cord[i + 2], cord[i + 3], cord[i + 4] * fv, cord[i + 5], p.col('#efe6cf'), pw(p, k, 0.005));
@@ -132,17 +132,17 @@ export const DUES_JAR: ItemArt = {
     p.cylinder(cx, cy, z + 0.002 * k, z + 0.014 * k, r * 0.86, '#d9a92e');
     const slip = [-0.016, 0, z + 0.012 * k, 0.01, 0, z + 0.012 * k, 0.016, 0, z + 0.066 * k, -0.01, 0, z + 0.068 * k];
     uPoly(p, at, slip, p.col('#ffffff'));
-    if (px >= 70) {
+    if (px >= 200) {
       const edge: number[] = [];
       for (let i = 0; i < slip.length; i += 3) { const [ex, ey] = at(slip[i], 0); edge.push(ex, ey, slip[i + 2]); }
       p.strokePoly(edge, p.col('#8a9aa0'), 1, true);
     }
-    if (px >= 90) {
+    if (px >= 170) {
       const [bx, by] = at(0.002, 0);
-      p.disc(bx, by, z + 0.054 * k, 0.005 * k, p.col('#2d5d9b'));
+      p.disc(bx, by, z + 0.054 * k, 0.006 * k, p.col('#2d5d9b'));
     }
     frontPatch(p, cx, cy, z + 0.026 * k, z + 0.046 * k, r * 1.02, 0.22 * Math.PI, 0.86 * Math.PI, p.col('#ecd9a8'));
-    if (px >= 90) frontPatch(p, cx, cy, z + 0.034 * k, z + 0.038 * k, r * 1.03, 0.36 * Math.PI, 0.68 * Math.PI, p.col('#2a2a2a'));
+    if (px >= 280) frontPatch(p, cx, cy, z + 0.033 * k, z + 0.039 * k, r * 1.03, 0.36 * Math.PI, 0.68 * Math.PI, p.col('#2a2a2a'));
     glass();
     g.strokeStyle = p.rgba('#eefbff', 0.85);
     g.lineWidth = 1;
@@ -227,16 +227,16 @@ export const SATELLITE_PANEL: ItemArt = {
     uBox(p, at, u0 - 0.042, -0.032, u0 - 0.03, 0.032, z, 0.008 * k, '#c8962e', '#e8bc4c');
     uBox(p, at, u0, v0, u1, v1, z, h, '#a3aab1', '#d9dde1');
     flatQuad(p, at, zt, u0 + 0.006, v0 + 0.006, u1 - 0.006, v1 - 0.006, p.col('#22337a'));
-    if (px >= 60) {
+    if (px >= 95) {
       const line = p.col('#8796c4'), w = pw(p, k, 0.0025);
       for (const u of [-0.042, -0.004, 0.034]) uLine(p, at, u, v0 + 0.006, zt, u, v1 - 0.006, zt, line, w);
       uLine(p, at, u0 + 0.006, 0, zt, u1 - 0.006, 0, zt, line, w);
     }
     uCard(p, at, -0.032, -0.02, zt + 0.0008 * k, 0.022, 0.015, 0.3, p.col('#e5473a'));
-    if (px >= 90) uCard(p, at, -0.032, -0.02, zt + 0.0009 * k, 0.015, 0.009, 0.3, p.col('#22337a'));
+    if (px >= 180) uCard(p, at, -0.032, -0.02, zt + 0.0009 * k, 0.015, 0.009, 0.3, p.col('#22337a'));
     uCard(p, at, -0.006, 0.012, zt + 0.0012 * k, 0.022, 0.015, -0.18, p.col('#3fc66b'));
-    if (px >= 90) {
-      uCard(p, at, -0.006, 0.012, zt + 0.0013 * k, 0.015, 0.009, -0.18, p.col('#22337a'));
+    if (px >= 180) uCard(p, at, -0.006, 0.012, zt + 0.0013 * k, 0.015, 0.009, -0.18, p.col('#22337a'));
+    if (px >= 200) {
       const g = p.g as CanvasRenderingContext2D;
       g.lineCap = 'round';
       const c = p.col('#f4f1e6'), w = pw(p, k, 0.003);
@@ -309,9 +309,9 @@ export const SEALED_BARREL: ItemArt = {
     const [cx, cy] = at(-0.01, 0), r = 0.043 * k, H = 0.1 * k, zt = z + H;
     p.cylinder(cx, cy, z, zt, r, '#2f63c8', false);
     frontPatch(p, cx, cy, z + 0.74 * H, z + 0.9 * H, r * 1.005, 0.3 * Math.PI, 0.74 * Math.PI, p.rgba('#f4f1e6', 0.92));
-    if (px >= 90) frontPatch(p, cx, cy, z + 0.8 * H, z + 0.84 * H, r * 1.01, 0.3 * Math.PI, 0.74 * Math.PI, p.col('#2f63c8'));
+    if (px >= 300) frontPatch(p, cx, cy, z + 0.8 * H, z + 0.84 * H, r * 1.01, 0.3 * Math.PI, 0.74 * Math.PI, p.col('#2f63c8'));
     frontPatch(p, cx, cy, z + 0.38 * H, z + 0.6 * H, r * 1.01, 0.34 * Math.PI, 0.8 * Math.PI, p.col('#f7f0d8'), 0.18);
-    frontPatch(p, cx, cy, z + 0.54 * H, z + 0.6 * H, r * 1.015, 0.34 * Math.PI, 0.8 * Math.PI, p.col('#d8402e'), 0.18);
+    if (px >= 120) frontPatch(p, cx, cy, z + 0.48 * H, z + 0.6 * H, r * 1.015, 0.34 * Math.PI, 0.8 * Math.PI, p.col('#d8402e'), 0.18);
     const hoop = p.col('#1b3d86'), w = pw(p, k, 0.005);
     frontArc(p, cx, cy, z + 0.33 * H, r, hoop, w);
     frontArc(p, cx, cy, z + 0.67 * H, r, hoop, w);
@@ -319,7 +319,7 @@ export const SEALED_BARREL: ItemArt = {
     p.disc(cx, cy, zt + 0.004 * k, r * 0.8, p.col('#5c8ade'));
     p.disc(cx, cy, zt + 0.008 * k, r * 0.5, p.col('#7ea6ec'));
     const [bx, by] = at(0.012, -0.014);
-    p.disc(bx, by, zt + 0.009 * k, r * 0.16, p.col('#1b3d86'));
+    p.disc(bx, by, zt + 0.009 * k, dot(p, k, 0.007), p.col('#1b3d86'));
   },
 
   // The blue steel drum, its lid bulging, NOT SOUP stenciled on top and a newer label slapped
