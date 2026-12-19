@@ -18,6 +18,7 @@ import { Fires } from './fire.js';
 import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
 import { headline, NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
+import type { FarmState, FlockTrip } from './farms.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
@@ -37,6 +38,7 @@ export interface Building {
   fire: number;     // 0 or how fiercely it burns, up to 1
   burn: number;
   crime: number;
+  farm?: FarmState;
 }
 
 // The settings the town reads. The shell passes its own settings object, so changes apply at once.
@@ -65,6 +67,7 @@ export type TownEvent =
   // (paid in Budget mode).
   | { type: 'month'; month: number; year: number; net: number }
   | { type: 'news'; item: Readonly<NewsItem> }
+  | { type: 'flock'; trip: FlockTrip }
   // The population reached a milestone.
   | { type: 'milestone'; residents: number }
   // A building burned down and left ruins.

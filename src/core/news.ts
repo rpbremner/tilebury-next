@@ -1,4 +1,6 @@
 import { BUILDINGS } from './catalog.ts';
+import type { TradeReceipt } from './farms.ts';
+import { tradeItem } from './trade-items.ts';
 import { fmtInt } from './util.js';
 
 // One fact per event. Channels can tell the same story differently without consulting today's
@@ -7,6 +9,7 @@ export type Story =
   | { kind: 'note'; text: string }
   | { kind: 'milestone'; residents: number }
   | { kind: 'debt' }
+  | { kind: 'trade'; receipt: TradeReceipt }
   | { kind: 'fire' | 'extinguished' | 'burned'; buildingType: number };
 
 export type NewsItem = Story & {
@@ -31,6 +34,10 @@ export function headline(story: Story, city: string): string {
     case 'note': return story.text;
     case 'milestone': return `${city} reached ${fmtInt(story.residents)} residents!`;
     case 'debt': return 'The treasury is in the red: build homes and jobs to raise taxes';
+    case 'trade': {
+      const { partnerType, itemId } = story.receipt;
+      return `Flock from the Sheep Farm traded with the ${BUILDINGS[partnerType].name} for ${tradeItem(itemId).name}.`;
+    }
     case 'fire': return `${BUILDINGS[story.buildingType].name} on fire!`;
     case 'extinguished': return `${BUILDINGS[story.buildingType].name} fire put out`;
     case 'burned': return `${BUILDINGS[story.buildingType].name} burned down`;
