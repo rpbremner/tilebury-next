@@ -8,6 +8,7 @@
    normal speed. */
 import { mulberry32, smoothstep } from '../../core/util.js';
 import type { Footprint, SheepState } from './flock.ts';
+import { FLOCK_SCALE } from './sheep.ts';
 
 export const CHANGE = {
   SCATTER: 0.12,   // the sheep start to run
@@ -21,7 +22,8 @@ export function changeDust(size: number): number { return 6 * size * size; }
 interface Runner { x: number; y: number; dx: number; dy: number; speed: number; dist: number; start: number; phase: number }
 export interface Change { readonly runners: readonly Runner[] }
 
-const STRIDE = 0.4;   // tiles per gallop cycle (four frames)
+// Tiles per gallop cycle (four frames) and the height of each bound, for the flock's sheep size.
+const STRIDE = 0.4 * FLOCK_SCALE, BOUND = 0.035 * FLOCK_SCALE;
 
 // The sheep that bolt from a farm of this footprint. seed fixes who runs where.
 export function planChange(fp: Footprint, seed: number): Change {
@@ -53,7 +55,7 @@ export function sampleChange(c: Change, t: number, out: SheepState[]): number {
     st.y = r.y + r.dy * s;
     st.dir = Math.abs(r.dx) > Math.abs(r.dy) ? (r.dx > 0 ? 1 : 3) : (r.dy > 0 ? 2 : 0);
     st.frame = frame;
-    st.z = 0.035 * Math.abs(Math.sin((s / STRIDE + r.phase) * Math.PI));
+    st.z = BOUND * Math.abs(Math.sin((s / STRIDE + r.phase) * Math.PI));
     st.alpha = smoothstep(0, 0.15, s) * (1 - smoothstep(r.dist - 0.6, r.dist, s));
     st.carry = 0;
     k++;

@@ -11,12 +11,14 @@ import { DIRS } from '../../core/world.js';
 import { sheepFarmGate } from './sheep-farm.ts';
 import { trotBob } from './sheep.ts';
 
-export const LANE = 0.31;       // from a road's center line to the file of sheep, on their right, clear of cars
-export const SPACING = 0.22;    // nose to nose in single file, in tiles
+// For the flock's sheep at 1.5 times life size (sheep.ts FLOCK_SCALE): the file keeps to the
+// road's outer side, clear of the cars, and the sheep keep a body length apart.
+export const LANE = 0.4;        // from a road's center line to the file of sheep, on their right
+export const SPACING = 0.33;    // nose to nose in single file, in tiles
 export const SPEED = 1.0;       // tiles a second
 export const VISIT = 2.2;       // seconds at the partner's door
-const BUNCH = 0.13;             // spacing while they wait at the door
-const STRIDE = 0.36;            // tiles per trot cycle (four frames)
+const BUNCH = 0.2;              // spacing while they wait at the door
+const STRIDE = 0.54;            // tiles per trot cycle (four frames)
 const EASE = 0.6;               // tiles over which the file moves from the gate or door to its lane
 
 export interface Footprint { x: number; y: number; size: number }

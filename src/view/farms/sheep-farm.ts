@@ -12,7 +12,7 @@ import {
   windPump, woolStack, yardLight, type BarnOpts, type HouseOpts, type ShadowBox,
 } from './farm-parts.ts';
 import { ART, FarmModel, STAGE, paintParts, type FarmArt, type Painter } from './model.ts';
-import { drawSheep, type Pose } from './sheep.ts';
+import { FLOCK_SCALE, drawSheep, type Pose } from './sheep.ts';
 
 const FENCE_INSET = 0.08;
 const GATE_WIDTH = 0.34;
@@ -117,14 +117,16 @@ function obstacles(L: Layout): Rect[] {
 
 interface PlacedSheep { x: number; y: number; angle: number; pose: Pose }
 
-// Sheep scattered over the open pasture, seeded so a look always has the same flock.
+// Sheep scattered over the open pasture, seeded so a look always has the same flock. They are the
+// flock's size (FLOCK_SCALE), so they keep that much further from the fence, the buildings and
+// each other.
 function placeSheep(size: number, L: Layout, seed: number): PlacedSheep[] {
-  const rnd = mulberry32(seed), out: PlacedSheep[] = [], blocks = obstacles(L);
-  const lo = FENCE_INSET + 0.17, hi = size - FENCE_INSET - 0.17, clear = 0.13;
+  const rnd = mulberry32(seed), out: PlacedSheep[] = [], blocks = obstacles(L), k = FLOCK_SCALE;
+  const lo = FENCE_INSET + 0.17 * k, hi = size - FENCE_INSET - 0.17 * k, clear = 0.13 * k;
   for (let tries = 0; out.length < L.sheep && tries < 600; tries++) {
     const x = lo + rnd() * (hi - lo), y = lo + rnd() * (hi - lo);
     if (blocks.some(([bx, by, bw, bd]) => x > bx - clear && x < bx + bw + clear && y > by - clear && y < by + bd + clear)) continue;
-    if (out.some((s) => Math.hypot(s.x - x, s.y - y) < 0.24)) continue;
+    if (out.some((s) => Math.hypot(s.x - x, s.y - y) < 0.24 * k)) continue;
     const r = rnd();
     out.push({ x, y, angle: rnd() * Math.PI * 2, pose: r < 0.5 ? 'graze' : r < 0.78 ? 'stand' : 'lie' });
   }
@@ -182,8 +184,10 @@ export function modelSheepFarm(m: FarmModel, vc: number, size: number, stage: nu
   if (L.posts) postPile(m, L.posts[0], L.posts[1]);
 
   if (!away) {
+    // Each sorts by a box round the middle of its body, smaller than their spacing.
+    const k = FLOCK_SCALE, r = 0.08 * k;
     for (const s of placeSheep(size, L, seed)) {
-      m.add(s.x - 0.12, s.y - 0.12, 0, s.x + 0.12, s.y + 0.12, 0.16, (p) => drawSheep(p, s.x, s.y, 0, s.angle, { pose: s.pose }));
+      m.add(s.x - r, s.y - r, 0, s.x + r, s.y + r, 0.16 * k, (p) => drawSheep(p, s.x, s.y, 0, s.angle, { pose: s.pose, scale: k }));
     }
   }
 }

@@ -7,18 +7,18 @@
    with `node preview/farms/build.ts`. */
 import { BT, LAND_Z, ZK } from '../../src/core/config.js';
 import { BUILDINGS } from '../../src/core/catalog.ts';
-import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, lookSize, spriteLook, vehicleLook, viewKey, viewSprite } from '../../src/core/look.ts';
+import { LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, buildingLook, decoLook, lookSize, spriteLook, vehicleLook, viewKey, viewSprite } from '../../src/core/look.ts';
 import { clamp, hash01, hexRgb, mixRgb, rgbCss, rotRectX, rotRectY, rotX, rotY, scaleRgb, unrotRectX, unrotRectY, unrotX, unrotY } from '../../src/core/util.js';
 import { DIRS } from '../../src/core/world.js';
 import { CanvasBackend, DUST, FLAME, FrameList, GLOW, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, type Context2D, type Sprite, type SpriteSource, type View } from '../../src/view/frame.ts';
 import { SpriteCache, pickBucket } from '../../src/view/sprite-cache.ts';
 import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, buildingShadowShapes, makeFlameSprite, makeGlowSprite } from '../../src/view/sprites.js';
 import { FARM_ARTS, farmArt, farmLook, farmShadowShapes, ownsLook, paintFarmSprite } from '../../src/view/farms/farm-sprites.ts';
-import { dealTime, facingToward, findRoute, gateTiles, planTrip, sampleTrip, tilesBeside, tripDuration, turned, type SheepState, type Trip } from '../../src/view/farms/flock.ts';
+import { SPACING, dealTime, facingToward, findRoute, gateTiles, planTrip, sampleTrip, tilesBeside, tripDuration, turned, type SheepState, type Trip } from '../../src/view/farms/flock.ts';
 import { ITEM_ART, itemHeight, itemIcon } from '../../src/view/farms/items.ts';
 import { ART, STAGE, type FxItem } from '../../src/view/farms/model.ts';
 import { flockSize } from '../../src/view/farms/sheep-farm.ts';
-import { BACK_Z, sheepLook, trotBob } from '../../src/view/farms/sheep.ts';
+import { BACK_Z, FLOCK_SCALE, sheepLook, trotBob } from '../../src/view/farms/sheep.ts';
 import { CHANGE, changeDust, planChange, sampleChange, type Change } from '../../src/view/farms/transform.ts';
 import { CATALOG_ITEMS, ITEM_PAGES, type CatalogItem } from './items-catalog.ts';
 
@@ -687,7 +687,7 @@ function drawGallery(night: number): void {
   list.clear();
   for (let k = 0; k < 6; k++) {
     const f = (frame + k * 3) & 3;
-    list.sprite(viewKey(sheepLook(1, f, k === 0 ? shown : 0), state.rot), LIGHT_DARK, 0.6 - k * 0.22, 0, trotBob(f), 0, 1);
+    list.sprite(viewKey(sheepLook(1, f, k === 0 ? shown : 0), state.rot), LIGHT_DARK, 0.6 + 1.5 * SPACING - k * SPACING, 0, trotBob(f), 0, 1);
   }
   const nv: View = { ox: cx6, oy: base - 40, hw: 20, hq: 10, zk: ZK * 40 };
   backend.begin(backCtx, sprites, nv, W, H, pickBucket(40 * dpr), 40 / pickBucket(40 * dpr), night, dpr);
@@ -750,7 +750,7 @@ function drawItems(night: number): void {
     text('barn', x0 + 124, y0 + 146, 10, 500, 'center', true);
     // The close-up fits the card below the pictures: a tall item (a balloon on its string) gets a
     // smaller sheep.
-    const reach = (BACK_Z + itemHeight(it.art) + 0.03) * ZK, T = Math.min(big, (ch - 160) / (reach + 0.12));
+    const reach = (BACK_Z + itemHeight(it.art) + 0.03) * FLOCK_SCALE * ZK, T = Math.min(big, (ch - 160) / (reach + 0.12 * FLOCK_SCALE));
     const sx = x0 + cw * 0.5, sy = y0 + 152 + reach * T;
     drawDirect(sheepLook(dir, 0, it.art), sx, sy - T / 4, T, night, LIGHT_DARK);
     const nx = x0 + cw - 34, ny = y0 + 118;
@@ -900,7 +900,38 @@ window.addEventListener('resize', resize);
   times: () => (trip ? { arrive: trip.arrive, deal: dealTime(trip), total: tripDuration(trip), door: trip.door } : null),
   items: () => CATALOG_ITEMS.map((c) => ({ art: c.art, name: c.name, building: buildingName(c.building), page: ITEM_PAGES.findIndex((p) => p.buildings.includes(c.building)) })),
   leadAt: () => (trip && sampleTrip(trip, tripT, flock) ? [flock[0].x, flock[0].y] : null),
+  // For each item, how many pixels its carried form adds to the lead sheep's sprite at bucket B (80
+  // is the game's normal zoom on a 2x screen), facing each of the four ways, and the longest side
+  // of those pixels' box against the sheep's: for sizing items (items.ts CARRY_BOOST).
+  carryPixels: (B = 80) => CATALOG_ITEMS.map((c) => ({ art: c.art, name: c.name, px: [0, 1, 2, 3].map((d) => itemPixels(c.art, d, B)) })),
 };
+
+// Pixels that differ between the lead sheep's sprite with an item and without (anchors aligned),
+// and the longest sides of their box and of the bare sheep's.
+function itemPixels(art: number, dir: number, B: number): { n: number; item: number; sheep: number } {
+  const side = 3 * B;
+  const pixels = (look: number) => {
+    const s = paintFarmSprite(viewSprite(viewKey(look, 0), LIGHT_DAY), B), c = document.createElement('canvas');
+    c.width = c.height = side;
+    const g = c.getContext('2d')!;
+    g.drawImage(s.canvas as CanvasImageSource, side / 2 - s.ax, side * 0.7 - s.ay);
+    return g.getImageData(0, 0, side, side).data;
+  };
+  const a = pixels(sheepLook(dir, 0, art)), b = pixels(sheepLook(dir, 0, 0));
+  const box = () => ({ x0: side, y0: side, x1: -1, y1: -1 }), grow = (r: ReturnType<typeof box>, x: number, y: number) => {
+    r.x0 = Math.min(r.x0, x); r.y0 = Math.min(r.y0, y); r.x1 = Math.max(r.x1, x); r.y1 = Math.max(r.y1, y);
+  };
+  const ib = box(), sb = box();
+  let n = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    const x = (i / 4) % side, y = Math.floor(i / 4 / side);
+    if (b[i + 3] > 128) grow(sb, x, y);
+    const da = Math.abs(a[i + 3] - b[i + 3]), dc = Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+    if (da > 96 || (a[i + 3] > 128 && dc > 90)) { n++; grow(ib, x, y); }
+  }
+  const long = (r: ReturnType<typeof box>) => (r.x1 < 0 ? 0 : Math.max(r.x1 - r.x0, r.y1 - r.y0) + 1);
+  return { n, item: long(ib), sheep: long(sb) };
+}
 
 // ---- Main loop -----------------------------------------------------------------------------
 
