@@ -55,9 +55,9 @@ function bankAlpha(s: number, len: number, phase: number, seed: number, t: numbe
 
 // ---- Props ------------------------------------------------------------------------------------
 
-// A bank of fog, centered on its canvas: three soft puffs on the ground, pale by day; at night,
+// A bank of fog, centered on its canvas: four soft puffs on the ground, pale by day; at night,
 // green where the lab's light reaches it (when staffed) and a dim blue-gray beyond. Whatever part
-// of it the block, the annex or the tanks stand in front of in this view is left out.
+// of it the block, the annex, the tanks or the gatehouse stand in front of in this view is left out.
 function paintFog(p: Painter, size: number, variant: number, frame: number): void {
   const b = fogBanks(size)[variant];
   if (!b) return;
