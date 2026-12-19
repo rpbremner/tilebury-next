@@ -188,17 +188,14 @@ export function paintCropFarm(p: Painter, _vc: number, size: number, stage: numb
   paintParts(p, m, size);
 }
 
-// Massing boxes [x, y, w, d, h] of a look: its buildings, silos and tall corn, for the town's
-// shadows, picking, the selection outline and the height of status icons.
+// Massing boxes [x, y, w, d, h] of a look: its buildings and silos (the plot has no fence), for
+// the town's shadows, picking, the selection outline and the height of status icons.
 export function cropFarmMassing(size: number, stage: number): number[][] {
-  const L = LAYOUTS[size] || LAYOUTS[2], st = Math.max(0, Math.min(STAGE.GROWN, stage)), look = L.looks[st];
+  const L = LAYOUTS[size] || LAYOUTS[2], look = L.looks[Math.max(0, Math.min(STAGE.GROWN, stage))];
   const out: number[][] = [];
   for (const b of [look.shed, look.barn]) if (b) out.push([b.x, b.y, b.w, b.d, b.wallH + b.roofH]);
   if (look.house) out.push([look.house.x, look.house.y, look.house.w, look.house.d, 0.58]);
   for (const [cx, cy, r, h] of look.silos || []) out.push([cx - r, cy - r, 2 * r, 2 * r, h + r * 1.2]);
-  for (const s of L.fields.flatMap((f) => strips(f, st))) {
-    if (cropHeight(s.crop) >= 0.1) out.push([s.x, s.y, s.w, s.d, cropHeight(s.crop)]);
-  }
   return out;
 }
 
