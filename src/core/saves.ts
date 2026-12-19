@@ -15,8 +15,8 @@ import { BT, BUILDINGS, LANDSCAPES, MAP_SIZES, MAX_HEIGHT, POP_MILESTONES, RELIE
 import { b64ToBytes } from './util.js';
 import { World } from './world.js';
 import { FIRE_TICK } from './fire.js';
-import { FIRST_CHANGE, LAST_CHANGE, TRADE_INTERVAL, type FarmState, type TradeReceipt } from './farms.ts';
-import { TRADE_ITEMS } from './trade-items.ts';
+import type { FarmState, TradeReceipt } from './farms.ts';
+import { LEANS, TRADE_ITEMS } from './trade-items.ts';
 import { NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
 import type { Mode } from './town.ts';
@@ -102,6 +102,8 @@ const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime
 const FARM_KEYS = [...BUILDING_KEYS, 'farm'];
 const OUTCOME_KEYS = [...BUILDING_KEYS, 'tradeHistory'];
 const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', 'partnerType', 'partnerTile', 'itemId', 'lean'];
+// Bounds on disk, not the current balance rules. Widen with a version upgrade.
+const V4_BARN = { maxWait: 2, firstResult: 3, lastResult: 6 } as const;
 const RANDOM_KEYS = ['occupancy', 'traffic', 'fire', 'events', 'trees'];
 const NEWS_KEYS = ['id', 'month', 'year', 'x', 'y'];
 
@@ -192,17 +194,19 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
     need(isFields(r), 'building');
     need(int(r.id) && r.id >= 1 && r.id < o.nextId && !ids.has(r.id), 'building ID');
     ids.add(r.id);
-    const def = int(r.type) ? BUILDINGS[r.type] : undefined;
-    need(def && (version >= 4 || (def.kind !== 'farm' && def.kind !== 'outcome')), `building ${r.id}'s type`);
+    need(int(r.type) && BUILDINGS[r.type] && (version >= 4 || r.type <= BT.RUINS), `building ${r.id}'s type`);
+    const def = BUILDINGS[r.type];
     only(r, def.kind === 'farm' ? FARM_KEYS : def.kind === 'outcome' ? OUTCOME_KEYS : BUILDING_KEYS, 'a building');
     need(int(r.variant) && r.variant >= 0 && r.variant <= 255, `building ${r.id}'s variant`);
     // Ruins take the size of the building that burned down, whose type they keep as their variant.
     const burned = r.type === BT.RUINS ? BUILDINGS[r.variant] : def;
-    need(burned && burned.kind !== 'ruins' && (version >= 4 || (burned.kind !== 'farm' && burned.kind !== 'outcome')), `building ${r.id}'s variant`);
+    need(burned && burned.kind !== 'ruins' &&
+      (r.type !== BT.RUINS || version >= 4 || r.variant < BT.RUINS), `building ${r.id}'s variant`);
     need(int(r.x) && int(r.y) && w.canPlace(r.type, r.x, r.y, burned.size) === null, `building ${r.id}'s site`);
     if (def.kind === 'farm') checkFarm(r.farm, def.focus === 'sheep', r.id, r.y * n + r.x, w, now);
     if (def.kind === 'outcome') {
-      need(Array.isArray(r.tradeHistory) && r.tradeHistory.length >= FIRST_CHANGE && r.tradeHistory.length <= LAST_CHANGE, 'outcome history');
+      need(Array.isArray(r.tradeHistory) && r.tradeHistory.length >= V4_BARN.firstResult &&
+        r.tradeHistory.length <= V4_BARN.lastResult, 'outcome history');
       checkHistory(r.tradeHistory, r.id, r.y * n + r.x, w, now);
     }
     const room = def.kind === 'res' ? def.residents : def.jobs ?? 0;
@@ -226,14 +230,14 @@ function checkReceipt(r: unknown, world: World, now: Calendar): asserts r is Tra
   only(r, RECEIPT_KEYS, 'a trade receipt');
   const n = world.n;
   need(int(r.farmTile) && r.farmTile >= 0 && r.farmTile < n * n, 'farm tile');
-  need(int(r.tradeNumber) && r.tradeNumber >= 1 && r.tradeNumber <= LAST_CHANGE, 'trade number');
+  need(int(r.tradeNumber) && r.tradeNumber >= 1 && r.tradeNumber <= V4_BARN.lastResult, 'trade number');
   need(int(r.year) && int(r.month) && r.month >= 0 && r.month < 12, 'trade date');
   const ago = (now.year - r.year) * 12 + now.month - r.month;
   need(ago >= 1 && ago <= now.closed, 'unsettled trade');
   need(int(r.partnerId) && r.partnerId >= 1 && r.partnerId < world.nextId, 'trade partner');
-  const item = TRADE_ITEMS.find(item => item.id === r.itemId);
-  need(item && item.partnerType === r.partnerType && item.lean === r.lean, 'trade item');
-  const size = BUILDINGS[item.partnerType].size;
+  need(int(r.partnerType) && r.partnerType >= BT.HOUSE && r.partnerType < BT.RUINS, 'trade partner type');
+  need(TRADE_ITEMS.some(item => item.id === r.itemId) && LEANS.some(lean => lean === r.lean), 'trade item');
+  const size = BUILDINGS[r.partnerType].size;
   need(int(r.partnerTile) && r.partnerTile >= 0 && r.partnerTile !== r.farmTile &&
     r.partnerTile % n + size <= n && Math.floor(r.partnerTile / n) + size <= n, 'trade partner tile');
 }
@@ -242,23 +246,21 @@ function checkFarm(f: unknown, sheep: boolean, id: number, tile: number, world: 
   need(isFields(f), 'farm');
   only(f, ['stage', 'tradeIn', 'receipts'], 'a farm');
   need(int(f.stage) && f.stage >= 0 && f.stage <= 2 && f.stage <= now.closed, 'growth stage');
-  need(int(f.tradeIn) && f.tradeIn >= 0 && f.tradeIn <= TRADE_INTERVAL, 'months to next trade');
-  need(Array.isArray(f.receipts) && f.receipts.length < LAST_CHANGE, 'barn');
+  need(int(f.tradeIn) && f.tradeIn >= 0 && f.tradeIn <= V4_BARN.maxWait, 'months to next trade');
+  need(Array.isArray(f.receipts) && f.receipts.length < V4_BARN.lastResult, 'barn');
   if (!sheep || f.stage < 2) need(!f.receipts.length && !f.tradeIn, 'inactive barn');
-  const last = checkHistory(f.receipts, id, tile, world, now);
-  if (sheep && f.stage === 2) need(now.closed - last >= TRADE_INTERVAL - f.tradeIn, 'trade countdown');
+  checkHistory(f.receipts, id, tile, world, now);
 }
 
-function checkHistory(receipts: unknown[], id: number, tile: number, world: World, now: Calendar): number {
-  let previous = 2; // earliest possible close at which a farm can be grown
+function checkHistory(receipts: unknown[], id: number, tile: number, world: World, now: Calendar): void {
+  let previous = -Infinity;
   for (const [index, r] of receipts.entries()) {
     checkReceipt(r, world, now);
     need(r.farmTile === tile && r.partnerId !== id && r.tradeNumber === index + 1, 'receipt identity');
-    const close = now.closed - ((now.year - r.year) * 12 + now.month - r.month) + 1;
-    need(close >= previous + TRADE_INTERVAL, 'receipt order');
-    previous = close;
+    const date = r.year * 12 + r.month;
+    need(date > previous, 'receipt order');
+    previous = date;
   }
-  return previous;
 }
 
 function checkFires(o: unknown, w: World): void {

@@ -6,6 +6,7 @@ import { headline, NEWS_LIMIT } from '../../src/core/news.ts';
 import { SAVE_VERSION } from '../../src/core/saves.ts';
 import { Town, type TownEvent } from '../../src/core/town.ts';
 import { offers, TRADE_ITEMS, tradeItem } from '../../src/core/trade-items.ts';
+import { World } from '../../src/core/world.js';
 import { apartment, city, farm, flockEvent, newsEvent, road, savedFarm, shop } from './fixtures/sheep-trade.ts';
 import { Ledger, assertRules, findSite, meadowbank, run, use } from './lib/towns.ts';
 
@@ -156,8 +157,30 @@ test('rebuilding on the same land and unrelated draws do not reroll; grown towns
   assert.deepEqual(rebuilt.farm.receipts, [{ ...savedFarm.receipts[0], month: 7 }]);
   assert.equal(new Set(TRADE_ITEMS.map(i => i.id)).size, TRADE_ITEMS.length);
   for (const item of TRADE_ITEMS) {
-    assert.equal(offers(0).get(item.partnerType)?.includes(item), item.stage === 'Early');
-    assert.ok(offers(250).get(item.partnerType)?.includes(item));
+    assert.equal(!!offers(0).get(item.partnerType)?.includes(item), !item.retired && item.stage === 'Early');
+    assert.equal(!!offers(250).get(item.partnerType)?.includes(item), !item.retired);
+  }
+});
+
+test('a version 4 barn and headline keep their original partner and lean after catalog changes', () => {
+  // A fixed April save with the Shop gone. The empty ground needs no stored base64 fixture.
+  const v4 = {
+    v: 4, name: 'Meadowbank', mode: 'budget', funds: 18000, tick: 64, simAcc: 0, month: 4, year: 2026,
+    timeOfDay: 0, milestone: 0, variantSalt: 3, fires: { acc: 0, trees: [] },
+    rng: { occupancy: 1, traffic: 2, fire: 3, events: 4, trees: 5 },
+    news: { next: 2, readThrough: 0, items: [newsEvent.item] },
+    world: { ...new World(48, 16, 'river').serialize(), nextId: 4, buildings: [
+      { id: 1, type: 16, x: 3, y: 7, variant: 0, occ: 4, happy: 60, crime: 0, farm: savedFarm },
+    ] },
+  };
+  const item = tradeItem('secondhand-fiddle'), original = { ...item }, town = new Town();
+  try {
+    Object.assign(item, { partnerType: BT.HOUSE, lean: 'space' });
+    town.fromSave(v4);
+    assert.deepEqual(town.toSave(), v4);
+    assert.match(headline(town.news.items[0], city.name), /Shop for Secondhand Fiddle/);
+  } finally {
+    Object.assign(item, original);
   }
 });
 
@@ -179,7 +202,7 @@ test('pre-farm saves upgrade in place; damaged barns and contradictory news are 
   for (const change of [
     { farm: undefined }, { farm: { ...savedFarm, stage: 1 } }, { farm: { ...savedFarm, tradeIn: -1 } },
     { farm: { ...savedFarm, receipts: [] } }, { farm: { ...savedFarm, receipts: [...savedFarm.receipts, ...savedFarm.receipts] } },
-    ...[{ itemId: 'unknown' }, { lean: 'space' }, { farmTile: 0 }, { partnerType: BT.HOUSE }, { tradeNumber: 2 },
+    ...[{ itemId: 'unknown' }, { lean: 'unknown' }, { lean: 'space' }, { farmTile: 0 }, { partnerType: BT.HOUSE }, { tradeNumber: 2 },
       { partnerId: good.world.nextId }, { month: good.month }, { route: road }].map(fields => ({
       farm: { ...savedFarm, receipts: [{ ...savedFarm.receipts[0], ...fields }] },
     })),
@@ -196,6 +219,41 @@ test('pre-farm saves upgrade in place; damaged barns and contradictory news are 
   assert.deepEqual(town.world.buildings.get(farm.id).farm, savedFarm);
   assert.deepEqual(copy.world.buildings.get(farm.id).farm, savedFarm);
   assert.deepEqual(good.news.items, [newsEvent.item]);
+});
+
+test('small and large farms sharing a partner settle together and survive every monthly save', () => {
+  const town = new Town({ settings: { fires: false, dayNight: true } });
+  town.newCity(city);
+  const ledger = new Ledger(town), { x, y } = findSite(town, 9, 6);
+  assert.ok(use(town, 'road', x, y + 4, x + 8, y + 4));
+  assert.ok(use(town, 'sheep_farm_2', x, y + 2));
+  assert.ok(use(town, 'sheep_farm_4', x + 5, y));
+  assert.ok(use(town, 'apartment', x + 4, y + 5));
+  const small = town.world.buildingAt(x, y + 2), large = town.world.buildingAt(x + 5, y);
+  const neighbor = town.world.buildingAt(x + 4, y + 5);
+  let first = true;
+  town.on(e => {
+    if (!first || e.type !== 'news' || e.item.kind !== 'trade') return;
+    first = false;
+    assert.equal(e.item.siteId, large.id, 'tile order, not construction order');
+    for (const plot of [small, large]) assert.equal(plot.farm.receipts[0].partnerId, neighbor.id);
+    assert.equal(town.undoStack.length, 0, 'the last purchase was the shared partner');
+  });
+  const copy = new Town();
+  for (let m = 1; m <= 14; m++) {
+    run(town, ledger, SIM_STEP, 1, () => town.sim.tick >= m * TICKS_PER_MONTH);
+    const snapshot = town.toSave();
+    copy.fromSave(structuredClone(snapshot));
+    assert.deepEqual(copy.toSave(), snapshot, `month ${m}`);
+  }
+  assert.equal(first, false);
+  for (const plot of [small, large]) {
+    assert.equal(BUILDINGS[plot.type].kind, 'outcome');
+    assert.equal(BUILDINGS[plot.type].size, plot.size);
+    assert.ok(town.demolish(plot.id));
+  }
+  copy.fromSave(town.toSave());
+  assert.deepEqual(copy.news, town.news, 'both farms are gone, but their news is still readable');
 });
 
 test('the last trade changes the whole plot once, preserving the barn through load and demolition Undo', () => {

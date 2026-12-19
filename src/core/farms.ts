@@ -34,8 +34,8 @@ export interface FlockTrip {
   readonly itemId: string;
 }
 
-export const TRADE_INTERVAL = 2;
-export const FIRST_CHANGE = 3, LAST_CHANGE = 6;
+const TRADE_INTERVAL = 2;
+const FIRST_CHANGE = 3, LAST_CHANGE = 6;
 
 export function copyFarm(farm: FarmState): FarmState {
   return { ...farm, receipts: farm.receipts.map(r => ({ ...r })) };

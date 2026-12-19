@@ -1,6 +1,7 @@
 import { BT, type BuildingType } from './catalog.ts';
 
-export type Lean = 'music' | 'money' | 'space' | 'weird';
+export const LEANS = ['music', 'money', 'space', 'weird'] as const;
+export type Lean = (typeof LEANS)[number];
 
 export interface TradeItem {
   readonly id: string;
@@ -9,9 +10,11 @@ export interface TradeItem {
   readonly lean: Lean;
   readonly stage: 'Early' | 'Grown';
   readonly note: string;
+  readonly retired?: boolean;
 }
 
-// IDs are permanent. The barn and news read the wording here, not from saved copies.
+// IDs are permanent. Retire rather than delete an old offer: the barn and news
+// still need its wording. The partner and lean on an earned receipt are historical.
 export const TRADE_ITEMS: readonly TradeItem[] = [
   { id: 'half-duet', partnerType: BT.HOUSE, name: 'Half a Duet Songbook', lean: 'music', stage: 'Early',
     note: 'Sawed down the spine. Both halves stamped SETTLED by the family court clerk.' },
@@ -124,6 +127,7 @@ export function tradeItem(id: string): TradeItem {
 
 const early = new Map<number, TradeItem[]>(), grown = new Map<number, TradeItem[]>();
 for (const item of TRADE_ITEMS) {
+  if (item.retired) continue;
   for (const pool of item.stage === 'Early' ? [early, grown] : [grown]) {
     const items = pool.get(item.partnerType) ?? [];
     items.push(item);

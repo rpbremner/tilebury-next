@@ -4,6 +4,7 @@ import type { FarmState } from '../../../src/core/farms.ts';
 import type { TownEvent } from '../../../src/core/town.ts';
 
 export const city = { name: 'Meadowbank', size: 'small', style: 'river', relief: 'flat', mode: 'budget', seed: 16, year: 2026 };
+// Facing counts quarter turns of the model. Its unturned gate is on the south side.
 export const farm = { id: 1, x: 3, y: 7, size: 3, facing: 0 };
 export const shop = { id: 2, x: 14, y: 14, size: 1 };
 export const apartment = { id: 3, x: 5, y: 11, size: 1 };
