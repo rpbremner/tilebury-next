@@ -50,7 +50,7 @@ function bankAlpha(s: number, len: number, phase: number, seed: number, t: numbe
   const base = 0.95 - 0.3 * s / Math.max(1, len);
   const u = surgeAge(t) * 0.42 - s, roll = u > 0 && u < 0.9 ? Math.sin(Math.PI * u / 0.9) : 0;
   const breathe = 0.92 + 0.08 * Math.sin(t * 0.41 + seed * 1.7);
-  return clamp(base * fade * breathe * (0.42 + 0.58 * wave(t, s, phase) + 0.5 * roll), 0, 1);
+  return clamp(base * fade * breathe * (0.36 + 0.64 * wave(t, s, phase) + 0.5 * roll), 0, 1);
 }
 
 // ---- Props ------------------------------------------------------------------------------------

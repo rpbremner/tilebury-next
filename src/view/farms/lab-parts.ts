@@ -1,7 +1,8 @@
 /* Pieces of the Evil Research Lab: a chain-link fence topped with wire and its signs, a gatehouse
-   and a boom barrier, a van, louvered wall vents, roof gear (an air handler, stacks, a fan, a
-   lattice antenna, a dish), upright gas tanks, and the soft puffs its fog and glow are painted
-   with. Each adds parts to a FarmModel in the lab's local coordinates, as farm-parts.ts does. */
+   and a boom barrier, a van, louvered wall vents, doors and a wordless plaque, roof gear (an air
+   handler, stacks, a fan, a lattice antenna, a dish), upright gas tanks, and the soft puffs its fog
+   and glow are painted with, with a clip that hides a puff wherever a box stands in front of it.
+   Each adds parts to a FarmModel in the lab's local coordinates, as farm-parts.ts does. */
 import { convexHull } from '../../core/util.js';
 import type { ShadowBox } from './farm-parts.ts';
 import type { FarmModel, Painter } from './model.ts';

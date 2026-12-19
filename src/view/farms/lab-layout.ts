@@ -112,11 +112,14 @@ export function ventSpots(size: number): readonly VentSpot[] {
 
 function lanePhase(size: number, lane: number): number { return lane * 0.53 + hash01(lane, size, 41) * 0.6; }
 
-// Boxes that hide what lies behind them, [x, y, w, d, h]: the block, the annex and the tanks.
+// Boxes that hide what lies behind them, [x, y, w, d, h]: the block, the annex, the tanks and the
+// gatehouse.
 export function occluders(size: number): number[][] {
   const L = labLayout(size), B = L.block, out: number[][] = [[B.x, B.y, B.w, B.d, B.h + PARAPET]];
   if (L.annex) out.push([L.annex.x, L.annex.y, L.annex.w, L.annex.d, L.annex.h]);
   for (const [cx, cy, r, h] of L.tanks) out.push([cx - r, cy - r, 2 * r, 2 * r, h + r * 0.8]);
+  const [bx, by, bw, bd] = L.booth;
+  out.push([bx, by, bw, bd, 0.25]);
   return out;
 }
 
@@ -144,12 +147,12 @@ function lanes(size: number, L: LabLayout): number[][][] {
     const [px, py] = ventAt(L, v);
     if (v.side === 's') {
       const dir = south++ % 2 === 0 ? -1 : 1;
-      out.push([[px, py + 0.1], [px, e + 0.42], [px + dir * 1.1, e + 0.58]]);
-    } else if (v.side === 'e') out.push([[px + 0.1, py], [e + 0.3, py + 0.1], [e + 0.5, py + 0.95]]);
-    else if (v.side === 'w') out.push([[px - 0.1, py], [-0.3, py + 0.1], [-0.5, py + 0.95]]);
+      out.push([[px, py + 0.1], [px, e + 0.42], [px + dir * 1.6, e + 0.6]]);
+    } else if (v.side === 'e') out.push([[px + 0.1, py], [e + 0.3, py + 0.1], [e + 0.5, Math.min(py + 1.45, e + 0.35)]]);
+    else if (v.side === 'w') out.push([[px - 0.1, py], [-0.3, py + 0.1], [-0.5, Math.min(py + 1.45, e + 0.35)]]);
     else out.push([[px, py - 0.1], [px + 0.1, -0.45], [px + 0.35, -0.72]]);
   }
-  out.push([[L.door, B.y + B.d + 0.1], [L.gate, e - 0.35], [L.gate, e + 0.45], [L.gate + 1.25, e + 0.6]]);
+  out.push([[L.door, B.y + B.d + 0.1], [L.gate, e - 0.35], [L.gate, e + 0.45], [L.gate + 1.7, e + 0.62]]);
   return out;
 }
 
@@ -168,7 +171,7 @@ export function fogBanks(size: number): readonly Bank[] {
     const seg: number[] = [0];
     for (let k = 1; k < pts.length; k++) seg.push(seg[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
     const len = seg[seg.length - 1], phase = lanePhase(size, lane);
-    for (let s = 0; s <= len + 1e-6; s += sp) {
+    for (let s = 0; s <= len + 1e-6; s += Math.min(0.5, sp * (1 + 0.16 * s))) {
       let k = 1;
       while (k < seg.length - 1 && seg[k] < s) k++;
       const t = (s - seg[k - 1]) / (seg[k] - seg[k - 1] || 1);
