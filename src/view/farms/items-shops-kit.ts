@@ -1,12 +1,13 @@
 /* Shared pieces for the items from shops and offices (items-shops.ts). On the sheep's back: a
    frame that turns with the sheep, with flat shapes, boxes, cans and cones that show their near
    sides in every direction of travel. For the icons: gradients, outlines and a few small marks. */
+import { ZK } from '../../core/config.js';
 import { INK, onBack } from './item-model.ts';
 import type { Painter } from './model.ts';
 
 // The direction toward the viewer in the painter's view space is (1, 1, VIEW_Z): a point moved
-// along it stays on the same pixel (screen y is (a + b) B / 4 - z ZK B, with ZK 0.6124).
-const VIEW_Z = 0.5 / 0.6124;
+// along it stays on the same pixel (screen y is (a + b) B / 4 - z ZK B).
+const VIEW_Z = 0.5 / ZK;
 
 // The lead sheep's back as a frame: u forward along the direction of travel, v across it, dz up
 // from the top of the back, all at full scale (scaled by k here).

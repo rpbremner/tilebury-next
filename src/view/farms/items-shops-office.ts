@@ -273,11 +273,11 @@ function grazingSheep(g: CanvasRenderingContext2D, x: number, y: number, s: numb
     wool.moveTo(x + (dx + r) * s, y + dy * s);
     wool.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2);
   }
-  g.fillStyle = '#fbfaf4';
-  g.fill(wool);
-  g.strokeStyle = 'rgba(90,80,70,0.55)';
-  g.lineWidth = 0.6;
+  g.strokeStyle = 'rgba(70,58,48,0.85)';
+  g.lineWidth = 1.5;
   g.stroke(wool);
+  g.fillStyle = '#f3f1ea';
+  g.fill(wool);
   // The head lowered to the grass, with an ear, and the tuft it is chewing.
   g.fillStyle = '#2f2723';
   g.beginPath(); g.ellipse(x + 0.92 * s, y + 0.12 * s, 0.24 * s, 0.17 * s, 0.7, 0, Math.PI * 2); g.fill();
@@ -376,7 +376,7 @@ const NON_COMPETE: ItemArt = {
     g.fillRect(-12, -29.5, 26, 2.4);
     g.fillRect(-8, -25.5, 18, 1.6);
     // The sheep, grazing, prohibited.
-    grazingSheep(g, -1.8, -5.5, 8.2);
+    grazingSheep(g, -2.6, -4.6, 9.4);
     g.strokeStyle = '#d4302a';
     g.lineWidth = 4;
     g.beginPath(); g.arc(0, -5, 15, 0, Math.PI * 2); g.stroke();

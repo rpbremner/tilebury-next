@@ -17,7 +17,7 @@ function nearest(b: Back, r: number): [number, number] {
 
 const TAN = '#cf9a58';
 
-// A meaningless monogram, repeated: little four-petal flowers and diamonds.
+// A meaningless monogram, repeated: little paired ovals, like a hoofprint, and dots between.
 function monogram(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, px: number): void {
   g.fillStyle = px >= 56 ? 'rgba(112,64,24,0.42)' : 'rgba(112,64,24,0.25)';
   let row = 0;
@@ -25,9 +25,9 @@ function monogram(g: CanvasRenderingContext2D, x0: number, y0: number, x1: numbe
     let col = 0;
     for (let x = x0 + (row % 2) * 5; x <= x1; x += 10, col++) {
       if ((row + col) % 2 === 0) {
-        for (const [dx, dy] of [[-1.5, 0], [1.5, 0], [0, -1.5], [0, 1.5]]) { g.beginPath(); g.arc(x + dx, y + dy, 1.1, 0, Math.PI * 2); g.fill(); }
+        for (const side of [-1, 1]) { g.beginPath(); g.ellipse(x + side * 1.1, y, 0.85, 1.7, side * 0.25, 0, Math.PI * 2); g.fill(); }
       } else {
-        g.beginPath(); g.moveTo(x, y - 2.1); g.lineTo(x + 1.6, y); g.lineTo(x, y + 2.1); g.lineTo(x - 1.6, y); g.closePath(); g.fill();
+        g.beginPath(); g.arc(x, y, 0.9, 0, Math.PI * 2); g.fill();
       }
     }
   }
