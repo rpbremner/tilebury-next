@@ -10,7 +10,7 @@ import type { ShadowBox } from './farm-parts.ts';
 import type { FarmModel, Painter } from './model.ts';
 import { allSides, ctx, onWall, span, type Side } from './outcome-parts.ts';
 
-export const RED = '#b8432f', TRIM = '#f1ece2', ROOF = '#4c535c', LAMP = '#ff3b2f';
+const RED = '#b8432f', TRIM = '#f1ece2', ROOF = '#4c535c', LAMP = '#ff3b2f';
 const FOAM = ['#3a3e48', '#474c59', '#7a2f45'];
 const CLAD = '#3d424b', GLASS = '#5a7686';
 // Booth light at night, top to bottom of the window.
@@ -357,7 +357,7 @@ export function controlRoom(m: FarmModel, o: RoomOpts, shadows: ShadowBox[]): vo
         p.line(bx, by, 0.02, bx, by, h - 0.02, col, lw);
       }
     }
-    if (side === 's' || side === 'w' && hi - lo > 0.5) {
+    if (side === 's' || (side === 'w' && hi - lo > 0.5)) {
       const u0 = lo + 0.05, u1 = hi - 0.05, z0 = 0.05, z1 = h - 0.07;
       p.wall(side, plane, u0 - 0.015, u1 + 0.015, z0 - 0.015, z1 + 0.015, p.col('#2a2d33', shade));
       p.wall(side, plane, u0, u1, z0, z1, lit ? wallGradient(p, side, plane, u0, z0, z1, p.lit(ROOM[0]), p.lit(ROOM[1]))

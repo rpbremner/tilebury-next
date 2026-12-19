@@ -7,8 +7,8 @@ import { hash01, hexRgb, rgbCss, smoothstep } from '../../core/util.js';
 import { PROP_RANGE, fxSlot, propLook, type FxFrame, type FxItem, type Painter, type PropArt } from './model.ts';
 import { ctx } from './outcome-parts.ts';
 
-export const NOTE = PROP_RANGE.STUDIO, GLOW = PROP_RANGE.STUDIO + 1;
-export const BEAT = 0.5;                  // seconds a beat: 120 beats a minute of game time
+const NOTE = PROP_RANGE.STUDIO, GLOW = PROP_RANGE.STUDIO + 1;
+const BEAT = 0.5;                         // seconds a beat: 120 beats a minute of game time
 const LIFE = 5, RISE = 0.48;              // seconds a note lasts, and how fast it climbs
 // A note prop's glyph is painted at its canvas anchor, which the renderer puts this far above the
 // item's point (the back corner of a one-tile canvas, a quarter tile up the screen).
@@ -17,7 +17,7 @@ const LIFT = 0.25 / ZK;
 const COLORS = ['#ff4f8b', '#ffc93c', '#3ec7ff', '#7ee35a', '#b07cff', '#ff8a3d'];
 const ORDER = [0, 2, 1, 4, 3, 5];
 const TILTS = [-0.36, -0.13, 0.13, 0.36];
-export const GLYPHS = 4;   // an eighth note, two beamed eighths, a sixteenth, two beamed sixteenths
+const GLYPHS = 4;   // an eighth note, two beamed eighths, a sixteenth, two beamed sixteenths
 
 // ---- The props --------------------------------------------------------------------------------
 
@@ -26,7 +26,8 @@ function head(g: CanvasRenderingContext2D, x: number, y: number): void {
   g.ellipse(x, y, 7.4, 5.4, -0.45, 0, Math.PI * 2);
 }
 
-// The glyph's outline as a path, in units of a hundredth of a tile, about its middle.
+// The glyph's outline as a path about its middle, in glyph units (u pixels each: a little under a
+// hundredth of a tile).
 function glyphPath(g: CanvasRenderingContext2D, glyph: number): void {
   g.beginPath();
   if (glyph === 0 || glyph === 2) {
@@ -44,7 +45,7 @@ function glyphPath(g: CanvasRenderingContext2D, glyph: number): void {
   if (glyph === 3) { g.moveTo(-5.4, -4.5); g.lineTo(17.3, -8.5); g.lineTo(17.3, -3); g.lineTo(-5.4, 1); g.closePath(); }
 }
 
-// A music note, big enough to read at the game's normal zoom (never under about 16 pixels tall, so
+// A music note, big enough to read at the game's normal zoom (never under about 17 pixels tall, so
 // it is a little bigger for its building when zoomed out), upright to the screen whatever the view,
 // tilted by `frame` as it sways. By day a bright color with a dark edge; at night it glows.
 function paintNote(p: Painter, variant: number, frame: number): void {
@@ -146,8 +147,8 @@ export function noteStream(f: FxFrame, emitters: readonly Emitter[], out: FxItem
 // it shows from every side (a light on the ground in front would show through the barn from behind).
 export function cupolaGlow(f: FxFrame, emitters: readonly Emitter[], out: FxItem[], k: number): number {
   if (!(f.night > 0.05 && f.lights)) return k;
-  for (const em of emitters) {
-    const it = fxSlot(out, k++);
+  for (let e = 0; e < emitters.length; e++) {
+    const em = emitters[e], it = fxSlot(out, k++);
     it.kind = 'prop'; it.x = em.x; it.y = em.y; it.z = em.z - 0.08 - LIFT; it.radius = 0.1; it.scaleY = 1;
     it.alpha = Math.min(1, f.night) * (0.45 + 0.55 * beat(f.t));
     it.look = propLook(GLOW, 0, 1, 0, 0);
