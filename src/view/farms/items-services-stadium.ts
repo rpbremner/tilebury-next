@@ -1,7 +1,7 @@
 /* Trade items from the Stadium: the Stadium Organ Cartridge, the Naming-Rights Draft and the Dud
    Halftime Rocket. */
 import { INK, ITEM_ART, flatQuad, iconShadow, onBack, scribble, type ItemArt } from './item-model.ts';
-import { backBox, backDot, backLine, bars, inked, nearU, nearV, polygon, quad3, ramp, rounded, sketch, star, wall, wallEllipse } from './items-services-kit.ts';
+import { FINE, backBox, backDot, backLine, bars, inked, nearU, nearV, polygon, quad3, ramp, rounded, sketch, star, wall, wallEllipse } from './items-services-kit.ts';
 
 // A chunky orange organ cartridge: grip ridges, a label with a note that wobbles off true, gold
 // contacts, and the visiting club's striped sticker slapped on crooked.
@@ -15,10 +15,10 @@ export const STADIUM_ORGAN_CARTRIDGE: ItemArt = {
     flatQuad(p, at, top + dz, -0.021, -0.022, 0.021, 0.022, p.col('#f7efdc'));
     flatQuad(p, at, top + dz * 1.5, 0.015, -0.022, 0.021, 0.022, p.col('#d2452f'));
     backDot(p, at, -0.013, 0.013, top + dz * 2, 0.0095, k, p.col('#2f62c4'));
-    if (p.B * k >= 96) {
-      for (const u of [0.026, 0.032]) flatQuad(p, at, top + dz, u, -0.026, u + 0.0025, 0.026, p.col('#a9500f'));
-      backDot(p, at, -0.013, 0.013, top + dz * 3, 0.0045, k, p.col('#ffffff'));
-      backDot(p, at, 0.002, -0.008, top + dz * 2, 0.0045, k, p.col('#2a2220'));
+    if (p.B * k >= FINE) {
+      for (const u of [0.025, 0.031]) flatQuad(p, at, top + dz, u, -0.026, u + 0.004, 0.026, p.col('#a9500f'));
+      backDot(p, at, -0.013, 0.013, top + dz * 3, 0.0055, k, p.col('#ffffff'));
+      backDot(p, at, 0.002, -0.008, top + dz * 2, 0.0055, k, p.col('#2a2220'));
       flatQuad(p, at, z + 0.003 * k, -0.046, -0.018, -0.038, 0.018, p.col('#e6c35b'));
     }
   },
@@ -209,7 +209,7 @@ export const DUD_HALFTIME_ROCKET: ItemArt = {
     const stick = () => {
       backLine(p, at, -0.012, 0.016, rz(-0.012), -0.15, 0.016, z + 0.006 * k, p.col('#c09155'), 0.007, k);
       flatQuad(p, at, z + 0.012 * k, -0.11, 0.004, -0.088, 0.03, p.col('#fbfaf3'));
-      if (p.B * k >= 96) backDot(p, at, -0.095, 0.022, z + 0.013 * k, 0.004, k, p.col('#e2b84a'));
+      if (p.B * k >= FINE) backDot(p, at, -0.095, 0.022, z + 0.013 * k, 0.0055, k, p.col('#e2b84a'));
     };
     const body = () => {
       g.lineCap = 'butt';

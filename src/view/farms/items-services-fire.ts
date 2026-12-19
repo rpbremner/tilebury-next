@@ -1,7 +1,7 @@
 /* Trade items from the Fire Station: the Pancake Fundraiser Cashbox, the Station Karaoke Machine,
    the Rescued Weather Balloon and the Tabbed Block Photo. */
 import { INK, ITEM_ART, PAPER, flatQuad, iconShadow, onBack, scribble, type ItemArt } from './item-model.ts';
-import { FLAT, backBox, backDot, backLine, glow, inked, nearU, nearV, polygon, quad3, ramp, rounded, sheen, wallEllipse } from './items-services-kit.ts';
+import { FINE, FLAT, backBox, backDot, backLine, glow, inked, nearU, nearV, polygon, quad3, ramp, rounded, sheen, wallEllipse } from './items-services-kit.ts';
 
 // A gray steel cashbox with its lid up: a taped label inside the lid, a few coins in the tray, a
 // syrup drip down the front, and a glossy hot tub brochure standing up out of it.
@@ -432,10 +432,10 @@ export const TABBED_BLOCK_PHOTO: ItemArt = {
     flatQuad(p, at, z + dz * 2, -0.028, -0.026, 0.026, 0.022, p.col('#fbfaf4'));
     flatQuad(p, at, z + dz * 2.5, 0.001, -0.02, 0.02, 0.016, p.col('#93c4e6'));
     flatQuad(p, at, z + dz * 2.5, -0.014, -0.02, 0.001, 0.016, p.col('#6aaa4b'));
-    if (p.B * k >= 96) {
+    if (p.B * k >= FINE) {
       flatQuad(p, at, z + dz * 3, -0.003, -0.015, 0.01, -0.006, p.col('#efc75e'));
       flatQuad(p, at, z + dz * 3, -0.003, 0.0, 0.013, 0.01, p.col('#8fa9c7'));
-      backDot(p, at, -0.022, 0.014, z + dz * 3, 0.004, k, p.rgba('#3a3030', 0.45));
+      backDot(p, at, -0.022, 0.014, z + dz * 3, 0.0055, k, p.rgba('#3a3030', 0.45));
     }
   },
 

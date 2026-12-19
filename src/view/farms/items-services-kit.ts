@@ -10,6 +10,10 @@ export type At = (u: number, v: number) => [number, number];
 // lead sheep at close zoom: their carry() scales its k by this.
 export const FLAT = 1.2;
 
+// The sprite's pixels per tile (p.B * k) from which the smallest details are drawn: they are a
+// pixel or two across at the closest zooms and would only smear below it.
+export const FINE = 128;
+
 // How near the viewer a local point is: the larger, the nearer.
 export function depth(p: Painter, x: number, y: number): number { return p.A(x, y) + p.Bv(x, y); }
 

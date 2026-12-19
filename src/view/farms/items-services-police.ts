@@ -1,7 +1,7 @@
 /* Trade items from the Police Station: the Evidence Cash Bag, the Sheep Witness Statement, the
    Filed Lights Complaint and the Interrogation Room Cassette. */
 import { INK, ITEM_ART, flatQuad, iconShadow, onBack, scribble, stamp, type ItemArt } from './item-model.ts';
-import { FLAT, backDot, bars, glow, inked, polygon, ramp, rounded, sheen, sketch, star } from './items-services-kit.ts';
+import { FINE, FLAT, backDot, bars, glow, inked, polygon, ramp, rounded, sheen, sketch, star } from './items-services-kit.ts';
 
 // A big clear evidence bag, its red seal strip and custody panel, and at the bottom the whole of
 // the "large amount": one raffle ticket and one mint.
@@ -15,8 +15,9 @@ export const EVIDENCE_CASH_BAG: ItemArt = {
     flatQuad(p, at, z + dz * 1.5, -0.046, -0.03, 0.02, -0.018, p.rgba('#ffffff', 0.6));
     flatQuad(p, at, z + dz * 2, 0.034, -0.035, 0.049, 0.035, p.col('#c42f2b'));
     flatQuad(p, at, z + dz * 2, -0.006, -0.024, 0.027, 0.024, p.col('#f6f4ee'));
-    if (p.B * k >= 96) {
-      for (const u of [0.003, 0.012, 0.021]) flatQuad(p, at, z + dz * 2.5, u, -0.02, u + 0.003, 0.018, p.col('#d0625c'));
+    flatQuad(p, at, z + dz * 2.5, 0.019, -0.024, 0.027, 0.024, p.col('#cf4a44'));
+    if (p.B * k >= FINE) {
+      for (const u of [0.002, 0.011]) flatQuad(p, at, z + dz * 2.5, u, -0.02, u + 0.004, 0.018, p.col('#d98680'));
     }
     flatQuad(p, at, z + dz * 2.5, -0.045, -0.024, -0.029, -0.008, p.col('#d8353a'));
     backDot(p, at, -0.036, 0.014, z + dz * 2.5, 0.0085, k, p.col('#ffffff'));
@@ -121,10 +122,10 @@ export const SHEEP_WITNESS_STATEMENT: ItemArt = {
     flatQuad(p, at, z + dz, -0.049, -0.032, 0.049, 0.035, p.col('#9fb4c7'));
     flatQuad(p, at, z + dz * 2, 0.031, -0.032, 0.049, 0.035, p.col('#2b3f74'));
     flatQuad(p, at, z + dz * 2, -0.026, -0.025, 0.022, 0.028, p.col('#f6f9fc'));
-    if (p.B * k >= 96) {
-      backDot(p, at, 0.04, -0.021, z + dz * 3, 0.0055, k, p.col('#e7c15a'));
-      backDot(p, at, -0.038, -0.016, z + dz * 3, 0.0042, k, p.col('#5a3f2b'));
-      backDot(p, at, -0.038, -0.008, z + dz * 3, 0.0042, k, p.col('#5a3f2b'));
+    if (p.B * k >= FINE) {
+      backDot(p, at, 0.04, -0.021, z + dz * 3, 0.007, k, p.col('#e7c15a'));
+      backDot(p, at, -0.038, -0.017, z + dz * 3, 0.0052, k, p.col('#5a3f2b'));
+      backDot(p, at, -0.038, -0.006, z + dz * 3, 0.0052, k, p.col('#5a3f2b'));
       flatQuad(p, at, z + dz * 3, -0.043, 0.008, -0.033, 0.026, p.col('#cf4a45'));
       flatQuad(p, at, z + dz * 3, -0.049, -0.039, -0.04, 0.039, p.rgba('#ffffff', 0.45));
     }
@@ -279,9 +280,9 @@ export const INTERROGATION_ROOM_CASSETTE: ItemArt = {
     flatQuad(p, at, z + dz * 2.5, -0.024, -0.013, 0.024, 0.003, p.col('#19181c'));
     backDot(p, at, -0.012, -0.005, z + dz * 3, 0.006, k, p.col('#f4f1ea'));
     backDot(p, at, 0.012, -0.005, z + dz * 3, 0.006, k, p.col('#f4f1ea'));
-    if (p.B * k >= 96) {
+    if (p.B * k >= FINE) {
       flatQuad(p, at, z + dz * 3, 0.026, 0.0, 0.038, 0.014, p.col('#b8322e'));
-      flatQuad(p, at, z + dz * 3.5, 0.03, 0.0, 0.033, 0.014, p.col('#2f6a3c'));
+      flatQuad(p, at, z + dz * 3.5, 0.0298, 0.0, 0.0342, 0.014, p.col('#2f6a3c'));
     }
   },
 
