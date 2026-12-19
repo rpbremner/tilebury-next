@@ -262,20 +262,31 @@ const STOCK_CERTIFICATES: ItemArt = {
 
 // ---- Grazing Non-Compete ------------------------------------------------------------------
 
-// A sheep's head, front on: the dark face, ears, and a woolly top.
-function sheepHead(g: CanvasRenderingContext2D, x: number, y: number, s: number): void {
-  g.fillStyle = '#2f2723';
-  for (const side of [-1, 1]) {
-    g.beginPath(); g.ellipse(x + side * s * 0.95, y - s * 0.15, s * 0.5, s * 0.22, side * 0.35, 0, Math.PI * 2); g.fill();
+// A sheep side on, grazing: a woolly body, dark head and legs, a tuft of grass in its mouth.
+function grazingSheep(g: CanvasRenderingContext2D, x: number, y: number, s: number): void {
+  g.strokeStyle = '#2f2723';
+  g.lineWidth = s * 0.16;
+  g.lineCap = 'round';
+  for (const lx of [-0.55, -0.2, 0.25, 0.55]) { g.beginPath(); g.moveTo(x + lx * s, y + 0.1 * s); g.lineTo(x + lx * s, y + 0.62 * s); g.stroke(); }
+  const wool = new Path2D();
+  for (const [dx, dy, r] of [[-0.5, -0.2, 0.38], [-0.12, -0.38, 0.42], [0.3, -0.28, 0.38], [0.45, 0.02, 0.32], [-0.08, 0.02, 0.38], [-0.58, 0.05, 0.3]]) {
+    wool.moveTo(x + (dx + r) * s, y + dy * s);
+    wool.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2);
   }
-  g.beginPath(); g.ellipse(x, y + s * 0.15, s * 0.55, s * 0.8, 0, 0, Math.PI * 2); g.fill();
   g.fillStyle = '#fbfaf4';
-  for (const [dx, dy, r] of [[-0.45, -0.55, 0.36], [0, -0.75, 0.42], [0.45, -0.55, 0.36]]) {
-    g.beginPath(); g.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2); g.fill();
+  g.fill(wool);
+  g.strokeStyle = 'rgba(90,80,70,0.55)';
+  g.lineWidth = 0.6;
+  g.stroke(wool);
+  // The head lowered to the grass, with an ear, and the tuft it is chewing.
+  g.fillStyle = '#2f2723';
+  g.beginPath(); g.ellipse(x + 0.92 * s, y + 0.12 * s, 0.24 * s, 0.17 * s, 0.7, 0, Math.PI * 2); g.fill();
+  g.beginPath(); g.ellipse(x + 0.78 * s, y - 0.08 * s, 0.14 * s, 0.07 * s, -0.5, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#4f9a32';
+  g.lineWidth = s * 0.08;
+  for (const a of [-0.5, 0, 0.5]) {
+    g.beginPath(); g.moveTo(x + 1.06 * s, y + 0.3 * s); g.lineTo(x + (1.06 + Math.sin(a) * 0.3) * s, y + (0.3 + Math.cos(a) * 0.28) * s); g.stroke();
   }
-  g.strokeStyle = 'rgba(90,80,70,0.6)';
-  g.lineWidth = 0.7;
-  g.beginPath(); g.arc(x, y - s * 0.75, s * 0.42, Math.PI * 1.05, Math.PI * 1.95); g.stroke();
 }
 
 // A notary's gold starburst with two red ribbon tails.
@@ -307,29 +318,31 @@ const NON_COMPETE: ItemArt = {
   art: ITEM_ART.GRAZING_NON_COMPETE,
 
   // A white contract flat on the back with a big red circle and slash, a gold seal and its red
-  // ribbon; at close zoom, the sheep's head inside the circle.
+  // ribbon; at close zoom, the sheep inside the circle.
   carry(p, x, y, z, angle, k) {
     const b = new Back(p, x, y, z, angle, k);
     b.card(-0.004, 0.004, 0.047, 0.034, 0.1, 0.002, b.col('#a59e8c'));
     b.card(-0.004, 0.004, 0.046, 0.033, 0.1, 0.0022, b.col('#eeebe2'));
     b.rect(-0.048, -0.035, 0.048, 0.035, 0.004, b.col('#a59e8c'));
     b.rect(-0.047, -0.034, 0.047, 0.034, 0.0042, b.col('#fbfaf5'));
-    const cu = 0.014, dz = 0.0045;
-    if (b.px >= 80) {
-      b.disc(cu, 0, dz, 0.013, b.col('#f5f3ec'));
-      b.disc(cu + 0.002, 0, dz + 0.0002, 0.0065, b.col('#2f2723'));
-    }
+    const cu = 0.012, dz = 0.0045, red = b.col('#d22f29');
     if (b.px >= 96) {
-      for (const u of [-0.006, -0.014, -0.022]) b.line(u, -0.026, dz, u, 0.012, dz, b.col('#8d877a'), 0.0015, 0.5);
+      for (const u of [-0.03, -0.036, -0.042]) b.line(u, -0.026, dz, u, 0.012, dz, b.col('#8d877a'), 0.0015, 0.5);
     }
-    b.ring(cu, 0, dz, 0.02, b.col('#d22f29'), 0.0055);
-    b.line(cu, -0.0145, dz, cu, 0.0145, dz, b.col('#d22f29'), 0.0055);
+    // The circle as a flat ring, so it narrows with the page.
+    b.disc(cu, 0, dz, 0.025, red);
+    b.disc(cu, 0, dz + 0.0001, 0.0195, b.col('#fbfaf5'));
+    if (b.px >= 80) {
+      b.disc(cu - 0.002, 0, dz + 0.0002, 0.0105, b.col('#efece2'));
+      b.disc(cu + 0.01, 0, dz + 0.0003, 0.0042, b.col('#2f2723'));
+    }
+    b.card(cu, 0, 0.0028, 0.021, 0, dz + 0.0004, red);
     b.card(-0.034, 0.024, 0.009, 0.0025, 0.6, dz, b.col('#c8262b'));
     b.card(-0.03, 0.028, 0.009, 0.0025, -0.3, dz, b.col('#c8262b'));
     b.disc(-0.03, 0.02, dz + 0.0003, 0.0085, b.col('#e3b03a'));
   },
 
-  // A stapled contract: a sheep's head under a red circle and slash, small print, a signature,
+  // A stapled contract: a grazing sheep under a red circle and slash, small print, a signature,
   // and the notary's gold starburst with its red ribbon.
   icon(g, px) {
     g.save();
@@ -362,8 +375,8 @@ const NON_COMPETE: ItemArt = {
     g.fillStyle = 'rgba(60,50,40,0.7)';
     g.fillRect(-12, -29.5, 26, 2.4);
     g.fillRect(-8, -25.5, 18, 1.6);
-    // The sheep, prohibited.
-    sheepHead(g, 0, -4, 8.2);
+    // The sheep, grazing, prohibited.
+    grazingSheep(g, -1.8, -5.5, 8.2);
     g.strokeStyle = '#d4302a';
     g.lineWidth = 4;
     g.beginPath(); g.arc(0, -5, 15, 0, Math.PI * 2); g.stroke();
@@ -387,14 +400,14 @@ const LUNAR_DEED: ItemArt = {
     b.box(-0.054, -0.045, 0.054, 0.045, 0, 0.01, '#55331b', '#6e4426');
     b.rect(-0.042, -0.033, 0.042, 0.033, top, b.col('#d9b25a'));
     b.rect(-0.039, -0.03, 0.039, 0.03, top + 0.0002, b.col('#efe6cc'));
-    b.disc(0.002, 0.002, top + 0.0004, 0.022, b.col('#a9aaa7'));
-    b.disc(0.0, 0.0, top + 0.0005, 0.019, b.col('#c9cac6'));
+    b.disc(0.002, 0.002, top + 0.0004, 0.026, b.col('#a9aaa7'));
+    b.disc(0.0, 0.0, top + 0.0005, 0.0235, b.col('#cbccc8'));
     if (b.px >= 80) {
-      b.disc(-0.007, 0.006, top + 0.0006, 0.004, b.col('#9c9d99'));
-      b.disc(0.008, -0.006, top + 0.0006, 0.003, b.col('#9c9d99'));
+      b.disc(-0.009, 0.007, top + 0.0006, 0.0048, b.col('#9c9d99'));
+      b.disc(0.01, -0.008, top + 0.0006, 0.0036, b.col('#9c9d99'));
     }
     if (b.px >= 96) {
-      b.path([0.003, 0.002, top + 0.0007, 0.011, 0.002, top + 0.0007, 0.011, 0.01, top + 0.0007, 0.003, 0.01, top + 0.0007], b.col('#c23b2b'), 0.0016, 0.6, true);
+      b.path([0.002, 0.001, top + 0.0007, 0.012, 0.001, top + 0.0007, 0.012, 0.011, top + 0.0007, 0.002, 0.011, top + 0.0007], b.col('#c23b2b'), 0.0018, 0.6, true);
     }
     if (b.px >= 64) b.rect(-0.051, -0.012, -0.045, 0.012, top, b.col('#e0b84c'));
   },

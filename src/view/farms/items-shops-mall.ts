@@ -353,7 +353,7 @@ const MANNEQUIN_PERMIT: ItemArt = {
       }
     };
     if (toward) { hand(); card(); b.dot(cu + 0.007, 0.005, 0.041, 0.0068, b.col(MANNEQUIN)); }
-    else { card(); back(); hand(); }
+    else { card(); hand(); back(); }
   },
 
   // The yellow permit with a seal and a photo of a blank mannequin head, held up by a beige
