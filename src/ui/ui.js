@@ -2,12 +2,13 @@
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
 import { BRIDGE_COST, BRIDGE_UPKEEP, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, ROAD_UPKEEP, START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
-import { dispatchLimit } from '../core/catalog.ts';
+import { buildingLock, dispatchLimit } from '../core/catalog.ts';
 import { networkOf } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
+import { headline } from '../core/news.ts';
 import { buildingIcon } from '../view/sprites.js';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
-import { activeNetworks, buildingCard, demandInfo, landscapeHint, lockMessage, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
+import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
 import { happinessChips, localNote, networkText, taxText } from './inspector.ts';
 import { MUSIC_TRACKS } from './audio.js';
 
@@ -38,6 +39,7 @@ const ICONS = {
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  news: '<path d="M5 20h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-4 0V8h4M10 8h8M10 12h8M10 16h5"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3.5"/><circle class="f" cx="9" cy="9" r="1.3"/><circle class="f" cx="15" cy="15" r="1.3"/><circle class="f" cx="15" cy="9" r="1.3"/><circle class="f" cx="9" cy="15" r="1.3"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/>',
@@ -79,7 +81,7 @@ function escapeHtml(s) {
 
 function toolCardHtml(t, allUnlocked) {
   const card = t.building && buildingCard(BUILDINGS[t.building]);
-  const lock = lockMessage(t.building, allUnlocked);
+  const lock = buildingLock(t.building, allUnlocked);
   const cost = card ? `${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep} \u00b7 ${card.pollution}` : toolCostText(t);
   const text = card ? `${card.does} ${card.build}` : landscapeHint(t.id, t.hint);
   return (lock ? `<div class="lock-line">${escapeHtml(lock)}</div>` : '') +
@@ -367,7 +369,7 @@ export class UI {
     this.hideTooltip();
     if (this.flyout === g && !event.currentTarget.matches('[role="tab"]')) { this.closeFlyout(); return; }
     const choice = menuChoice(GROUPS[g].tools, game.groupTool[g], game.allUnlocked);
-    if (choice.id !== game.tool && !lockMessage(choice.building, game.allUnlocked)) game.setTool(choice.id);
+    if (choice.id !== game.tool && !buildingLock(choice.building, game.allUnlocked)) game.setTool(choice.id);
     this.touchMenu = this.isTouch(event);
     this.openFlyout(g);
     if (event.detail === 0) {
@@ -472,7 +474,7 @@ export class UI {
     this.tappedTool = null;
     let safety = false;
     for (const t of group.tools) {
-      const btn = this.makeToolButton(t), lock = lockMessage(t.building, game.allUnlocked);
+      const btn = this.makeToolButton(t), lock = buildingLock(t.building, game.allUnlocked);
       btn.setAttribute('role', 'menuitemradio');
       btn.setAttribute('aria-describedby', `card-${t.id}`);
       if (t.building && BUILDINGS[t.building].needsStaff && !safety) {
@@ -738,6 +740,7 @@ export class UI {
   buildMenu() {
     const menu = this.$('menu');
     const items = [
+      ['news', 'News', () => this.openModal('news')],
       ['plus', 'New city\u2026', () => this.openModal('newcity')],
       ['save', 'Save now', () => this.game.saveNow()],
       ['camera', 'Screenshot', () => this.game.screenshot()],
@@ -748,6 +751,7 @@ export class UI {
       b.type = 'button';
       b.className = 'menu-item';
       b.innerHTML = svgIcon(ic) + `<span>${label}</span>`;
+      if (ic === 'news') b.insertAdjacentHTML('beforeend', '<span id="newsCount"></span>');
       b.addEventListener('click', () => { this.toggleMenu(false); fn(); });
       menu.appendChild(b);
     }
@@ -760,7 +764,10 @@ export class UI {
       l.querySelector('input').addEventListener('change', (e) => this.game.setSetting(key, e.target.checked));
       menu.appendChild(l);
       if (volume) menu.appendChild(this.buildVolume(volume, key, key === 'sound' ? 'Sound effects volume' : 'Music volume'));
-      if (key === 'music') menu.appendChild(this.buildSongPicker());
+      if (key === 'music') {
+        menu.appendChild(this.buildSongPicker());
+        menu.insertAdjacentHTML('beforeend', '<div id="lockedSongs"></div>');
+      }
     }
   }
 
@@ -791,22 +798,31 @@ export class UI {
     row.innerHTML = `<button type="button" class="icon-btn" data-step="-1" title="Previous song" aria-label="Previous song">${svgIcon('chevl')}</button>` +
       `<span class="song">${svgIcon('note')}<span class="song-name" aria-live="polite"></span></span>` +
       `<button type="button" class="icon-btn" data-step="1" title="Next song" aria-label="Next song">${svgIcon('chevr')}</button>`;
-    for (const b of row.querySelectorAll('button')) b.addEventListener('click', () => this.game.music.select(this.game.music.track + Number(b.dataset.step)));
+    const music = this.game.music;
+    for (const b of row.querySelectorAll('button')) b.addEventListener('click', () => music.select(music.next(Number(b.dataset.step))));
     return row;
   }
 
   onMusicChanged() {
     const row = this.$('menu').querySelector('.menu-song'), on = !!this.game.settings.music;
-    this.setText('song', row.querySelector('.song-name'), this.game.music.name);
-    row.title = `Song ${this.game.music.track + 1} of ${MUSIC_TRACKS.length}`;
+    const music = this.game.music;
+    this.setText('song', row.querySelector('.song-name'), music.name);
+    row.title = `Song ${music.playlist.indexOf(music.track) + 1} of ${music.playlist.length}`;
     row.classList.toggle('off', !on);
     for (const b of row.querySelectorAll('button')) b.disabled = !on;
+    this.$('lockedSongs').innerHTML = MUSIC_TRACKS.map((song, i) => {
+      const lock = music.lock(i);
+      return lock ? `<div class="lock-line"><b>&#128274; ${escapeHtml(song.name)}</b><br>${escapeHtml(lock)}</div>` : '';
+    }).join('');
   }
 
   toggleMenu(force) {
     const menu = this.$('menu');
     const open = force === undefined ? menu.classList.contains('hidden') : force;
-    if (open) this.closeFlyout();
+    if (open) {
+      this.closeFlyout();
+      this.updateNewsCount();
+    }
     menu.classList.toggle('hidden', !open);
     this.$('btnMenu').setAttribute('aria-expanded', open ? 'true' : 'false');
   }
@@ -1006,6 +1022,42 @@ export class UI {
 
   // ---- Dialogs -----------------------------------------------------------
 
+  updateNewsCount() {
+    const { items, readThrough } = this.game.town.news;
+    const count = items.filter(item => item.id > readThrough).length;
+    this.$('newsCount').textContent = count ? `${count} new` : '';
+  }
+
+  showNews(dlg) {
+    const game = this.game, log = game.town.news;
+    dlg.innerHTML = `<div class="news-header"><h2>News</h2><button type="button" data-act="close">Close</button></div>` +
+      (log.items.length ? '<ol class="news-list"></ol>' : '<p class="muted">No news yet. Check back for population milestones and fire reports.</p>');
+    const list = dlg.querySelector('ol');
+    for (let i = log.items.length - 1; i >= 0; i--) {
+      const item = log.items[i], row = document.createElement('li');
+      const fresh = item.id > log.readThrough ? ' <b>New</b>' : '';
+      row.innerHTML = `<div><small>${MONTH_NAMES[item.month]} ${item.year}${fresh}</small>` +
+        `<span id="story-${item.id}">${escapeHtml(headline(item, game.cityName))}</span></div>`;
+      if (item.x !== undefined) {
+        const jump = document.createElement('button');
+        jump.type = 'button';
+        jump.textContent = 'Show on map';
+        jump.setAttribute('aria-describedby', `story-${item.id}`);
+        jump.addEventListener('click', () => {
+          this.closeModal();
+          game.jumpToNews(item);
+        });
+        row.appendChild(jump);
+      }
+      list.appendChild(row);
+    }
+    if (log.readThrough < log.next - 1) {
+      log.readThrough = log.next - 1;
+      game.markUnsaved();
+      this.updateNewsCount();
+    }
+  }
+
   openModal(kind) {
     this.closePopups();
     const modal = this.$('modal'), dlg = this.$('dialog');
@@ -1014,6 +1066,7 @@ export class UI {
     if (kind === 'welcome') dlg.innerHTML = this.welcomeHtml();
     else if (kind === 'kept') dlg.innerHTML = this.keptHtml();
     else if (kind === 'help') dlg.innerHTML = this.helpHtml();
+    else if (kind === 'news') this.showNews(dlg);
     else if (kind === 'newcity') dlg.innerHTML = this.newCityHtml();
     dlg.dataset.kind = kind;
     modal.classList.remove('hidden');
@@ -1026,6 +1079,7 @@ export class UI {
   closeModal() {
     this.$('modal').classList.add('hidden');
     this.game.modalOpen = false;
+    if (this.$('dialog').dataset.kind === 'news') this.$('btnMenu').focus({ preventScroll: true });
     if (this.game.settings.sound) this.game.sfx.ensure();
   }
 
@@ -1081,6 +1135,7 @@ export class UI {
         <tr><td>Pause</td><td colspan="2"><kbd>Space</kbd></td></tr>
         <tr><td>Grid lines</td><td colspan="2"><kbd>G</kbd></td></tr>
         <tr><td>Music</td><td colspan="2"><kbd>M</kbd> turns it on or off. Change songs and set the volumes in the menu</td></tr>
+        <tr><td>News</td><td colspan="2">Open News in the menu to read recent reports. Choose Show on map to visit the site.</td></tr>
         <tr><td>Demolish selected</td><td colspan="2"><kbd>Delete</kbd> or <kbd>Backspace</kbd></td></tr>
         <tr><td>Help</td><td colspan="2"><kbd>H</kbd> or <kbd>?</kbd></td></tr>
       </table>

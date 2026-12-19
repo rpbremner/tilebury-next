@@ -24,6 +24,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 - **Traffic**: residents drive by the quickest route to work, shops and parks, most of all in the morning and evening rush. Cars queue, give way at junctions and back up on busy roads.
 - **Crime and police**: crime rises with crowding, joblessness and unhappiness. Police stations cut it nearby and send patrol cars where it is worst.
 - **Fires**: buildings now and then catch fire, much less often near a staffed fire station. Fire engines drive out from the nearest station on the same roads; an unattended fire can spread to neighboring buildings and trees and leaves ruins behind. Fires can be switched off in the menu.
+- **News**: open **Menu → News** for the last 32 population milestones, treasury warnings and building fire reports. Choose **Show on map** to visit a reported location, even if the building is gone.
 - **Data views**: color the map by traffic, crime, police cover, fire cover or happiness.
 - **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
 - **Living city**: cars, patrol cars and fire engines with flashing lights, smoke and flames, and a day and night cycle with lit windows and street lights.
@@ -71,13 +72,13 @@ npm run dev
 
 Then open http://127.0.0.1:8000/. The page reloads itself when a file changes. `npm run build` writes the site to `dist/`, which any static web server can serve. The game is an ES module, so it doesn't run from `index.html` opened straight from disk.
 
-Canvas is the default renderer. To try WebGL2 for sprites and effects, open `http://127.0.0.1:8000/?renderer=webgl2`. The game still uses Canvas for the ground and interface, and can draw the whole scene with Canvas if WebGL2 is unavailable or the sprites don't fit.
+Canvas is the default renderer. To try WebGL2 for the whole scene, open `http://127.0.0.1:8000/?renderer=webgl2`. If WebGL2 is unavailable, loses its context or runs out of texture space, Canvas draws the complete frame instead.
 
 `npm test` runs the fast tests, which run the town in Node without a browser (about a second), and `npm run test:browser` the characterization tests in the real game (about 2 minutes).
 
 Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
 
-**Moving to version 2:** If your city uses the rebuild's old save format, the game sets it aside as `tilebury-next.save.v1.backup` and starts a new city. It does not convert that city. New cities use `tilebury-next.save.v2`. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
+**Save upgrades:** Version 2 cities open automatically and are saved in version 3 with their news history. The storage key stays `tilebury-next.save.v2`. Only version 1 cities are set aside as `tilebury-next.save.v1.backup` instead of being converted. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
 
 ## Project layout
 
@@ -92,7 +93,9 @@ src/main.js            The browser shell and entry point: settings and saves in 
 src/storage.ts         Browser save slot, backups and protection for unreadable or newer saves
 src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
                        and the events it reports
-src/core/saves.ts      Version 2 save format and validation before loading
+src/core/saves.ts      Version 3 save format, upgrade from version 2 and validation before loading
+src/core/scheduler.ts  Recurring rules that use the same closing figures before the month is paid
+src/core/news.ts       Saved town reports, dates, locations and headlines
 src/core/undo.ts       Recording and reversing the tiles, terrain and buildings changed by an edit
 src/core/rng.ts        Independent random streams for each town, seeded by its map
 src/core/economy.ts    Demand, staffing and monthly figures for the town and its road networks
@@ -112,6 +115,7 @@ src/view/scene.ts      Back-to-front order of buildings, trees, rocks, vehicles 
 src/view/frame.ts      Reusable sprite, column and effect records and the canvas back end
 src/view/sprite-atlas.ts   Texture slots for the visible sprites
 src/view/webgl-sprites.ts  Optional WebGL2 back end for the ordered scene
+src/view/webgl-layers.ts   Ground textures, water, sky, overlays and tool images for WebGL2
 src/view/render.js     Camera, ground, street lights, overlays, previews and frame composition
 src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs

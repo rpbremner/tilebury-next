@@ -31,8 +31,8 @@ Updated at the end of every round, so that a new session can pick up the work.
     varies from run to run (80 ms in S's first run). Against `bench/baseline-large.json` (F2),
     `compare.ts` flagged twelve figures, among them the simulation step and saving, which S doesn't
     touch: the laptop's figures vary that much between sessions, so compare runs made back to back.
-    To bench an older commit, build it in a worktree of its own and set `TILEBURY_SITE` to its
-    `dist/` (the result then names the checkout's commit, not the one built).
+    To bench an older commit, build it in a clean worktree of its own and set `TILEBURY_SITE`
+    to its fresh `dist/`. The G3 profiler records the commit of that worktree.
   - F6, seeded randomness (below), made in Scout and merged after S. It changes play on purpose:
     the town no longer shares `Math.random` with sounds and particles, so digests and pictures
     from before F6 no longer match. The merged code gives F6's own digests and pictures.
@@ -52,10 +52,14 @@ Updated at the end of every round, so that a new session can pick up the work.
   - F7 catalog and 3.1/3.2 interface: demand bars open their categories, cards show the selected
     building's own effects and costs, and the inspector explains local jobs and happiness.
   - F9, action-specific Undo and Redo. Version 2 saves are unchanged.
-- Next for the renderer: G3, the rest of the frame and recovery after losing the WebGL context.
-  Turning and zooming can still hitch. Changing the default is a separate decision at G4.
-- Next for the core: F10. Use the existing month close for scheduling, the saved news log
-  for events and the catalog for shared unlock messages. Start with one working example.
+  - G3, opt-in WebGL2 for the whole scene, context recovery and the fix for the yellow flash
+    when placing roads and buildings at dawn or dusk in either renderer.
+  - F10, monthly scheduling, Menu > News, shared building and music unlocks and the upgrade
+    from version 2 to version 3 saves. All current buildings and songs remain available.
+- Next for the renderer: G4, Rob's visual comparison. Canvas stays the default and fallback
+  unless Rob approves switching the default. Turning and zooming can still hitch.
+- Next for the core: the first playable sheep trade (3.3). Share one saved Shop receipt for a
+  Secondhand Fiddle and one temporary flock trip before splitting the work across interfaces.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -123,24 +127,37 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## WebGL2 sprites (G2)
 
-- `?renderer=webgl2` draws the ordered scene in one instanced batch when the textures are ready.
-  Canvas still draws the ground, previews and overlays. The ordinary URL needs no WebGL context.
+- G2 batched sprites and effects in WebGL2, leaving the ground, previews and overlays to Canvas.
+  The ordinary URL needs no WebGL context.
 - `sprite-atlas.ts` reuses slots as traffic moves. Keep the Canvas sprite cache available through
   idle periods and failed repacks so an oversized scene can fall back without repainting every frame.
 - `bench/profile.ts --renderer webgl2` distinguishes real batches from fallback frames. Compare
   both renderers on the same town before drawing conclusions about speed.
 
-## Pending renderer handoff (G3, not in this build)
+## Full scene in WebGL2 (G3, December 18, 2026)
 
-- December 18: compared `bd364f2` with `84888d4` on the same large city (seed 31337, 2,890
-  buildings), using G3's profiler and WebGL2 for both. The four local profiles, labeled
-  `coord3f8f-1-g2` through `coord3f8f-4-g2`, ran G2, G3, G3, G2 on AC power.
-- Both orders improved the worst frame when zooming in (233.5 to 66.6 ms; 183.4 to 66.9 ms)
-  and turning at default zoom (216.9 to 150.1 ms; 183.5 to 116.8 ms). Hitches remain.
-  Peak script time increased at dusk and on house placement in both pairs. The worst frame
-  on placement changed direction between pairs, so that result is inconclusive.
-- Before integration, review those costs and the first-frame dawn/dusk fix in both renderers.
-  Reconcile the G3 profiler with F9's real placement and Undo path, not the old map snapshot.
+- `?renderer=webgl2` now composes the whole scene in one batch. Canvas draws a complete frame
+  if WebGL2 is unavailable, loses its context or runs out of texture space. Both renderers
+  paint the day and night layers together before showing an edited tile at dawn or dusk.
+- In the first comparison (`coord3f8f`), G3 `84888d4` improved turning and zooming but spent
+  about 40 ms in `getError` at dusk and 15 to 18 ms on placement. G3 now prepares up to one
+  spare ground texture page after presentation and polls its fence before new uploads. Cold
+  allocations still get checked. Adding a building reuses existing road and terrain geometry.
+- Final exclusive comparison: G2 `bd364f2` and G3 `b0e76bd`, both using the `b0e76bd` profiler
+  and WebGL2 in Edge on AC power (seed 31337, 2,890 buildings). The `final3f8f` profiles ran
+  G2, G3, G3, G2 from 16:13 to 16:22 Pacific. Placement now uses `Town.commit` and Undo, so
+  only the new G2 runs are a baseline. `29485c5` adds tests and notes only.
+- In both pairs, expressed as G2 to G3 in ms, peak script time fell at dusk (29.1 to 19.8;
+  35.6 to 18.3) and on daytime house placement (50.6 to 7.4; 44.1 to 10.3). Worst frame
+  intervals fell at dusk (33.4 to 16.8; 33.7 to 17.0) and on placement (50.0 to 16.8;
+  33.3 to 16.9). Turning at default zoom still reached 150.0 and 133.5 ms.
+- All nine steady views ran at about 60 fps with less script time in both orders. All 5,518
+  measured G3 frames used one batch. Ground textures plus reserved sprite storage rose from
+  27 to 139 MiB at default dusk and from 102 to 202 MiB at the highest sampled values. These
+  are steady-view allocations, not total GPU memory.
+- Independent review found no correctness blockers. The first road and house frames matched
+  settled and full redraws at dawn and dusk in both renderers. Watch repeated fallback at the
+  ground texture limit and resizing large drag previews on lower-memory devices.
 
 ## Seeded randomness (F6)
 
@@ -148,7 +165,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   city options, actions and time steps repeat in Node without seeding `Math.random`. The browser
   baseline changes because the town no longer shares a sequence with sounds and particles, so a
   local picture baseline recorded before F6 has to be recorded again (`npm run golden`).
-- Version 2 saves require the stream positions in `rng`. Undo doesn't rewind the streams.
+- Saves since version 2 require the stream positions in `rng`. Undo doesn't rewind the streams.
 - `town.rng.sheepTrade(tile, tradeNumber)` returns a fresh generator for that trade. Use the
   farm's origin tile, not its building ID. No trading rules or artwork are included.
 
@@ -175,9 +192,9 @@ Updated at the end of every round, so that a new session can pick up the work.
 - `Sim.refresh()` updates the figures after a paused edit or load without advancing time or
   drawing random numbers. Reopening the budget town stays at tick 480, not 481. The changed
   digests reflect the refreshed figures and saved state, not a new screenshot baseline.
-- `src/core/saves.ts` validates version 2 before replacing the town. It keeps building IDs and
-  state, fires on buildings and trees, the partial tick, random streams and a news log. F10
-  will write the news. Farm receipts need a future format upgrade.
+- `src/core/saves.ts` validates the town before loading. It keeps building IDs and state,
+  fires on buildings and trees, the partial tick, random streams and a news log. F10 upgrades
+  version 2 cities to version 3 in the same slot. Farm receipts need a future format upgrade.
 - `src/storage.ts` stores the city under `tilebury-next.save.v2`. On first use, the game sets
   aside `tilebury-next.save.v1` under `tilebury-next.save.v1.backup` and starts fresh rather
   than importing it. A failed backup leaves v1 intact. The original game's keys are untouched.
@@ -195,6 +212,21 @@ Updated at the end of every round, so that a new session can pick up the work.
   station disappears. The Budget replay now records the sealed purchase after a house fire.
 - Future trades should call `Town.sealBuilding` for both participants at settlement. Record the
   receipt once, before animation. Reloading or replaying an edit must not pay it out again.
+
+## Monthly rules, news and unlocks (F10)
+
+- `Sim.step` calls `Town.finishTick`. At month close, `town.schedule.every(months, plan)`
+  rules see the same figures, milestones and sites in tile order. Return an action to run
+  after the bill is paid, before the `month` event. Only `Town.endMonth` advances the calendar.
+  The saved tick determines which months have already closed.
+- `Town.recordNews` stores milestones, debt warnings and building fire reports, even if a
+  pop-up is suppressed. Pass the closing date for monthly stories. Menu > News tracks the last
+  read ID and shows the latest 32 entries. Show on map selects a building only if its ID still
+  matches. Future channels can tell the same story differently without applying it twice.
+  Keep trade receipts with the farm, not in the bounded log.
+- Building tools and Redo use `buildingLock`; the song picker and playback use the same
+  `lockText` convention. `Music.unlock(id)` persists by song ID in browser settings, not
+  in the town. Unlocking all buildings in Sandbox does not grant songs.
 
 ## Decisions
 
@@ -224,5 +256,5 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Open questions for Rob
 
-- G1 ran separately after S. The later renderer decision is whether WebGL2 should become the
-  default after Rob sees it (G4). Canvas remains the fallback.
+- G4: after comparing the ordinary URL with `?renderer=webgl2`, should WebGL2 become the
+  default? Canvas remains the fallback either way.

@@ -138,9 +138,10 @@ export class Fires {
     b.fire = 0.25;
     b.burn = 0;
     this.call(b);
+    const text = town.recordNews({ kind: 'fire', buildingType: b.type }, b);
     if (town.clock - this.lastAlarm > 5) {
       this.lastAlarm = town.clock;
-      town.emit({ type: 'toast', text: `${BUILDINGS[b.type].name} on fire!`, kind: 'bad' });
+      town.emit({ type: 'toast', text, kind: 'bad' });
       town.emit({ type: 'sound', name: 'alarm' });
     }
   }
@@ -168,9 +169,10 @@ export class Fires {
     b.fire = 0;
     b.burn = 0;
     town.cars.recallFor(b.id);
+    const text = town.recordNews({ kind: 'extinguished', buildingType: b.type }, b);
     if (town.clock - this.lastNews > 4) {
       this.lastNews = town.clock;
-      town.emit({ type: 'toast', text: `${BUILDINGS[b.type].name} fire put out`, kind: 'good' });
+      town.emit({ type: 'toast', text, kind: 'good' });
     }
   }
 
@@ -183,7 +185,8 @@ export class Fires {
     r.born = town.clock;
     town.emit({ type: 'burst', building: r, count: 10 + b.size * 8, kind: 'soot' });
     town.emit({ type: 'burned', building: b, ruins: r });
-    town.emit({ type: 'toast', text: `${BUILDINGS[b.type].name} burned down`, kind: 'bad' });
+    const text = town.recordNews({ kind: 'burned', buildingType: b.type }, r);
+    town.emit({ type: 'toast', text, kind: 'bad' });
     town.emit({ type: 'sound', name: 'collapse' });
   }
 

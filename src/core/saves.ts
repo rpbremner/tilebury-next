@@ -1,4 +1,4 @@
-/* The town's saved form, version 2, and the checks a save passes before it replaces a town.
+/* The town's saved form and the checks a save passes before it replaces a town.
 
    Saves restart at version 2, with no reader for version 1 (Rob, December 17, 2026). Kept: the
    calendar, the money and the game clock; the map; every building with its ID, occupants,
@@ -15,10 +15,11 @@ import { BT, BUILDINGS, LANDSCAPES, MAP_SIZES, MAX_HEIGHT, POP_MILESTONES, RELIE
 import { b64ToBytes } from './util.js';
 import { World } from './world.js';
 import { FIRE_TICK } from './fire.js';
+import { NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
 import type { Mode } from './town.ts';
 
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3; // Version 2 had only text and an optional tile for each story.
 
 // A building as saved. fire and burn appear only while it burns.
 export interface SavedBuilding {
@@ -47,20 +48,7 @@ export interface SavedWorld {
   buildings: SavedBuilding[];
 }
 
-// The town's news log: what happened, when, and where. Features write to it from round F10 on.
-export interface NewsItem {
-  id: number;        // counts up from 1 in each town
-  month: number;
-  year: number;
-  text: string;
-  x?: number;        // the tile it happened at, to jump to, if it happened somewhere
-  y?: number;
-}
-
-export interface NewsLog {
-  next: number;      // the next entry's ID
-  items: NewsItem[]; // oldest first
-}
+export type { NewsItem, NewsLog } from './news.ts';
 
 export interface SavedFires {
   acc: number;                     // game seconds toward the next fire tick, less than one tick
@@ -68,7 +56,7 @@ export interface SavedFires {
 }
 
 export interface SavedTown {
-  v: 2;
+  v: typeof SAVE_VERSION;
   name: string;
   mode: Mode;
   funds: number;
@@ -108,7 +96,7 @@ const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', '
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
 const RANDOM_KEYS = ['occupancy', 'traffic', 'fire', 'events', 'trees'];
-const NEWS_KEYS = ['id', 'month', 'year', 'text', 'x', 'y'];
+const NEWS_KEYS = ['id', 'month', 'year', 'x', 'y'];
 
 type Fields = Record<string, unknown>;
 
@@ -135,7 +123,7 @@ export function checkSave(d: unknown): CheckedSave {
   need(isFields(d), 'not a saved town');
   need(int(d.v), 'no version');
   if (d.v > SAVE_VERSION) throw new SaveError('newer', `Saved by a newer version of the game (version ${d.v})`);
-  if (d.v < SAVE_VERSION) throw new SaveError('older', `Saved by an older version of the game (version ${d.v})`);
+  if (d.v < 2) throw new SaveError('older', `Saved by an older version of the game (version ${d.v})`);
   only(d, TOWN_KEYS, 'the town');
   need(typeof d.name === 'string', 'name');
   need(d.mode === 'sandbox' || d.mode === 'budget', 'mode');
@@ -154,8 +142,8 @@ export function checkSave(d: unknown): CheckedSave {
   let rng: TownRng;
   try { rng = new TownRng(world.seed, d.rng as unknown as RandomState); } catch { throw new SaveError('damaged', 'Damaged save: random streams'); }
   checkFires(d.fires, world);
-  checkNews(d.news, world.n);
-  return { saved: d as unknown as SavedTown, world, rng };
+  const news = readNews(d.news, world, d.v);
+  return { saved: { ...d, v: SAVE_VERSION, news } as SavedTown, world, rng };
 }
 
 function checkWorld(o: unknown): World {
@@ -233,18 +221,52 @@ function checkFires(o: unknown, w: World): void {
   }
 }
 
-function checkNews(o: unknown, n: number): void {
+function readNews(o: unknown, world: World, version: number): NewsLog {
   need(isFields(o), 'news');
-  only(o, ['next', 'items'], 'the news');
-  need(int(o.next) && o.next >= 1, 'next news ID');
-  need(Array.isArray(o.items), 'news');
+  const old = version === 2, n = world.n;
+  only(o, old ? ['next', 'items'] : ['next', 'items', 'readThrough'], 'the news');
+  need(int(o.next) && Number.isSafeInteger(o.next) && o.next >= 1, 'next news ID');
+  const readThrough = old ? 0 : o.readThrough;
+  need(int(readThrough) && readThrough >= 0 && readThrough < o.next, 'last news read');
+  need(Array.isArray(o.items) && (old || o.items.length <= NEWS_LIMIT), 'news');
+  const items: NewsItem[] = [];
   let last = 0;
   for (const it of o.items as unknown[]) {
     need(isFields(it), 'a news item');
-    only(it, NEWS_KEYS, 'a news item');
     need(int(it.id) && it.id > last && it.id < o.next, 'a news item\'s ID');
     last = it.id;
-    need(int(it.month) && it.month >= 0 && it.month < 12 && int(it.year) && typeof it.text === 'string', 'a news item\'s date or text');
-    need(it.x === undefined && it.y === undefined || int(it.x) && int(it.y) && it.x >= 0 && it.y >= 0 && it.x < n && it.y < n, 'a news item\'s place');
+    need(int(it.month) && it.month >= 0 && it.month < 12 && int(it.year), 'a news item\'s date');
+    const kind = old ? 'note' : it.kind;
+    let story: Story;
+    switch (kind) {
+      case 'note':
+        need(typeof it.text === 'string', 'news text');
+        story = { kind, text: it.text };
+        break;
+      case 'milestone':
+        need(int(it.residents) && it.residents > 0, 'milestone population');
+        story = { kind, residents: it.residents };
+        break;
+      case 'debt': story = { kind }; break;
+      case 'fire': case 'extinguished': case 'burned':
+        // A type may have become fireproof since this report.
+        need(int(it.buildingType) && BUILDINGS[it.buildingType] && it.buildingType !== BT.RUINS, 'news building type');
+        story = { kind, buildingType: it.buildingType };
+        break;
+      default: throw new SaveError('damaged', 'Damaged save: unknown news story');
+    }
+    only(it, old ? [...NEWS_KEYS, 'text'] : [...NEWS_KEYS, 'siteId', ...Object.keys(story)], 'a news item');
+    const item: NewsItem = { ...story, id: it.id, month: it.month, year: it.year };
+    if (it.x !== undefined || it.y !== undefined || it.siteId !== undefined) {
+      need(int(it.x) && int(it.y) && it.x >= 0 && it.y >= 0 && it.x < n && it.y < n, 'a news item\'s place');
+      item.x = it.x;
+      item.y = it.y;
+      if (it.siteId !== undefined) {
+        need(int(it.siteId) && it.siteId > 0 && it.siteId < world.nextId, 'news site ID');
+        item.siteId = it.siteId;
+      }
+    }
+    items.push(item);
   }
+  return { next: o.next, readThrough, items: items.slice(-NEWS_LIMIT) };
 }

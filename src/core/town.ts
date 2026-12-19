@@ -6,15 +6,18 @@
    It reports what happens as events (see TownEvent), and listeners hear each one at once, where it
    happens. The shell (src/main.js) turns them into toasts, sounds and particles without drawing
    from the town's random streams. */
-import { clamp, fmtInt, fmtMoney, hashInt } from './util.js';
+import { clamp, fmtMoney, hashInt } from './util.js';
 import { TownRng } from './rng.ts';
-import { BRIDGE_COST, BUILDINGS, DAY_LENGTH, GAME_TITLE, MAP_SIZES, POP_MILESTONES, RELIEF, ROAD_COST, SIM_STEP, START_FUNDS, TERRAFORM_COST, TERRAIN, TOOL_BY_ID, isTreeDeco } from './config.js';
+import { buildingLock } from './catalog.ts';
+import { BRIDGE_COST, BUILDINGS, DAY_LENGTH, GAME_TITLE, MAP_SIZES, POP_MILESTONES, RELIEF, ROAD_COST, SIM_STEP, START_FUNDS, TERRAFORM_COST, TERRAIN, TICKS_PER_MONTH, TOOL_BY_ID, isTreeDeco } from './config.js';
 import { World, treeDecoValue } from './world.js';
 import { planRoadGrades, planTerraform, planWaterTerrain, tileMax, tileMin } from './terrain.js';
 import { Sim } from './sim.js';
 import { Cars } from './traffic.js';
 import { Fires } from './fire.js';
-import { SAVE_VERSION, checkSave, type NewsLog, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
+import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
+import { headline, NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
+import { Scheduler } from './scheduler.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
@@ -40,6 +43,7 @@ export interface Building {
 export interface TownSettings {
   fires: boolean;     // buildings catch fire now and then
   dayNight: boolean;  // the time of day moves on, and traffic follows it
+  allBuildingsUnlocked?: boolean;
 }
 
 export type Mode = 'sandbox' | 'budget';
@@ -58,8 +62,9 @@ export type TownEvent =
   // The map changed and the simulation has caught up with it.
   | { type: 'changed' }
   // A month closed: month and year are the new ones, net the closed month's income less upkeep
-  // (paid in in Budget mode).
+  // (paid in Budget mode).
   | { type: 'month'; month: number; year: number; net: number }
+  | { type: 'news'; item: Readonly<NewsItem> }
   // The population reached a milestone.
   | { type: 'milestone'; residents: number }
   // A building burned down and left ruins.
@@ -145,7 +150,9 @@ export class Town {
   clock = 0;              // seconds the town has run in this session, in real time, paused or not
   simAcc = 0;             // game seconds toward the next simulation tick
   variantSalt = 0;        // changes with each building placed, so that neighbours look different
-  news: NewsLog = { next: 1, items: [] };
+  news: NewsLog = { next: 1, readThrough: 0, items: [] };
+  readonly schedule = new Scheduler();
+  private closedThrough = 0;
   readonly undoStack: Edit[] = [];
   readonly redoStack: Edit[] = [];
   private readonly listeners: Array<(e: TownEvent) => void> = [];
@@ -155,6 +162,13 @@ export class Town {
     this.sim = new Sim(this);
     this.cars = new Cars(this);
     this.fires = new Fires(this);
+    this.schedule.every(1, close => {
+      if (close.mode !== 'budget' || close.funds < 0 || close.funds + close.net >= 0) return;
+      return town => {
+        const text = town.recordNews({ kind: 'debt' }, undefined, close);
+        town.emit({ type: 'toast', text, kind: 'bad' });
+      };
+    });
   }
 
   // Calls listener with every event from now on. Returns a function that stops it.
@@ -178,7 +192,8 @@ export class Town {
     this.clock = 0;
     this.variantSalt = 0;
     this.simAcc = 0;
-    this.news = { next: 1, items: [] };
+    this.news = { next: 1, readThrough: 0, items: [] };
+    this.closedThrough = 0;
     this.sim.reset();
     this.cars.clear();
     this.fires.reset();
@@ -208,7 +223,7 @@ export class Town {
       v: SAVE_VERSION, name: this.name, mode: this.mode, funds: this.funds, month: this.month, year: this.year,
       timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick, simAcc: this.simAcc,
       variantSalt: this.variantSalt, rng: this.rng.toSave(), world: this.world.serialize() as SavedWorld,
-      fires: this.fires.toSave() as SavedFires, news: { next: this.news.next, items: this.news.items.map((item) => ({ ...item })) },
+      fires: this.fires.toSave() as SavedFires, news: { ...this.news, items: this.news.items.map(item => ({ ...item })) },
     };
   }
 
@@ -228,9 +243,10 @@ export class Town {
     this.timeOfDay = saved.timeOfDay;
     this.milestone = saved.milestone;
     this.sim.tick = saved.tick;
+    this.closedThrough = Math.floor(saved.tick / TICKS_PER_MONTH);
     this.simAcc = saved.simAcc;
     this.variantSalt = saved.variantSalt;
-    this.news = { next: saved.news.next, items: saved.news.items.map((item) => ({ ...item })) };
+    this.news = saved.news;
     this.fires.restore(saved.fires);
     // Fires go out before the maps are built, so that a station that was burning covers its area.
     if (!this.settings.fires) this.fires.extinguishAll();
@@ -253,7 +269,6 @@ export class Town {
         this.simAcc -= SIM_STEP;
         this.sim.step();
         steps++;
-        this.checkMilestones();
       }
       if (this.settings.dayNight) this.timeOfDay = (this.timeOfDay + gameDt / DAY_LENGTH) % 1;
     }
@@ -261,34 +276,70 @@ export class Town {
     this.fires.update(gameDt);
   }
 
-  // Closes a month (the simulation calls this): the calendar moves on and, in Budget mode, the
-  // month's income less upkeep is paid in.
-  endMonth(net: number): void {
-    this.month++;
-    if (this.month >= 12) { this.month = 0; this.year++; }
-    const before = this.funds;
-    if (this.mode === 'budget') this.funds += net;
-    this.emit({ type: 'month', month: this.month, year: this.year, net });
-    if (before >= 0 && this.funds < 0) this.emit({ type: 'toast', text: 'The treasury is in the red: build homes and jobs to raise taxes', kind: 'bad' });
-  }
-
-  private checkMilestones(): void {
-    const pop = this.sim.stats.pop;
-    if (this.milestone < POP_MILESTONES.length && pop >= POP_MILESTONES[this.milestone]) {
-      const residents = POP_MILESTONES[this.milestone];
-      this.emit({ type: 'toast', text: `${this.name} reached ${fmtInt(residents)} residents!`, kind: 'good' });
+  // The last part of Sim.step. A rule due today sees all milestones crossed by this tick's
+  // population sample. Announce only the highest, after the calendar is safe to save.
+  finishTick(): void {
+    const { pop, income, upkeep } = this.sim.figures;
+    const { month, year, milestone } = this;
+    while (this.milestone < POP_MILESTONES.length && pop >= POP_MILESTONES[this.milestone]) this.milestone++;
+    if (this.sim.tick % TICKS_PER_MONTH === 0) this.endMonth(income - upkeep);
+    if (this.milestone !== milestone) {
+      const residents = POP_MILESTONES[this.milestone - 1];
+      const text = this.recordNews({ kind: 'milestone', residents }, undefined, { month, year });
+      this.emit({ type: 'toast', text, kind: 'good' });
       this.emit({ type: 'sound', name: 'milestone' });
-      this.milestone++;
       this.emit({ type: 'milestone', residents });
     }
   }
 
+  endMonth(net: number): void {
+    const number = this.sim.tick / TICKS_PER_MONTH;
+    if (!Number.isInteger(number) || number <= this.closedThrough) return;
+    if (number !== this.closedThrough + 1) throw new Error('Skipped a month close');
+    const actions = this.schedule.plan(this, number, net);
+    this.closedThrough = number;
+    this.month++;
+    if (this.month >= 12) { this.month = 0; this.year++; }
+    if (this.mode === 'budget') this.funds += net;
+    for (const apply of actions) apply(this);
+    this.emit({ type: 'month', month: this.month, year: this.year, net });
+  }
+
+  // Save the fact even when the alert is throttled. A place can be a building or just a tile.
+  recordNews(story: Story, at?: { x: number; y: number; id?: number }, date: { month: number; year: number } = this): string {
+    const item: NewsItem = { ...story, id: this.news.next, month: date.month, year: date.year };
+    if (at) {
+      if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || !this.world.inside(at.x, at.y)) throw new RangeError('Invalid news tile');
+      item.x = at.x;
+      item.y = at.y;
+      if (at.id !== undefined) {
+        if (this.world.buildingAt(at.x, at.y)?.id !== at.id) throw new Error('Invalid news site');
+        item.siteId = at.id;
+      }
+    }
+    const text = headline(item, this.name);
+    this.news.next++;
+    this.news.items.push(item);
+    if (this.news.items.length > NEWS_LIMIT) this.news.items.shift();
+    this.emit({ type: 'news', item });
+    return text;
+  }
+
   // ---- Tools ---------------------------------------------------------------
+
+  get allUnlocked(): boolean {
+    return this.mode === 'sandbox' && this.settings.allBuildingsUnlocked !== false;
+  }
 
   // Works out what a tool action would do and what it costs, with its label and preview. With
   // hover, the action is a single click on the tile under the pointer, before any drag.
   plan(d: Drag, hover = false): Plan | null {
     const t = TOOL_BY_ID[d.tool], w = this.world, n = w.n;
+    const lock = buildingLock(t.building, this.allUnlocked);
+    if (lock) return {
+      kind: 'hover', tool: t.id, type: t.building, x: d.ex, y: d.ey, size: BUILDINGS[t.building!].size,
+      ok: false, bad: true, cost: 0, count: 0, reason: lock, label: lock,
+    };
     const budget = this.mode === 'budget', toolCost = t.cost ?? 0;
     const finish = (p: Plan): Plan => {
       if (p.count > 0 && p.cost > 0 && budget) p.label = `${p.summary} \u00b7 ${fmtMoney(p.cost)}`;
@@ -559,6 +610,10 @@ export class Town {
     const source = undo ? this.undoStack : this.redoStack, target = undo ? this.redoStack : this.undoStack;
     const edit = source.at(-1);
     if (!edit) return false;
+    if (!undo && edit.added.length) {
+      const lock = buildingLock(edit.added[0].type, this.allUnlocked);
+      if (lock) { this.refuse(lock, 'warn'); return false; }
+    }
     if (!undo && !this.affords(edit.paid)) {
       this.refuse(`Not enough money: that costs ${fmtMoney(edit.paid)}`, 'bad');
       return false;

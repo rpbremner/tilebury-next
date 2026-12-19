@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BT, BUILDINGS, TOOL_GROUPS } from '../../src/core/config.js';
+import { buildingLock } from '../../src/core/catalog.ts';
 import { figuresNow, networkOf, type MarketBuilding } from '../../src/core/economy.ts';
-import { demandInfo, lockMessage, menuChoice } from '../../src/ui/build-info.ts';
+import { demandInfo, menuChoice } from '../../src/ui/build-info.ts';
 import { happinessChips, localNote, networkText } from '../../src/ui/inspector.ts';
-import { budgetTown, twoNetworkTown } from './lib/towns.ts';
+import { budgetTown, findSite, twoNetworkTown } from './lib/towns.ts';
 
 test('the bars use town totals but inspector advice and points follow each disconnected street', () => {
   const { town, home, shop, neighbor } = twoNetworkTown();
@@ -88,8 +89,20 @@ test('empty groups stay hidden and a fully locked group still has a thumbnail bu
     assert.equal(menuChoice(homes, 'tower', false).id, 'tower');
     const picture = menuChoice(industry, undefined, false);
     assert.equal(picture.id, 'factory');
-    assert.equal(lockMessage(picture.building, false), 'Locked: Build a road.');
-    assert.equal(lockMessage(picture.building, true), '');
+    assert.equal(buildingLock(picture.building, false), 'Locked: Build a road.');
+    assert.equal(buildingLock(picture.building, true), '');
+    const { town } = budgetTown(), { x, y } = findSite(town, 2, 1);
+    const row = { tool: 'house', sx: x, sy: y, ex: x + 1, ey: y }, before = town.toSave();
+    assert.equal(town.plan(row)?.reason, buildingLock(BT.HOUSE, false));
+    assert.equal(town.commit(row), false);
+    assert.deepEqual(town.toSave(), before);
+    town.mode = 'sandbox';
+    town.funds = 0;
+    assert.ok(town.commit(row) && town.undo());
+    town.settings.allBuildingsUnlocked = false;
+    assert.equal(town.redo(), false);
+    town.settings.allBuildingsUnlocked = true;
+    assert.ok(town.redo());
   } finally {
     for (const type of [BT.HOUSE, BT.FACTORY]) Object.assign(BUILDINGS[type], { unlock: null });
   }
