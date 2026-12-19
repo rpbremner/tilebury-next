@@ -35,10 +35,11 @@ function shadow(p: Painter, F: Frame, z0: number, ru: number, rv: number, h: num
   p.vpoly(ring, 'rgba(20,35,25,0.24)');
 }
 
-function limb(p: Painter, F: Frame, u: number, v: number, z1: number, z0: number, hex: string, width: number, hoof: number): void {
+function limb(p: Painter, F: Frame, u: number, v: number, z1: number, z0: number, hex: string, width: number, hoof: number, sock?: string): void {
   const g = p.g as CanvasRenderingContext2D;
   g.lineCap = 'round';
   p.line(F.wx(u, v), F.wy(u, v), z1, F.wx(u, v), F.wy(u, v), z0 + hoof, p.col(hex), width);
+  if (sock) p.line(F.wx(u, v), F.wy(u, v), z0 + hoof + (z1 - z0) * 0.4, F.wx(u, v), F.wy(u, v), z0 + hoof, p.col(sock), width);
   if (hoof > 0) p.line(F.wx(u, v), F.wy(u, v), z0 + hoof, F.wx(u, v), F.wy(u, v), z0, p.col(HOOF), width);
   g.lineCap = 'butt';
 }
@@ -108,7 +109,7 @@ export type CowPose = 'stand' | 'graze' | 'lie';
 export interface CowStyle { breed: CowBreed; pose: CowPose; spots?: number; scale?: number }
 
 const HOLSTEIN = { body: '#f3f1ea', patch: '#26221f', head: '#2b2623', muzzle: '#e8aaa2', leg: '#e9e6de' };
-const HEREFORD = { body: '#8e4527', patch: '#f2ede2', head: '#f2ede2', muzzle: '#e6c4b4', leg: '#7a3b21' };
+const HEREFORD = { body: '#a4512b', patch: '#f4efe4', head: '#f4efe4', muzzle: '#e9c3b3', leg: '#93462a' };
 
 // Black patches of a Holstein, in two layouts mirrored by `spots`.
 const SPOTS: readonly (readonly Patch[])[] = [
@@ -117,27 +118,27 @@ const SPOTS: readonly (readonly Patch[])[] = [
   [['top', -0.02, 0.03, 0.05], ['top', 0.08, -0.03, 0.03], ['+v', 0.02, 0.12, 0.045], ['-v', -0.07, 0.125, 0.042],
     ['+v', -0.1, 0.14, 0.025], ['+u', -0.02, 0.13, 0.025]],
 ];
-// The white blaze over a Hereford's shoulders and down its brisket.
-const HEREFORD_MARKS: readonly Patch[] = [['top', 0.1, 0, 0.03], ['+u', 0, 0.1, 0.035]];
+// A Hereford's white face goes with white patches over its red-brown hide, here in the same
+// layouts as a Holstein's.
+const HEREFORD_MARKS: readonly Patch[] = [['+u', 0, 0.12, 0.04]];
 
 // A cow standing at local (x, y), its feet at height z0, facing angle (radians, local axes).
 export function drawCow(p: Painter, x: number, y: number, z0: number, angle: number, style: CowStyle): void {
   const k = style.scale || 1, F = frame(p, x, y, angle, k), pose = style.pose;
   const C = style.breed === 'hereford' ? HEREFORD : HOLSTEIN, lie = pose === 'lie';
-  const zb = lie ? 0.005 : 0.078, zt = lie ? 0.092 : 0.165, hw = lie ? 0.06 : 0.054;
-  const close = p.B * k >= 70;
-  const spots = style.breed === 'hereford' ? HEREFORD_MARKS : SPOTS[(style.spots || 0) & 1].map(([f, s, t, r]): Patch => {
-    const flip = (style.spots || 0) & 2;
-    if (!flip) return [f, s, t, r];
-    return [f === '+v' ? '-v' : f === '-v' ? '+v' : f, s, f === 'top' ? -t : t, r];
-  });
+  const zb = lie ? 0.005 : 0.07, zt = lie ? 0.095 : 0.17, hw = lie ? 0.06 : 0.055;
+  const close = p.B * k >= 70, ears = p.B * k >= 50;
+  const flip = (style.spots || 0) & 2;
+  const layoutSpots = SPOTS[(style.spots || 0) & 1].map(([f, s, t, r]): Patch => (flip ? [f === '+v' ? '-v' : f === '-v' ? '+v' : f, s, f === 'top' ? -t : t, r] : [f, s, t, r]));
+  const spots: Patch[] = style.breed === 'hereford'
+    ? [...HEREFORD_MARKS, ...layoutSpots.filter(([f]) => f !== 'top').map(([f, s, t, r]): Patch => [f, s, t, r * 0.8])] : layoutSpots;
   shadow(p, F, z0, 0.15, 0.075, lie ? 0.08 : 0.14, k);
 
   const pieces: Piece[] = [];
   if (!lie) {
-    const width = Math.max(1, p.B * 0.024 * k);
+    const width = Math.max(1, p.B * 0.027 * k);
     for (const [u, v] of [[0.085, -0.034], [0.085, 0.034], [-0.09, -0.034], [-0.09, 0.034]]) {
-      pieces.push({ key: F.depth(u, v) - 0.4, draw: () => limb(p, F, u, v, z0 + (zb + 0.01) * k, z0, C.leg, width, 0.016 * k) });
+      pieces.push({ key: F.depth(u, v) - 0.4, draw: () => limb(p, F, u, v, z0 + (zb + 0.01) * k, z0, C.leg, width, 0.016 * k, style.breed === 'hereford' ? C.patch : undefined) });
     }
     if (style.breed === 'holstein') {
       pieces.push({ key: F.depth(-0.055, 0) - 0.39, draw: () => p.blob(F.wx(-0.055, 0), F.wy(-0.055, 0), z0 + 0.07 * k, 0.022 * k, '#efb2aa') });
@@ -147,7 +148,16 @@ export function drawCow(p: Painter, x: number, y: number, z0: number, angle: num
       pieces.push({ key: F.depth(0.1, v) - 0.4, draw: () => p.blob(F.wx(0.1, v * 1.05), F.wy(0.1, v * 1.05), z0 + 0.014 * k, 0.016 * k, C.leg) });
     }
   }
-  pieces.push({ key: F.depth(0, 0), draw: () => bodyBox(p, F, k, z0, -0.135, 0.12, -hw, hw, zb, zt, C.body, spots, C.patch) });
+  // The body, with a narrower box along the top to round the back; the patches on top go on it.
+  const sides = spots.filter((s) => s[0] !== 'top'), tops = spots.filter((s) => s[0] === 'top');
+  pieces.push({
+    key: F.depth(0, 0),
+    draw: () => {
+      bodyBox(p, F, k, z0, -0.125, 0.11, -hw + 0.012, hw - 0.012, zb - 0.012, zb, C.body, [], C.patch);
+      bodyBox(p, F, k, z0, -0.135, 0.12, -hw, hw, zb, zt, C.body, sides, C.patch);
+      bodyBox(p, F, k, z0, -0.125, 0.105, -hw + 0.016, hw - 0.016, zt, zt + 0.014, C.body, tops, C.patch);
+    },
+  });
   // Tail: down the rump to a tuft.
   pieces.push({
     key: F.depth(-0.14, 0) + 0.01,
@@ -158,31 +168,27 @@ export function drawCow(p: Painter, x: number, y: number, z0: number, angle: num
     },
   });
   // Head: up, down to the grass, or resting low while lying.
-  const [h0, h1, hb, ht, mb, mt] = pose === 'graze' ? [0.14, 0.19, 0.012, 0.068, 0.01, 0.042]
-    : lie ? [0.115, 0.17, 0.07, 0.122, 0.068, 0.098] : [0.12, 0.175, 0.118, 0.17, 0.114, 0.145];
-  const m1 = h1 + 0.026, hv = 0.03;
+  const [h0, h1, hb, ht, mb, mt] = pose === 'graze' ? [0.13, 0.205, 0.012, 0.08, 0.01, 0.048]
+    : lie ? [0.105, 0.18, 0.07, 0.14, 0.068, 0.106] : [0.11, 0.19, 0.126, 0.198, 0.122, 0.162];
+  const m1 = h1 + 0.03, hv = 0.04;
+  const ear = (v: number, earZ: number) => p.line(F.wx(h0 + 0.014, v * hv), F.wy(h0 + 0.014, v * hv), z0 + earZ * k,
+    F.wx(h0 + 0.006, v * (hv + 0.036)), F.wy(h0 + 0.006, v * (hv + 0.036)), z0 + (earZ - 0.006) * k, p.col(C.head, 0.8), Math.max(1, p.B * 0.02 * k));
   pieces.push({
     key: F.depth((h0 + h1) / 2, 0) + 0.02,
     draw: () => {
-      if (pose === 'graze') bodyBox(p, F, k, z0, 0.095, 0.15, -0.027, 0.027, 0.06, 0.14, C.body, [], C.patch);
-      const earZ = ht - 0.012, hornZ = ht;
-      if (close) {
-        for (const v of [-1, 1]) {
-          if (F.depth(h0 + 0.01, v * hv) > F.depth(h0 + 0.01, -v * hv)) continue;
-          p.line(F.wx(h0 + 0.012, v * hv), F.wy(h0 + 0.012, v * hv), z0 + earZ * k, F.wx(h0 + 0.004, v * (hv + 0.03)), F.wy(h0 + 0.004, v * (hv + 0.03)), z0 + (earZ - 0.006) * k, p.col(C.head, 0.8), Math.max(1, p.B * 0.016 * k));
-        }
+      if (pose === 'graze') bodyBox(p, F, k, z0, 0.09, 0.15, -0.03, 0.03, 0.06, 0.15, C.body, [], C.patch);
+      const earZ = ht - 0.014, hornZ = ht;
+      if (ears) {
+        for (const v of [-1, 1]) if (F.depth(h0, v * hv) < F.depth(h0, -v * hv)) ear(v, earZ);
       }
-      bodyBox(p, F, k, z0, h0, h1, -hv, hv, hb, ht, C.head, style.breed === 'holstein' ? [['+u', 0, (hb + ht) / 2 + 0.008, 0.014]] : [], '#f3f1ea');
-      bodyBox(p, F, k, z0, h1, m1, -0.024, 0.024, mb, mt, C.muzzle);
-      if (close) {
+      bodyBox(p, F, k, z0, h0, h1, -hv, hv, hb, ht, C.head, style.breed === 'holstein' ? [['+u', 0, (hb + ht) / 2 + 0.01, 0.016]] : [], '#f3f1ea');
+      bodyBox(p, F, k, z0, h1, m1, -0.028, 0.028, mb, mt, C.muzzle);
+      if (ears) {
+        for (const v of [-1, 1]) if (F.depth(h0, v * hv) >= F.depth(h0, -v * hv)) ear(v, earZ);
+      }
+      if (close && style.breed === 'hereford') {
         for (const v of [-1, 1]) {
-          if (F.depth(h0 + 0.01, v * hv) < F.depth(h0 + 0.01, -v * hv)) continue;
-          p.line(F.wx(h0 + 0.012, v * hv), F.wy(h0 + 0.012, v * hv), z0 + earZ * k, F.wx(h0 + 0.004, v * (hv + 0.03)), F.wy(h0 + 0.004, v * (hv + 0.03)), z0 + (earZ - 0.006) * k, p.col(C.head, 0.8), Math.max(1, p.B * 0.016 * k));
-        }
-        if (style.breed === 'hereford') {
-          for (const v of [-1, 1]) {
-            p.line(F.wx(h0 + 0.02, v * 0.022), F.wy(h0 + 0.02, v * 0.022), z0 + hornZ * k, F.wx(h0 + 0.03, v * 0.045), F.wy(h0 + 0.03, v * 0.045), z0 + (hornZ + 0.02) * k, p.col('#efe4c6'), Math.max(1, p.B * 0.01 * k));
-          }
+          p.line(F.wx(h0 + 0.022, v * 0.026), F.wy(h0 + 0.022, v * 0.026), z0 + hornZ * k, F.wx(h0 + 0.034, v * 0.05), F.wy(h0 + 0.034, v * 0.05), z0 + (hornZ + 0.022) * k, p.col('#efe4c6'), Math.max(1, p.B * 0.011 * k));
         }
       }
     },
