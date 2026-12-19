@@ -16,7 +16,7 @@ import { yardLight, type ShadowBox } from './farm-parts.ts';
 import { ART, FarmModel, paintParts, type FarmArt, type Painter } from './model.ts';
 import { allSides, car, ctx, ground, lightPool, span, type Side } from './outcome-parts.ts';
 import {
-  BOARD, CREAM, CRIMSON, GOLD, GOLD_DARK, fountain, lightOf, limo, palm, searchlight, topiarySheep,
+  BOARD, CREAM, CRIMSON, GOLD, GOLD_DARK, fountain, lightOf, limo, palm, searchlight, stanchions, topiarySheep,
 } from './casino-parts.ts';
 import {
   HEIGHT, layout, paintBulbs, pilasterNeon, pilasters, pylonNeon, pylonStar, roofNeon, signNeon, type Layout,
@@ -206,6 +206,8 @@ function modelCasino(m: FarmModel, size: number): void {
   shadows.push([C.x0, fy, C.x1 - C.x0, C.d, C.z + C.t]);
 
   for (const [x, y, a] of L.topiaries) topiarySheep(m, x, y, a, size === 2 ? 1.1 : 1.3, shadows);
+  const [cx0, cx1, cy1] = L.carpet, ry0 = fy + C.d + 0.05;
+  if (cy1 - 0.06 - ry0 > 0.15) stanchions(m, cx0 - 0.03, cx1 + 0.03, ry0, cy1 - 0.06);
   if (L.fountain) fountain(m, L.fountain[0], L.fountain[1], L.fountain[2], shadows);
   for (const [cx, cy, col] of L.cars) {
     car(m, cx, cy, false, col);

@@ -63,8 +63,8 @@ export function bulb(p: Painter, x: number, y: number, z: number, light: Light):
       dot(r * 3, 'rgba(255,232,170,0.42)');
       dot(r * 1.35, '#fffbe9');
     } else {
-      dot(r * 2.2, 'rgba(255,214,90,0.35)');
-      dot(r * 1.1, '#ffe676');
+      dot(r * 2.3, 'rgba(255,186,48,0.42)');
+      dot(r * 1.15, '#ffcf2e');
     }
   }
 }
@@ -255,6 +255,25 @@ export function fountain(m: FarmModel, cx: number, cy: number, r: number, shadow
 }
 
 // ---- Lights and vehicles ----------------------------------------------------------------------
+
+// Brass posts with velvet ropes either side of a carpet that runs along y, from y0 to y1.
+export function stanchions(m: FarmModel, x0: number, x1: number, y0: number, y1: number): void {
+  const n = Math.max(1, Math.round((y1 - y0) / 0.13));
+  for (const x of [x0, x1]) {
+    m.add(x - 0.015, y0 - 0.015, 0, x + 0.015, y1 + 0.015, 0.075, (p) => {
+      const lw = Math.max(1, p.B * 0.008), h = 0.065;
+      for (let i = 0; i < n; i++) {
+        const a = y0 + (y1 - y0) * i / n, b = y0 + (y1 - y0) * (i + 1) / n, m2 = (a + b) / 2;
+        if (p.B >= 48) p.strokePoly([x, a, h - 0.008, x, m2, h - 0.026, x, b, h - 0.008], p.col('#a3172b'), lw * 1.2, false);
+      }
+      for (let i = 0; i <= n; i++) {
+        const y = y0 + (y1 - y0) * i / n;
+        p.line(x, y, 0, x, y, h, p.col(GOLD_DARK), lw * 1.3);
+        p.disc(x, y, h, 0.012, p.col(GOLD));
+      }
+    });
+  }
+}
 
 // A searchlight on the roof at height z: a drum on a turntable, its lens lit at night.
 export function searchlight(m: FarmModel, x: number, y: number, z: number): void {

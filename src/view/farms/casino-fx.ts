@@ -42,8 +42,8 @@ function paintBeam(p: Painter, variant: number): void {
     g.closePath();
     g.fill();
   };
-  wedge(L, 0.04 * p.B, 0.34 * p.B, [[0, 'rgba(226,236,255,0.42)'], [0.4, 'rgba(214,228,255,0.2)'], [1, 'rgba(205,222,255,0)']]);
-  wedge(L * 0.75, 0.018 * p.B, 0.1 * p.B, [[0, 'rgba(246,250,255,0.6)'], [0.5, 'rgba(236,244,255,0.22)'], [1, 'rgba(230,240,255,0)']]);
+  wedge(L, 0.045 * p.B, 0.38 * p.B, [[0, 'rgba(228,238,255,0.5)'], [0.4, 'rgba(216,230,255,0.24)'], [1, 'rgba(205,222,255,0)']]);
+  wedge(L * 0.78, 0.02 * p.B, 0.11 * p.B, [[0, 'rgba(248,251,255,0.68)'], [0.5, 'rgba(236,244,255,0.26)'], [1, 'rgba(230,240,255,0)']]);
   const glare = g.createRadialGradient(bx, by, 0, bx, by, 0.13 * p.B);
   glare.addColorStop(0, 'rgba(255,255,255,0.95)');
   glare.addColorStop(0.4, 'rgba(235,244,255,0.5)');
@@ -159,14 +159,12 @@ export function casinoFx(f: FxFrame, out: FxItem[]): number {
 
   // The searchlights, faded in as the night deepens.
   const beam = Math.min(1, Math.max(0, (f.night - 0.2) / 0.5)), z = L.hall.h + 0.13;
-  if (beam > 0) {
-    L.lights.forEach(([x, y], i) => {
-      const [lean, swing, period, phase] = SWINGS[i % SWINGS.length];
-      const a = lean + swing * Math.sin(f.t * 2 * Math.PI / period + phase);
-      const v = Math.max(0, Math.min(BEAM_STEPS - 1.001, a / BEAM_STEP + (BEAM_STEPS - 1) / 2)), v0 = Math.floor(v), fr = v - v0;
-      prop(out, k++, x, y, z, beam * (1 - fr), propLook(BEAM, v0, 4, 0, 0));
-      if (fr > 0.02) prop(out, k++, x, y, z, beam * fr, propLook(BEAM, v0 + 1, 4, 0, 0));
-    });
+  for (let i = 0; beam > 0 && i < L.lights.length; i++) {
+    const [x, y] = L.lights[i], [lean, swing, period, phase] = SWINGS[i % SWINGS.length];
+    const a = lean + swing * Math.sin(f.t * 2 * Math.PI / period + phase);
+    const v = Math.max(0, Math.min(BEAM_STEPS - 1.001, a / BEAM_STEP + (BEAM_STEPS - 1) / 2)), v0 = Math.floor(v), fr = v - v0;
+    prop(out, k++, x, y, z, beam * (1 - fr), propLook(BEAM, v0, 4, 0, 0));
+    if (fr > 0.02) prop(out, k++, x, y, z, beam * fr, propLook(BEAM, v0 + 1, 4, 0, 0));
   }
   return k;
 }
