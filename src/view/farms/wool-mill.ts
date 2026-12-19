@@ -1,9 +1,9 @@
 /* The Wool Mill (3.3), an ordinary result of a sheep farm's trading that replaces the farm on the
    same plot. One look ("Built"), in each farm size:
      2x2  a brick weaving shed with a sawtooth roof, a loading dock stacked with wool bales, a
-          flatbed truck loaded with more, and pallets of bales beside the shed
-     3x3  a bigger shed, a two-story office and engine house, a round brick chimney, and the truck
-          backed up to the dock
+          flatbed truck backed up to it with more, a car, and pallets of bales beside the shed
+     3x3  a bigger shed, a two-story office and engine house, a round brick chimney, and the same
+          busy dock
      4x4  the shed beside a three-story spinning block with a water tank on its roof, a taller
           chimney, cars in the yard and bales on the dock, the truck and the pallets
    The entrance and the dock face the road on the south side (+y) at facing 0. At night the
@@ -39,7 +39,7 @@ function layout(size: number): Layout {
     hall: { x: 0.14, y: 0.14, w: 1.4, d: 1.0, h: 0.5, teeth: 3, th: 0.2 },
     entry: ['hall', 0.3], dock: [0.74, 1.5, 0.2], doors: [0.94, 1.3], open: 1,
     dockBales: [[0.78, 3, 2]], pallets: [[1.66, 0.24, 2, 2], [1.66, 0.6, 2, 1]],
-    truck: [0.2, 1.58, true, '#3f7fd6', 2], cars: [], lights: [[1.86, 1.84]], drive: [0.66, 1.56],
+    truck: [1.19, 1.36, false, '#3f7fd6', 2], cars: [[0.55, 1.56, '#e8b23a']], lights: [[1.86, 1.84]], drive: [0.66, 1.56],
   };
   if (size === 3) return {
     hall: { x: 0.14, y: 0.16, w: 1.9, d: 1.4, h: 0.55, teeth: 4, th: 0.22 },
@@ -204,7 +204,9 @@ function modelWoolMill(m: FarmModel, size: number): void {
   const L = layout(size), H = L.hall, fy = H.y + H.d, [d0, d1, dd] = L.dock, shadows: ShadowBox[] = [];
   const openAt = L.doors[L.open];
   ground(m, size, 0.04, CONCRETE, (p) => {
-    p.flat(0.06, fy, 0.004, size - 0.12, size - 0.18 - fy, p.col(ASPHALT));
+    const ax0 = Math.min(L.drive[0], d0) - 0.06, ax1 = Math.max(L.drive[1], d1) + 0.06;
+    p.flat(ax0, fy, 0.004, ax1 - ax0, size - 0.16 - fy, p.col(ASPHALT));
+    for (const [cx, cy] of L.cars) p.flat(cx - 0.17, cy - 0.19, 0.0042, 0.34, 0.38, p.col(ASPHALT));
     p.flat(0.04, size - 0.16, 0.004, size - 0.08, 0.12, p.col(GRASS));
     p.flat(L.drive[0], size - 0.17, 0.0045, L.drive[1] - L.drive[0], 0.13, p.col(ASPHALT));
     p.flat(d0, fy + dd + 0.015, 0.005, d1 - d0, 0.018, p.col(YELLOW));

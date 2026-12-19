@@ -328,3 +328,14 @@ export function picnicTable(m: FarmModel, cx: number, cy: number, alongX: boolea
   for (const s of [-1, 1]) piece(alongX ? cx : cx + s * off, alongX ? cy + s * off : cy, alongX ? L : B, alongX ? B : L, 0.04);
   piece(cx, cy, alongX ? L : W, alongX ? W : L, 0.07);
 }
+
+// A coin-operated feed dispenser on a post: a red box with a glass globe of feed on top.
+export function feedMachine(m: FarmModel, x: number, y: number): void {
+  m.add(x - 0.035, y - 0.035, 0, x + 0.035, y + 0.035, 0.22, (p) => {
+    p.line(x, y, 0, x, y, 0.11, p.col('#5b5f66'), Math.max(1, p.B * 0.01));
+    p.box(x - 0.03, y - 0.03, 0.1, 0.06, 0.06, 0.05, '#d64545', { top: '#e05a52' });
+    p.blob(x, y, 0.18, 0.032, '#cfe6ee');
+    p.blob(x - 0.008, y + 0.004, 0.17, 0.02, '#b98a4e');
+    p.blob(x - 0.012, y - 0.004, 0.19, 0.01, '#ffffff');
+  });
+}

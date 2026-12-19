@@ -1,8 +1,8 @@
 /* The Petting Farm (3.3), an ordinary result of a sheep farm's trading that replaces the farm on
    the same plot. One look ("Built"), in each farm size:
      2x2  a low white fence with string lights, an arch over the gate with a painted sheep on its
-          board, a small red barn, a gift shack with a striped awning, a picnic table, hay, and a
-          few sheep and lambs
+          board, a coin-op feed dispenser, a small red barn, a gift shack with a striped awning, a
+          picnic table, hay, and a few sheep and lambs
      3x3  the same with a bigger barn, a shade tree, two picnic tables and more of the flock
      4x4  also a pond, a little pen of lambs, a second tree and three picnic tables
    The gate is in the middle of the south side (+y) at facing 0. At night the string lights, the
@@ -10,7 +10,7 @@
 import { mulberry32 } from '../../core/util.js';
 import { barn, flowerDots, gate, hayStack, pasture, pond, trough, type BarnOpts, type ShadowBox } from './farm-parts.ts';
 import { ART, FarmModel, paintParts, type FarmArt } from './model.ts';
-import { gateArch, giftShack, picnicTable, whiteFence, type ShackOpts } from './outcome-parts.ts';
+import { feedMachine, gateArch, giftShack, picnicTable, whiteFence, type ShackOpts } from './outcome-parts.ts';
 import { drawSheep, type Pose } from './sheep.ts';
 
 const FENCE = 0.08, GATE_W = 0.34;
@@ -45,7 +45,7 @@ function layout(size: number): Layout {
     shack: { x: 1.86, y: 1.86, w: 0.42, d: 0.28, ...SHACK },
     hay: [[2.2, 0.2, true, 3], [2.68, 0.4, false, 2]], tables: [[0.5, 2.3, true], [0.92, 2.6, true]],
     trough: [1.02, 0.42, false], trees: [[2.6, 1.3, 0.95]],
-    sheep: 5, lambs: 3, penLambs: 0,
+    sheep: 6, lambs: 3, penLambs: 0,
     paths: [[1.5, 2.92, 1.5, 1.4], [1.5, 1.4, 0.53, 0.82], [1.5, 2.32, 2.07, 2.22], [1.5, 2.46, 0.9, 2.46]],
   };
   return {
@@ -53,7 +53,7 @@ function layout(size: number): Layout {
     shack: { x: 2.44, y: 2.66, w: 0.46, d: 0.3, ...SHACK },
     hay: [[3.2, 0.22, true, 3], [3.62, 0.5, false, 2]], tables: [[0.55, 3.0, true], [1.0, 3.3, true], [0.55, 3.58, true]],
     trough: [1.16, 0.5, false], trees: [[3.55, 2.3, 1.0], [0.4, 1.9, 0.9]], pond: [2.95, 1.45, 0.36], pen: [1.4, 0.3, 2.3, 0.95],
-    sheep: 7, lambs: 2, penLambs: 3,
+    sheep: 8, lambs: 3, penLambs: 3,
     paths: [[2.0, 3.92, 2.0, 1.4], [2.0, 1.4, 0.6, 0.92], [2.0, 3.12, 2.67, 3.04], [2.0, 3.3, 1.0, 3.3]],
   };
 }
@@ -62,13 +62,14 @@ function layout(size: number): Layout {
 function obstacles(size: number, L: Layout): Rect[] {
   const b = L.barn, s = L.shack, out: Rect[] = [[b.x, b.y, b.w, b.d + 0.08], [s.x, s.y, s.w, s.d + 0.1]];
   for (const [x, y, along] of L.hay) out.push(along ? [x, y, 0.36, 0.075] : [x, y, 0.075, 0.36]);
-  for (const [x, y, along] of L.tables) out.push(along ? [x - 0.12, y - 0.12, 0.24, 0.24] : [x - 0.12, y - 0.12, 0.24, 0.24]);
+  for (const [x, y] of L.tables) out.push([x - 0.12, y - 0.12, 0.24, 0.24]);
   const [tx, ty, ta] = L.trough;
   out.push(ta ? [tx, ty, 0.26, 0.08] : [tx, ty, 0.08, 0.26]);
   for (const [x, y] of L.trees) out.push([x - 0.08, y - 0.08, 0.16, 0.16]);
   if (L.pond) out.push([L.pond[0] - L.pond[2], L.pond[1] - L.pond[2], 2 * L.pond[2], 2 * L.pond[2]]);
   if (L.pen) out.push([L.pen[0] - 0.05, L.pen[1] - 0.05, L.pen[2] - L.pen[0] + 0.1, L.pen[3] - L.pen[1] + 0.1]);
   out.push([size / 2 - GATE_W / 2 - 0.06, size - FENCE - 0.4, GATE_W + 0.12, 0.4]);
+  out.push([size / 2 - 0.3, size - FENCE - 0.27, 0.1, 0.1]);
   return out;
 }
 
@@ -132,6 +133,7 @@ function modelPettingFarm(m: FarmModel, size: number): void {
   for (const [x, y, along, rows] of L.hay) hayStack(m, x, y, along, rows);
   for (const [x, y, along] of L.tables) picnicTable(m, x, y, along);
   trough(m, L.trough[0], L.trough[1], L.trough[2]);
+  feedMachine(m, gx - 0.25, f1 - 0.22);
   if (L.pond) pond(m, L.pond[0], L.pond[1], L.pond[2], seed);
   for (const [x, y, s] of L.trees) {
     const r = 0.17 * s;
