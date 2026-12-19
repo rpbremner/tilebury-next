@@ -32,7 +32,7 @@ export const HALF_A_DUET_SONGBOOK: ItemArt = {
     rag.push(0.052, 0.027);
     backPoly(p, at, z3 + 0.0005, rag, p.col('#d8c49a'));
     if (p.B * k >= 72) {
-      const w = Math.max(0.6, p.B * 0.0028 * k);
+      const w = Math.max(1, p.B * 0.0028 * k);
       for (const u of [-0.002, 0.005, 0.012]) backLine(p, at, u, -0.033, z3 + 0.0006, u, 0.03, z3 + 0.0006, p.col('#e2c26a'), w);
     }
     backPoly(p, at, z3 + 0.001, [-0.036, -0.03, -0.014, -0.03, -0.014, -0.004, -0.036, -0.004], p.rgba('#e8403c', 0.9));
@@ -142,11 +142,11 @@ export const EMPTIED_RENT_ENVELOPE: ItemArt = {
     const face: number[] = [-0.051, 0, z0 + 0.003 * k, 0.051, 0, z0 + 0.003 * k];
     for (let i = 0; i <= 10; i++) face.push(0.051 - i * 0.0102, 0, top - 0.003 * k + (i % 2 ? 0.003 : -0.001) * k);
     backPoly3(p, at, face, p.col('#fbfaf6', shade + 0.08));
-    if (p.B * k >= 72) {
+    if (p.B * k >= 48) {
       backLine(p, at, -0.045, 0, top - 0.004 * k, 0.045, 0, top - 0.004 * k, p.col('#4a5466'), Math.max(1, p.B * 0.005 * k));
       const g = p.g as CanvasRenderingContext2D;
       g.lineCap = 'round';
-      const w = Math.max(0.8, p.B * 0.004 * k);
+      const w = Math.max(1, p.B * 0.004 * k);
       for (let i = 0; i < 6; i++) {
         const u0 = -0.03 + i * 0.009, u1 = u0 + 0.009;
         backLine(p, at, u0, 0, z + (0.016 + (i % 2) * 0.006) * k, u1, 0, z + (0.016 + ((i + 1) % 2) * 0.006) * k, p.col('#2d55b8'), w);
@@ -229,10 +229,8 @@ export const BACKYARD_TELESCOPE: ItemArt = {
     if (!nearer(p, at, 0.07, 0, 0, 0)) tube.reverse();
     if (!legsNear) legs();
     for (const part of tube) part();
-    if (p.B * k >= 72) {
-      backPoly(p, at, zc + r * 0.95, [-0.034, -0.011, -0.006, -0.011, -0.006, 0.011, -0.034, 0.011], p.col('#f6efdc'));
-      backPoly(p, at, zc + r * 0.96, [-0.032, -0.008, -0.024, -0.008, -0.024, 0.008, -0.032, 0.008], p.rgba('#c43a32', 0.8));
-    }
+    if (p.B * k >= 72) backPoly(p, at, zc + r * 0.95, [-0.034, -0.011, -0.006, -0.011, -0.006, 0.011, -0.034, 0.011], p.col('#f6efdc'));
+    if (p.B * k >= 120) backPoly(p, at, zc + r * 0.96, [-0.032, -0.008, -0.024, -0.008, -0.024, 0.008, -0.032, 0.008], p.rgba('#c43a32', 0.8));
     if (legsNear) legs();
   },
 

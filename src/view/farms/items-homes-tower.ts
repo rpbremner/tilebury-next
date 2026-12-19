@@ -2,7 +2,7 @@
    Satellite Dish and Denied-Floor Lease Rider. */
 import { ITEM_ART, INK, iconShadow, onBack, textLines, type ItemArt } from './item-model.ts';
 import {
-  backBox, backLine, backPoly, backRod, drumstick, fillStroke, hoofSmear, linear, nearer, roundRectPath,
+  backBox, backLine, backRod, drumstick, fillStroke, hoofSmear, linear, nearer, roundRectPath,
 } from './items-homes-kit.ts';
 
 // A gold paper clip, centered at (0, 0) and pointing up, h units long.
@@ -34,8 +34,8 @@ export const PENTHOUSE_NOISE_WAIVER: ItemArt = {
     const at = onBack(x, y, angle, k * 1.2);
     const z1 = z + 0.003 * k;
     backBox(p, at, -0.056, -0.033, 0.056, 0.033, z, z1, '#e6dcc0', '#f8f1df');
-    if (p.B * k >= 72) {
-      const w = Math.max(0.6, p.B * 0.0025 * k);
+    if (p.B * k >= 96) {
+      const w = Math.max(1, p.B * 0.0025 * k);
       for (let i = 0; i < 4; i++) {
         const u = 0.03 - i * 0.014;
         backLine(p, at, u, -0.024, z1 + 0.0003, u, 0.012 - (i % 2) * 0.01, z1 + 0.0003, p.rgba('#6e6450', 0.55), w);
@@ -219,13 +219,20 @@ export const DENIED_FLOOR_LEASE_RIDER: ItemArt = {
     const z1 = z + 0.003 * k, z2 = z1 + 0.005 * k;
     backBox(p, at, -0.052, -0.036, 0.052, 0.036, z, z1, '#e6dcc0', '#f8f1df');
     backBox(p, at, -0.04, -0.019, 0.04, 0.019, z1, z2, '#b8892f', '#e2b64e');
-    if (p.B * k >= 72) {
+    // Two columns of buttons where each is bigger than a pixel; below that, the columns as light
+    // stripes. The empty socket shows either way.
+    if (p.B * k >= 160) {
       for (let i = 0; i < 5; i++) {
         for (const v of [-0.008, 0.008]) {
           const [bx, by] = at(0.028 - i * 0.014, v), empty = i === 2 && v < 0;
-          p.disc(bx, by, z2 + 0.0004, 0.0042 * k, p.col(empty ? '#1b1712' : '#f4ead0'));
+          p.disc(bx, by, z2 + 0.0004, 0.005 * k, p.col(empty ? '#1b1712' : '#f4ead0'));
         }
       }
+    } else if (p.B * k >= 72) {
+      const w = Math.max(1, p.B * 0.007 * k);
+      for (const v of [-0.008, 0.008]) backLine(p, at, -0.03, v, z2 + 0.0004, 0.03, v, z2 + 0.0004, p.col('#f4ead0'), w);
+      const [sx, sy] = at(0, -0.008);
+      p.disc(sx, sy, z2 + 0.0006, Math.max(0.0065 * k, 0.9 / p.S), p.col('#1b1712'));
     }
   },
 

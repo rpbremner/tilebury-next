@@ -28,7 +28,7 @@ export const HALLWAY_PRACTICE_PAD: ItemArt = {
     const [cx, cy] = at(0, 0), h = 0.012 * k;
     p.cylinder(cx, cy, z, z + h, 0.05 * k, '#9aa1ab');
     p.disc(cx, cy, z + h + 0.0005, 0.04 * k, p.col('#1e2025'));
-    if (p.B * k >= 96) {
+    if (p.B * k >= 140) {
       for (const [u, v] of [[-0.018, -0.012], [-0.02, 0.012]]) {
         const [hx, hy] = at(u, v);
         p.disc(hx, hy, z + h + 0.001, 0.0055 * k, p.rgba('#b8bcc6', 0.5));
@@ -98,15 +98,15 @@ export const LANDLORDS_RENT_LEDGER: ItemArt = {
     }
     backPoly3(p, at, [-0.047, -0.039, zo, 0.047, -0.039, zo, 0.047, 0, zg, -0.047, 0, zg], p.col('#d6e8cf', 1.02));
     backPoly3(p, at, [-0.047, 0, zg, 0.047, 0, zg, 0.047, 0.039, zo, -0.047, 0.039, zo], p.col('#d6e8cf', 0.9));
-    if (p.B * k >= 72) {
-      const w = Math.max(0.6, p.B * 0.0025 * k);
+    if (p.B * k >= 96) {
+      const w = Math.max(1, p.B * 0.0025 * k);
       for (const v of [-0.03, -0.012, 0.012, 0.03]) {
         const zl = zg + (zo - zg) * Math.abs(v) / 0.039 + 0.0004;
         backLine(p, at, -0.044, v, zl, 0.044, v, zl, p.rgba(Math.abs(v) > 0.02 ? '#c0393b' : '#5a86b8', 0.85), w);
       }
-      backLine(p, at, 0.01, 0.034, zo, 0.034, 0.036, zo, p.col('#c0393b'), Math.max(0.8, p.B * 0.004 * k));
+      backLine(p, at, 0.01, 0.034, zo, 0.034, 0.036, zo, p.col('#c0393b'), Math.max(1, p.B * 0.004 * k));
     }
-    backLine(p, at, -0.047, 0, zg + 0.0004, 0.047, 0, zg + 0.0004, p.rgba('#5a3a2a', 0.6), Math.max(0.6, p.B * 0.003 * k));
+    backLine(p, at, -0.047, 0, zg + 0.0004, 0.047, 0, zg + 0.0004, p.rgba('#5a3a2a', 0.5), Math.max(1, p.B * 0.003 * k));
   },
 
   // A tall deep-red ledger lying open: tan leather corners, pale-green pages ruled in columns,
@@ -201,7 +201,7 @@ export const TENANT_HANDBOOK: ItemArt = {
     p.disc(kx, ky, z1 + 0.0005, 0.016 * k, p.col('#2f4f86'));
     p.disc(kx, ky, z1 + 0.0008, 0.013 * k, p.col('#fbfbf7'));
     if (p.B * k >= 96) {
-      const w = Math.max(0.6, p.B * 0.003 * k);
+      const w = Math.max(1, p.B * 0.003 * k);
       backLine(p, at, -0.014, -0.004, z1 + 0.001, -0.014, 0.006, z1 + 0.001, p.col('#2f4f86'), w);
       backLine(p, at, -0.014, -0.004, z1 + 0.001, -0.022, -0.004, z1 + 0.001, p.col('#2f4f86'), w);
     }
