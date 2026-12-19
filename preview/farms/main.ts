@@ -40,7 +40,9 @@ const SHORT: Readonly<Record<number, string>> = {
 
 // ---- The town ----------------------------------------------------------------------
 
-interface Bld { id: number; type: number; variant: number; x: number; y: number; size: number; facing: number; farm: boolean }
+// A building in the preview town. isFarm marks the plot showing the farm art (the game's own
+// building records carry farm state in a `farm` field instead).
+interface Bld { id: number; type: number; variant: number; x: number; y: number; size: number; facing: number; isFarm: boolean }
 const road = new Uint8Array(N * N), bld = new Int32Array(N * N), deco = new Uint8Array(N * N);
 let buildings: Bld[] = [];
 let farm!: Bld;
@@ -73,9 +75,9 @@ function buildTown(farmSize: number): void {
   for (let x = 12; x < N; x++) road[4 * N + x] = 1;
   let id = 1;
   for (const [x, y, type, variant] of PLACES) {
-    place({ id: id++, type, variant, x, y, size: BUILDINGS[type].size, facing: 0, farm: false });
+    place({ id: id++, type, variant, x, y, size: BUILDINGS[type].size, facing: 0, isFarm: false });
   }
-  farm = { id: id++, type: state.art, variant: 0, x: 3, y: 10 - farmSize, size: farmSize, facing: facingToward(2), farm: true };
+  farm = { id: id++, type: state.art, variant: 0, x: 3, y: 10 - farmSize, size: farmSize, facing: facingToward(2), isFarm: true };
   place(farm);
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -185,7 +187,7 @@ function nextItem(): CatalogItem {
 function nearest(type: number): { partner: Bld; route: NonNullable<ReturnType<typeof findRoute>> } | null {
   let best: { partner: Bld; route: NonNullable<ReturnType<typeof findRoute>> } | null = null;
   for (const b of buildings) {
-    if (b.farm || b.type !== type) continue;
+    if (b.isFarm || b.type !== type) continue;
     const route = findRoute(N, isRoad, gateTiles(farm), tilesBeside(b));
     if (route && (!best || route.length < best.route.length)) best = { partner: b, route };
   }
@@ -459,7 +461,7 @@ function drawGround(v: View & { T: number }, night: number): void {
     const shadow = new Path2D();
     for (const bl of buildings) {
       const va = rotRectX(r, N, bl.x, bl.y, bl.size), vb = rotRectY(r, N, bl.x, bl.y, bl.size);
-      const shapes = bl.farm ? farmShadowShapes(lookOf(bl), r) : buildingShadowShapes(buildingLook(bl), r) as number[][][];
+      const shapes = bl.isFarm ? farmShadowShapes(lookOf(bl), r) : buildingShadowShapes(buildingLook(bl), r) as number[][][];
       for (const hull of shapes) {
         shadow.moveTo(va + hull[0][0], vb + hull[0][1]);
         for (let k = 1; k < hull.length; k++) shadow.lineTo(va + hull[k][0], vb + hull[k][1]);
@@ -483,7 +485,7 @@ function farmStage(): number {
   return Math.min(state.stage, art.looks.length - 1);
 }
 function lookOf(bl: Bld): number {
-  return bl.farm ? farmLook(bl.type, bl.size, farmStage(), bl.facing) : buildingLook(bl);
+  return bl.isFarm ? farmLook(bl.type, bl.size, farmStage(), bl.facing) : buildingLook(bl);
 }
 
 // Seconds since the building's event (a launch) last began, or Infinity.
@@ -498,9 +500,9 @@ function startEvent(): void {
 
 // A building on view diagonal d, in half-tile column slices as scene.ts draws wide buildings.
 function emitBuilding(bl: Bld, a: number, b: number, d: number): void {
-  const art = bl.farm ? farmArt(bl.type) : null;
+  const art = bl.isFarm ? farmArt(bl.type) : null;
   const squash = art && art.squash ? art.squash(state.clock, bl.size) : 1;
-  const key = viewKey(lookOf(bl), state.rot), z = LAND_Z, scaleY = bl.farm ? growth(state.clock - farmBorn) * squash : 1;
+  const key = viewKey(lookOf(bl), state.rot), z = LAND_Z, scaleY = bl.isFarm ? growth(state.clock - farmBorn) * squash : 1;
   if (bl.size === 1) { list.sprite(key, LIGHT_LIT, a, b, z, d, 1, scaleY); return; }
   const center = a - b, back = a + b + 2 * (bl.size - 1) - d;
   if (back === 0) list.slice(key, LIGHT_LIT, a, b, z, d, scaleY, center - 1, center, 0);
