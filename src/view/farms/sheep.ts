@@ -8,10 +8,11 @@
    to make the trot bounce, so no extra sprites are needed for it. */
 import { LIGHT_DAY, lookFacing, lookStage, lookVariant, makeLook, spriteLight, spriteLook } from '../../core/look.ts';
 import { renderSprite } from '../sprites.js';
-import { drawCarried } from './items.ts';
+import { drawCarried, itemHeight } from './items.ts';
 import { ANIMAL, LOOK_ANIMAL, type Painter } from './model.ts';
 
 export const SHEEP_HEIGHT = 0.4;   // sprite height in world units, as a vehicle's
+const BACK_Z = 0.152;              // the top of a standing sheep's back at full scale
 
 // The view-space shadow offset per unit of height in sprites.js (not exported there).
 const SHADOW_DX = 0.3, SHADOW_DY = -0.45;
@@ -127,7 +128,7 @@ export function drawSheep(p: Painter, x: number, y: number, z0: number, angle: n
   });
   if (style.carry) {
     const item = style.carry;
-    pieces.push({ key: depth(-0.01, 0) + 0.155, draw: () => drawCarried(p, item, wx(-0.008, 0), wy(-0.008, 0), z0 + (0.152 - drop) * k, angle, k) });
+    pieces.push({ key: depth(-0.01, 0) + 0.155, draw: () => drawCarried(p, item, wx(-0.008, 0), wy(-0.008, 0), z0 + (BACK_Z - drop) * k, angle, k) });
   }
   pieces.sort((a, b) => a.key - b.key);
   for (const piece of pieces) piece.draw();
@@ -144,9 +145,11 @@ export function paintTrottingSheep(p: Painter, dir: number, frame: number, carry
   drawSheep(p, 0.5, 0.5, 0, dirAngle(dir), { pose: 'trot', frame, carry });
 }
 
-// The sprite of an animal sprite key (LOOK_ANIMAL), as sprite-cache.ts paints the others.
+// The sprite of an animal sprite key (LOOK_ANIMAL), as sprite-cache.ts paints the others. A tall
+// item (a balloon on a string) makes the lead sheep's sprite taller to fit it.
 export function paintAnimalSprite(key: number, B: number): ReturnType<typeof renderSprite> {
   const look = spriteLook(key), night = spriteLight(key) !== LIGHT_DAY;
   const view = lookFacing(look), frame = lookStage(look), carry = lookVariant(look);
-  return renderSprite(B, 1, SHEEP_HEIGHT, (p) => paintTrottingSheep(p, view, frame, carry), night, false, carry, 0);
+  const height = carry ? Math.max(SHEEP_HEIGHT, BACK_Z + itemHeight(carry) + 0.03) : SHEEP_HEIGHT;
+  return renderSprite(B, 1, height, (p) => paintTrottingSheep(p, view, frame, carry), night, false, carry, 0);
 }

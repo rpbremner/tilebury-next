@@ -27,7 +27,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
   box-shadow: 0 8px 28px rgba(8, 14, 24, 0.28); backdrop-filter: blur(10px);
 }
-#controls { position: fixed; top: 12px; left: 12px; width: 268px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+#controls { position: fixed; top: 12px; left: 12px; width: 268px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 24px); overflow-y: auto; }
 #controls h1 { font-size: 15px; margin: 0; }
 #controls .sub { color: var(--muted); font-size: 12px; margin-top: -6px; }
 .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
@@ -41,6 +41,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .btn.primary { background: var(--accent); color: #0f1a1f; border-color: transparent; font-weight: 600; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 input[type=range] { width: 100%; accent-color: var(--accent); }
+select { width: 100%; font: inherit; font-size: 12px; color: var(--text); background: rgba(255,255,255,0.07); border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px; }
+select option, select optgroup { color: #17202b; background: #eef3f7; }
 .check { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
 #keys { color: var(--muted); font-size: 11px; line-height: 1.5; }
 kbd { border: 1px solid rgba(255,255,255,0.22); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; font: 600 10px/1.5 ui-monospace, Consolas, monospace; }
@@ -73,11 +75,13 @@ kbd { border: 1px solid rgba(255,255,255,0.22); border-bottom-width: 2px; border
 <div id="controls" class="panel">
   <h1>Farms and the flock</h1>
   <div class="sub">Art preview for Tilebury. Gameplay here is a stand-in.</div>
-  <div class="row"><div class="seg" id="mode"><button data-v="town" class="on">Town</button><button data-v="gallery">All looks</button></div></div>
+  <div class="row"><div class="seg" id="mode"><button data-v="town" class="on">Town</button><button data-v="gallery">All looks</button><button data-v="items">Items</button></div></div>
+  <div class="row hidden" id="pageRow"><div class="label">Items from</div><div class="seg" id="page"><button data-v="0" class="on" title="House, Apartments, Tower Block">Homes</button><button data-v="1" title="Shop, Office Tower, Shopping Mall">Shops</button><button data-v="2" title="Factory, Park, Town Hall">Works</button><button data-v="3" title="Police Station, Fire Station, Stadium">Services</button></div></div>
   <div class="row"><div class="label">Building</div><div class="seg wrap" id="art"></div></div>
   <div class="row"><div class="label">Size</div><div class="seg" id="size"><button data-v="2">2x2</button><button data-v="3" class="on">3x3</button><button data-v="4">4x4</button></div></div>
   <div class="row" id="stageRow"><div class="label">Look</div><div class="seg" id="stage"></div></div>
   <div class="row"><button class="btn primary" id="send">Send the flock to the Shop</button></div>
+  <div class="row"><div class="label">Trade for</div><select id="tradeFor"></select></div>
   <label class="check"><input type="checkbox" id="auto" checked> Trade again every few seconds</label>
   <div class="row"><div class="label">Becomes</div><div class="seg wrap" id="becomes"></div></div>
   <div class="row"><button class="btn" id="transform">Transform the farm</button><button class="btn primary hidden" id="event"></button></div>
@@ -89,7 +93,7 @@ kbd { border: 1px solid rgba(255,255,255,0.22); border-bottom-width: 2px; border
   </div>
   <div class="row"><div class="label">Zoom <span id="zoomVal"></span></div><div class="seg" id="zoom"><button data-v="40">Normal</button><button data-v="80" class="on">Close</button><button data-v="140">Closest</button></div></div>
   <div class="row"><div class="label">Speed</div><div class="seg" id="speed"><button data-v="0">Pause</button><button data-v="1" class="on">1x</button><button data-v="2">2x</button><button data-v="4">4x</button></div></div>
-  <div id="keys"><kbd>Q</kbd> <kbd>E</kbd> turn, <kbd>+</kbd> <kbd>-</kbd> or wheel zoom, drag to move, <kbd>F</kbd> send the flock, <kbd>G</kbd> all looks</div>
+  <div id="keys"><kbd>Q</kbd> <kbd>E</kbd> turn, <kbd>+</kbd> <kbd>-</kbd> or wheel zoom, drag to move, <kbd>F</kbd> send the flock, <kbd>G</kbd> all looks, <kbd>I</kbd> items</div>
 </div>
 
 <div id="barn" class="panel">

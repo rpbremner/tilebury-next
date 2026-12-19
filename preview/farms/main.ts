@@ -2,9 +2,11 @@
    the ground and roads painted here as render.js paints them, and the buildings, trees, cars,
    farm and flock through the game's own frame list, canvas back end and sprite art. Nothing in
    the game is changed. The gameplay is a stand-in: the farm's look is picked by hand, and the
-   flock trades with the Shop when asked. Build it into one HTML file that opens from disk with
-   `node preview/farms/build.ts`. */
+   flock trades when asked, for each of the catalog's items in turn (or the one picked), with a
+   building of the kind the item comes from. Build it into one HTML file that opens from disk
+   with `node preview/farms/build.ts`. */
 import { BT, LAND_Z, ZK } from '../../src/core/config.js';
+import { BUILDINGS } from '../../src/core/catalog.ts';
 import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, lookSize, spriteLook, vehicleLook, viewKey, viewSprite } from '../../src/core/look.ts';
 import { clamp, hash01, hexRgb, mixRgb, rgbCss, rotRectX, rotRectY, rotX, rotY, scaleRgb, unrotRectX, unrotRectY, unrotX, unrotY } from '../../src/core/util.js';
 import { DIRS } from '../../src/core/world.js';
@@ -18,17 +20,17 @@ import { ART, STAGE, type FxItem } from '../../src/view/farms/model.ts';
 import { flockSize } from '../../src/view/farms/sheep-farm.ts';
 import { sheepLook, trotBob } from '../../src/view/farms/sheep.ts';
 import { CHANGE, changeDust, planChange, sampleChange, type Change } from '../../src/view/farms/transform.ts';
+import { CATALOG_ITEMS, ITEM_PAGES, type CatalogItem } from './items-catalog.ts';
 
 const N = 20;
 const GRASS = ['#9dd068', '#95cb62', '#8dc55d'];          // the first of render.js's GRASS_COLORS
 const SKY_DAY = ['#b9dff1', '#e9f4ef'], SKY_NIGHT = ['#0a1330', '#1b2848'];
 const SOIL = ['#7a5a3c', '#5e442d'];
 const FARM_NAME = 'Meadowbank Farm';
-// The Shop's first item in the approved starter catalog (sheep-trading-content.md).
-const FIDDLE = {
-  art: ITEM_ART.SECONDHAND_FIDDLE, name: 'Secondhand Fiddle',
-  note: 'Pawn tag: "Sold by the bride, the morning after. No returns."',
-};
+// A building's name as the game's catalog gives it (the item catalog's Tower Block is the
+// game's High-Rise).
+function buildingName(type: number): string { return BUILDINGS[type].name; }
+function catalogItem(art: number): CatalogItem { return CATALOG_ITEMS.find((c) => c.art === art)!; }
 // Short names for the building picker.
 const SHORT: Readonly<Record<number, string>> = {
   [ART.SHEEP_FARM]: 'Sheep', [ART.CROP_FARM]: 'Crops', [ART.LIVESTOCK_FARM]: 'Livestock',
@@ -42,7 +44,6 @@ interface Bld { id: number; type: number; variant: number; x: number; y: number;
 const road = new Uint8Array(N * N), bld = new Int32Array(N * N), deco = new Uint8Array(N * N);
 let buildings: Bld[] = [];
 let farm!: Bld;
-let shop!: Bld;
 
 const PLACES: readonly (readonly [number, number, number, number])[] = [
   [7, 9, BT.PARK, 1], [8, 9, BT.HOUSE, 0], [9, 9, BT.HOUSE, 3], [10, 9, BT.HOUSE, 1], [11, 9, BT.SHOP, 3],
@@ -52,10 +53,9 @@ const PLACES: readonly (readonly [number, number, number, number])[] = [
   [13, 11, BT.HOUSE, 1], [14, 11, BT.HOUSE, 3], [15, 11, BT.HOUSE, 0], [16, 11, BT.PARK, 3], [17, 11, BT.TOWNHALL, 0],
   [13, 14, BT.HOUSE, 2], [14, 14, BT.SHOP, 0], [15, 14, BT.SHOP, 2], [16, 14, BT.HOUSE, 5], [17, 14, BT.APARTMENT, 1],
   [13, 16, BT.HOUSE, 3], [14, 16, BT.HOUSE, 1], [15, 16, BT.PARK, 0], [16, 16, BT.HOUSE, 0], [17, 16, BT.HOUSE, 3],
+  // One of each other kind of building that trade items come from.
+  [14, 5, BT.MALL, 0], [17, 5, BT.TOWER, 1], [6, 13, BT.FIRE, 0], [9, 13, BT.POLICE, 0], [5, 16, BT.FACTORY, 1], [7, 16, BT.STADIUM, 0],
 ];
-const SIZES: Readonly<Record<number, number>> = {
-  [BT.OFFICE]: 2, [BT.TOWNHALL]: 2,
-};
 
 function isRoad(x: number, y: number): boolean { return x >= 0 && y >= 0 && x < N && y < N && road[y * N + x] === 1; }
 
@@ -69,12 +69,11 @@ function buildTown(farmSize: number): void {
   buildings = [];
   for (let x = 0; x < N; x++) road[10 * N + x] = 1;
   for (let y = 3; y < N; y++) road[y * N + 12] = 1;
-  for (let x = 12; x < N; x++) road[15 * N + x] = 1;
+  for (let x = 5; x < N; x++) road[15 * N + x] = 1;
+  for (let x = 12; x < N; x++) road[4 * N + x] = 1;
   let id = 1;
   for (const [x, y, type, variant] of PLACES) {
-    const b: Bld = { id: id++, type, variant, x, y, size: SIZES[type] || 1, facing: 0, farm: false };
-    place(b);
-    if (type === BT.SHOP && x === 14 && y === 14) shop = b;
+    place({ id: id++, type, variant, x, y, size: BUILDINGS[type].size, facing: 0, farm: false });
   }
   farm = { id: id++, type: state.art, variant: 0, x: 3, y: 10 - farmSize, size: farmSize, facing: facingToward(2), farm: true };
   place(farm);
@@ -114,14 +113,19 @@ const sprites = new PreviewSprites();
 const backend = new CanvasBackend(makeGlowSprite(), makeFlameSprite());
 const list = new FrameList();
 const state = {
-  mode: 'town' as 'town' | 'gallery', art: ART.SHEEP_FARM as number, becomes: ART.WOOL_MILL as number,
+  mode: 'town' as 'town' | 'gallery' | 'items', art: ART.SHEEP_FARM as number, becomes: ART.WOOL_MILL as number,
   size: 3, stage: STAGE.GROWN as number, rot: 0, zoom: 80, targetZoom: 80, night: 0, speed: 1,
   camU: 0, camV: 0, auto: true, clock: 0,
+  page: 0,        // the items page shown
+  itemDir: -1,    // the direction the items page's sheep face, or -1 to turn them in turn
+  item: -1,       // the item the flock trades for, or -1 for each in turn
 };
 let W = 0, H = 0, dpr = 1;
 let trip: Trip | null = null, tripT = 0, dealt = false, autoWait = 1.5;
+let tripItem: CatalogItem = CATALOG_ITEMS[0], turnIndex = 0;
 const flock: SheepState[] = [];
-const barnItems = new Map<string, number>();
+// The barn: item art and how many, the most recent six (a farm changes by its sixth trade).
+const barnItems = new Map<number, number>();
 
 interface Puff { x: number; y: number; z: number; vx: number; vy: number; vz: number; r: number; a: number; life: number; max: number; floor: number; anchor: Bld | null }
 const puffs: Puff[] = [];
@@ -130,7 +134,7 @@ const cars: Car[] = [
   { x0: -0.5, y0: 10.5, x1: 20.5, y1: 10.5, t: 0.15, speed: 1.6, color: 1, dir: 1 },
   { x0: 20.5, y0: 10.5, x1: -0.5, y1: 10.5, t: 0.55, speed: 1.4, color: 4, dir: 3 },
   { x0: 12.5, y0: 2.5, x1: 12.5, y1: 20.5, t: 0.3, speed: 1.5, color: 0, dir: 2 },
-  { x0: 20.5, y0: 15.5, x1: 11.5, y1: 15.5, t: 0.7, speed: 1.2, color: 6, dir: 3 },
+  { x0: 20.5, y0: 15.5, x1: 4.5, y1: 15.5, t: 0.7, speed: 1.2, color: 6, dir: 3 },
 ];
 
 function resize(): void {
@@ -172,26 +176,52 @@ function caption(text: string): void {
   el.textContent = text;
 }
 
+// The item the flock trades for next: the one picked, or each in the catalog's order in turn.
+function nextItem(): CatalogItem {
+  return state.item > 0 ? catalogItem(state.item) : CATALOG_ITEMS[turnIndex % CATALOG_ITEMS.length];
+}
+
+// The nearest building by road of a kind, and the route to it.
+function nearest(type: number): { partner: Bld; route: NonNullable<ReturnType<typeof findRoute>> } | null {
+  let best: { partner: Bld; route: NonNullable<ReturnType<typeof findRoute>> } | null = null;
+  for (const b of buildings) {
+    if (b.farm || b.type !== type) continue;
+    const route = findRoute(N, isRoad, gateTiles(farm), tilesBeside(b));
+    if (route && (!best || route.length < best.route.length)) best = { partner: b, route };
+  }
+  return best;
+}
+
+function sendLabel(): void {
+  document.getElementById('send')!.textContent = `Send the flock to the ${buildingName(nextItem().building)}`;
+}
+
 function startTrip(): void {
   if (trip || change) return;
   if (state.art !== ART.SHEEP_FARM) { caption('Only sheep farms trade. Choose "Sheep" under Building.'); return; }
   if (state.stage !== STAGE.GROWN) { caption('Only a grown farm sends its flock to trade. Choose "Grown" first.'); return; }
-  const route = findRoute(N, isRoad, gateTiles(farm), tilesBeside(shop));
-  if (!route) { caption('No road from the farm to the Shop.'); return; }
-  trip = planTrip({ farm, partner: shop, route, count: flockSize(farm.size), item: FIDDLE.art });
+  const item = nextItem(), to = nearest(item.building);
+  if (!to) { caption(`No road from the farm to a ${buildingName(item.building)}.`); return; }
+  trip = planTrip({ farm, partner: to.partner, route: to.route, count: flockSize(farm.size), item: item.art });
+  tripItem = item;
+  if (state.item <= 0) turnIndex = (turnIndex + 1) % CATALOG_ITEMS.length;
   tripT = 0; dealt = false;
   caption('');
+  sendLabel();
 }
 
 function finishTrip(): void {
   trip = null;
-  barnItems.set(FIDDLE.name, (barnItems.get(FIDDLE.name) || 0) + 1);
+  const art = tripItem.art, count = (barnItems.get(art) || 0) + 1;
+  barnItems.delete(art);
+  barnItems.set(art, count);
+  while (barnItems.size > 6) barnItems.delete(barnItems.keys().next().value!);
   renderBarn();
   showTrade();
   const news = document.getElementById('news')!;
   news.classList.remove('hidden');
   document.getElementById('newsWhen')!.textContent = 'News';
-  document.getElementById('newsText')!.textContent = `Flock from ${FARM_NAME} traded with the Shop for ${FIDDLE.name}.`;
+  document.getElementById('newsText')!.textContent = `Flock from ${FARM_NAME} traded with the ${buildingName(tripItem.building)} for ${tripItem.name}.`;
   autoWait = 4;
 }
 
@@ -199,10 +229,10 @@ let tradeTimer = 0;
 function showTrade(): void {
   const icon = document.getElementById('tradeIcon') as HTMLCanvasElement, g = icon.getContext('2d')!;
   g.clearRect(0, 0, icon.width, icon.height);
-  g.drawImage(itemIcon(FIDDLE.art, icon.width), 0, 0);
-  document.getElementById('tradeName')!.textContent = FIDDLE.name;
-  document.getElementById('tradeNote')!.textContent = FIDDLE.note;
-  document.getElementById('tradeFrom')!.textContent = `From the Shop, for ${FARM_NAME}`;
+  g.drawImage(itemIcon(tripItem.art, icon.width), 0, 0);
+  document.getElementById('tradeName')!.textContent = tripItem.name;
+  document.getElementById('tradeNote')!.textContent = tripItem.note;
+  document.getElementById('tradeFrom')!.textContent = `From the ${buildingName(tripItem.building)}, for ${FARM_NAME}`;
   document.getElementById('trade')!.classList.remove('out');
   tradeTimer = 5;
 }
@@ -214,10 +244,9 @@ function renderBarn(): void {
   const ul = document.getElementById('barnList')!;
   ul.innerHTML = '';
   if (!barnItems.size) { ul.innerHTML = '<li class="empty">Nothing yet</li>'; return; }
-  for (const [name, count] of barnItems) {
-    const li = document.createElement('li');
-    const c = itemIcon(FIDDLE.art, 56);
-    li.appendChild(c);
+  for (const [item, count] of barnItems) {
+    const li = document.createElement('li'), name = catalogItem(item).name;
+    li.appendChild(itemIcon(item, 56));
     li.appendChild(document.createTextNode(count > 1 ? `${name} (${count})` : name));
     ul.appendChild(li);
   }
@@ -640,9 +669,10 @@ function drawGallery(night: number): void {
     }
     y += tall[k] * T + 30;
   }
-  // The flock's sprites, large: each direction trotting, and the lead sheep with the fiddle.
+  // The flock's sprites, large: each direction trotting, and the lead sheep with the item picked
+  // under Trade for (the fiddle if none).
   const frame = Math.floor(state.clock * 8) & 3, ST = Math.min(420, sheepRow * 1.9), base = H - 46;
-  const slots = 7, sw = aw / slots;
+  const slots = 7, sw = aw / slots, shown = state.item > 0 ? state.item : ITEM_ART.SECONDHAND_FIDDLE;
   const names = ['Trotting away, up right', 'Trotting down right', 'Trotting down left', 'Trotting away, up left'];
   for (let dir = 0; dir < 4; dir++) {
     const cx = left + sw * (dir + 0.5);
@@ -650,14 +680,14 @@ function drawGallery(night: number): void {
     label(names[(dir + state.rot) & 3], cx, base + 24, 11);
   }
   const cx5 = left + sw * 4.5;
-  drawDirect(sheepLook(1, frame, FIDDLE.art), cx5, base - 10 - ST / 4 - trotBob(frame) * ZK * ST, ST, night, LIGHT_DARK);
+  drawDirect(sheepLook(1, frame, shown), cx5, base - 10 - ST / 4 - trotBob(frame) * ZK * ST, ST, night, LIGHT_DARK);
   label('Lead sheep, coming home', cx5, base + 24, 11);
   // The same flock at the game's normal zoom.
   const cx6 = left + sw * 5.5;
   list.clear();
   for (let k = 0; k < 6; k++) {
     const f = (frame + k * 3) & 3;
-    list.sprite(viewKey(sheepLook(1, f, k === 0 ? FIDDLE.art : 0), state.rot), LIGHT_DARK, 0.6 - k * 0.22, 0, trotBob(f), 0, 1);
+    list.sprite(viewKey(sheepLook(1, f, k === 0 ? shown : 0), state.rot), LIGHT_DARK, 0.6 - k * 0.22, 0, trotBob(f), 0, 1);
   }
   const nv: View = { ox: cx6, oy: base - 40, hw: 20, hq: 10, zk: ZK * 40 };
   backend.begin(backCtx, sprites, nv, W, H, pickBucket(40 * dpr), 40 / pickBucket(40 * dpr), night, dpr);
@@ -665,8 +695,60 @@ function drawGallery(night: number): void {
   setScreen();
   label('The flock at normal zoom', cx6, base + 24, 11);
   const cx7 = left + sw * 6.5;
-  ctx.drawImage(itemIcon(FIDDLE.art, 200), cx7 - 55, base - 120, 110, 110);
+  ctx.drawImage(itemIcon(shown, 200), cx7 - 55, base - 120, 110, 110);
   label('Trade pop-up picture', cx7, base + 24, 11);
+}
+
+// ---- The items page: each item's pictures, a group of buildings at a time ----------------------
+
+const icons = new Map<string, HTMLCanvasElement>();
+function iconAt(art: number, css: number): HTMLCanvasElement {
+  const px = Math.round(css * dpr), id = `${art}:${px}`;
+  let c = icons.get(id);
+  if (!c) { c = itemIcon(art, px); icons.set(id, c); }
+  return c;
+}
+
+function text(t: string, x: number, y: number, size: number, weight = 600, align: CanvasTextAlign = 'left', muted = false): void {
+  const dark = state.night > 0.5;
+  ctx.font = `${weight} ${size}px system-ui, "Segoe UI", sans-serif`;
+  ctx.textAlign = align;
+  ctx.fillStyle = muted ? (dark ? '#8fa3b5' : '#5f707e') : (dark ? '#dfe8f0' : '#26333f');
+  ctx.fillText(t, x, y);
+}
+
+// Each item on the page: the pop-up picture at the pop-up's size and the barn list's, and the lead
+// sheep carrying it close up and at the game's normal zoom, facing each way in turn (or the way
+// set by the itemDir hook).
+function drawItems(night: number): void {
+  drawSky(night);
+  setScreen();
+  const page = ITEM_PAGES[clamp(state.page, 0, ITEM_PAGES.length - 1)];
+  const items = CATALOG_ITEMS.filter((c) => page.buildings.includes(c.building));
+  const left = 300, right = W - 262, top = 40, cols = 4, rows = Math.ceil(items.length / cols);
+  const cw = (right - left) / cols, ch = (H - top - 12) / rows;
+  text(page.title, left + 6, 27, 14);
+  const dir = state.itemDir >= 0 ? state.itemDir & 3 : Math.floor(state.clock / 2) & 3;
+  // A sheep fills little of its one-tile sprite, so the close-up's tile is wider than the card.
+  const big = clamp(Math.min(cw * 1.6, (ch - 150) * 2.6), 200, 480);
+  items.forEach((it, i) => {
+    const x0 = left + (i % cols) * cw, y0 = top + Math.floor(i / cols) * ch;
+    ctx.fillStyle = night > 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.45)';
+    ctx.beginPath();
+    ctx.roundRect(x0 + 4, y0 + 4, cw - 8, ch - 8, 10);
+    ctx.fill();
+    text(it.name, x0 + 14, y0 + 24, 12.5);
+    text(`${buildingName(it.building)}, ${it.lean}`, x0 + 14, y0 + 40, 11, 500, 'left', true);
+    ctx.drawImage(iconAt(it.art, 84), x0 + 12, y0 + 48, 84, 84);
+    ctx.drawImage(iconAt(it.art, 28), x0 + 110, y0 + 104, 28, 28);
+    text('pop-up', x0 + 54, y0 + 146, 10, 500, 'center', true);
+    text('barn', x0 + 124, y0 + 146, 10, 500, 'center', true);
+    const sx = x0 + cw * 0.5, sy = y0 + 150 + Math.min(ch - 160, big * 0.24);
+    drawDirect(sheepLook(dir, 0, it.art), sx, sy - big / 4, big, night, LIGHT_DARK);
+    const nx = x0 + cw - 34, ny = y0 + 118;
+    drawDirect(sheepLook(dir, 0, it.art), nx, ny - 10, 40, night, LIGHT_DARK);
+    text('normal zoom', nx, ny + 28, 10, 500, 'center', true);
+  });
 }
 
 // ---- Interface -------------------------------------------------------------------------------
@@ -683,7 +765,15 @@ function seg(id: string, onPick: (v: string) => void): (v: string) => void {
   return set;
 }
 
-const setMode = seg('mode', (v) => { state.mode = v as 'town' | 'gallery'; });
+const setMode = seg('mode', (v) => { state.mode = v as 'town' | 'gallery' | 'items'; showModeRows(); });
+function showModeRows(): void { document.getElementById('pageRow')!.classList.toggle('hidden', state.mode !== 'items'); }
+const setPage = seg('page', (v) => { state.page = Number(v); direct.clear(); });
+
+// The item the flock trades for: each in turn, or one picked from the list by building.
+const tradeFor = document.getElementById('tradeFor') as HTMLSelectElement;
+tradeFor.innerHTML = '<option value="-1">Each item in turn</option>' + [...new Set(CATALOG_ITEMS.map((c) => c.building))].map((type) =>
+  `<optgroup label="${buildingName(type)}">${CATALOG_ITEMS.filter((c) => c.building === type).map((c) => `<option value="${c.art}">${c.name}</option>`).join('')}</optgroup>`).join('');
+tradeFor.addEventListener('change', () => { state.item = Number(tradeFor.value); sendLabel(); });
 
 // The building in the farm's plot, and the looks it can be shown in.
 function chooseArt(art: number): void {
@@ -758,7 +848,8 @@ window.addEventListener('keydown', (e) => {
   else if (k === '+' || k === '=') zoomBy(1.25);
   else if (k === '-') zoomBy(0.8);
   else if (k === 'f') startTrip();
-  else if (k === 'g') { state.mode = state.mode === 'town' ? 'gallery' : 'town'; setMode(state.mode); }
+  else if (k === 'g') { state.mode = state.mode === 'gallery' ? 'town' : 'gallery'; setMode(state.mode); showModeRows(); }
+  else if (k === 'i') { state.mode = state.mode === 'items' ? 'town' : 'items'; setMode(state.mode); showModeRows(); }
 });
 canvas.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.15 : 0.87); }, { passive: false });
 let drag: { x: number; y: number } | null = null;
@@ -772,7 +863,8 @@ canvas.addEventListener('pointermove', (e) => {
 canvas.addEventListener('pointerup', () => { drag = null; });
 window.addEventListener('resize', resize);
 
-// Test hooks for scripted screenshots: tileburyPreview.set({...}), .send(), .transform() and .times().
+// Test hooks for scripted screenshots: tileburyPreview.set({...}), .send(), .transform(), .times(),
+// .items() (the catalog's items and their pages) and .leadAt() (where the lead sheep is now).
 (window as unknown as { tileburyPreview: object }).tileburyPreview = {
   set(o: Partial<typeof state> & { tripTime?: number; changeTime?: number; since?: number; center?: [number, number] }) {
     if (o.art !== undefined) state.art = o.art;
@@ -780,7 +872,9 @@ window.addEventListener('resize', resize);
     Object.assign(state, o);
     if (o.art !== undefined || o.stage !== undefined) chooseArt(state.art);
     if (o.since !== undefined) eventStart = state.clock - o.since;
-    if (o.mode) setMode(o.mode);
+    if (o.mode) { setMode(o.mode); showModeRows(); }
+    if (o.page !== undefined) { setPage(String(o.page)); direct.clear(); }
+    if (o.item !== undefined) { tradeFor.value = String(o.item); sendLabel(); }
     if (o.zoom !== undefined) state.targetZoom = o.zoom;
     if (o.center) centerOn(o.center[0], o.center[1]);
     if (o.tripTime !== undefined && trip) { tripT = o.tripTime; dealt = tripT >= dealTime(trip); }
@@ -796,6 +890,8 @@ window.addEventListener('resize', resize);
   info: () => { const a = farmArt(state.art); return { fx: !!a.fx, event: a.event ? a.event.label : null, length: a.event ? a.event.length : 0 }; },
   looks: () => farmArt(state.art).looks.slice(),
   times: () => (trip ? { arrive: trip.arrive, deal: dealTime(trip), total: tripDuration(trip), door: trip.door } : null),
+  items: () => CATALOG_ITEMS.map((c) => ({ art: c.art, name: c.name, building: buildingName(c.building), page: ITEM_PAGES.findIndex((p) => p.buildings.includes(c.building)) })),
+  leadAt: () => (trip && sampleTrip(trip, tripT, flock) ? [flock[0].x, flock[0].y] : null),
 };
 
 // ---- Main loop -----------------------------------------------------------------------------
@@ -804,6 +900,7 @@ resize();
 buildTown(state.size);
 centerOn(9, 11.8);
 chooseArt(state.art);
+sendLabel();
 let last = performance.now();
 function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
@@ -811,6 +908,7 @@ function frame(now: number): void {
   update(dt);
   mix = Math.round(NIGHT_MIX * state.night * 64) / 64;
   if (state.mode === 'town') drawTown(state.night);
+  else if (state.mode === 'items') drawItems(state.night);
   else drawGallery(state.night);
   setScreen();
   const dusk = Math.sin(Math.PI * clamp(state.night, 0, 1));
