@@ -18,7 +18,7 @@ import { LAB_PROPS, labFx, labStreetLights } from './lab-fx.ts';
 import { FENCE, FENCE_H, GATE_W, LAB_HEIGHT, PARAPET, labLayout, type LabLayout } from './lab-layout.ts';
 import {
   CONCRETE, CONCRETE_DARK, HAZARD, ROOF_GRAY, airHandler, antenna, boomBarrier, chainFence, dish, fanHousing, fenceSign,
-  gatehouse, loadingDoor, louver, sideDoor, softPuff, stack, tank, van,
+  gatehouse, loadingDoor, louver, plaque, sideDoor, softPuff, stack, tank, van,
 } from './lab-parts.ts';
 import { ART, FarmModel, paintParts, type FarmArt, type Painter } from './model.ts';
 import { allSides, car, ctx, ground, onWall, span, type Side } from './outcome-parts.ts';
@@ -56,6 +56,7 @@ function blockFace(L: LabLayout, size: number) {
     if (side === 's') {
       loadingDoor(p, side, plane, L.door, doorHalf(size), doorH(size));
       sideDoor(p, side, plane, L.pdoor);
+      plaque(p, side, plane, L.pdoor + 0.16, B.h - 0.25);
     }
   };
 }

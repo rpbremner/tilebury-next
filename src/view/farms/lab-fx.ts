@@ -130,6 +130,7 @@ function paintRoof(p: Painter, size: number): void {
   }
   const B = L.block;
   softPuff(p, B.x + o + B.w / 2, B.y + o + B.d / 2, 0.12, Math.max(B.w, B.d) * 0.55, '90,255,150', 0.12, 0.7);
+  softPuff(p, B.x + o + B.w / 2, B.y + o + B.d / 2, 0.3, Math.min(0.42, Math.max(B.w, B.d) * 0.3), '110,255,170', 0.1, 1.4);
 }
 
 // The antenna's warning light: a small red lamp by day, with a halo at night.
@@ -143,7 +144,7 @@ export const LAB_PROPS: readonly PropArt[] = [
   ...[2, 3, 4].map((size): PropArt => ({ type: LAB_PROP.FOG + size - 2, size: FOG_CANVAS, height: 0.15, paint: (p, v, f) => paintFog(p, size, v, f) })),
   { type: LAB_PROP.VENT, size: 1, height: 0.35, paint: (p, v) => paintVent(p, v) },
   { type: LAB_PROP.POOL, size: 6, height: 0.1, paint: (p, v) => paintPool(p, v) },
-  { type: LAB_PROP.ROOF, size: 4, height: 0.4, paint: (p, v) => paintRoof(p, v) },
+  { type: LAB_PROP.ROOF, size: 4, height: 0.9, paint: (p, v) => paintRoof(p, v) },
   { type: LAB_PROP.BEACON, size: 1, height: 0.25, paint: (p) => paintBeacon(p) },
 ];
 
@@ -173,8 +174,8 @@ export function labFx(f: FxFrame, out: FxItem[]): number {
     put(out, k++, size / 2, size / 2, B.h + 0.01, clamp(0.6 + 0.12 * Math.sin(f.t * 1.1) + 0.4 * hum, 0, 1), propLook(LAB_PROP.ROOF, size, size, 0, 0));
   }
   if (frac(f.t / BLINK) < 0.16 && (lit || f.night < 0.5)) {
-    const [ax, ay, ah] = L.antenna;
-    put(out, k++, ax, ay, B.h + ah + 0.03, 1, propLook(LAB_PROP.BEACON, 0, 1, 0, 0));
+    const A = L.antenna;
+    put(out, k++, A[0], A[1], B.h + A[2] + 0.03, 1, propLook(LAB_PROP.BEACON, 0, 1, 0, 0));
   }
   return k;
 }

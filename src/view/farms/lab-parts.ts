@@ -239,6 +239,22 @@ export function sideDoor(p: Painter, side: Side, plane: number, u: number): void
   p.wall(side, plane, u - 0.025, u + 0.025, 0.25, 0.285, on ? p.lit('#e9fff0') : p.col('#c9ccc4', shade));
 }
 
+// A wordless plaque high on a wall: a dark panel with a ring on it, the ring lit green at night.
+export function plaque(p: Painter, side: Side, plane: number, u: number, z: number): void {
+  const shade = p.shadeOf(side), on = p.night && p.lights;
+  p.wall(side, plane, u - 0.1, u + 0.1, z, z + 0.13, p.col('#3d4247', shade));
+  const ring = (r: number, fill: string) => {
+    const pts: number[] = [];
+    for (let k = 0; k < 14; k++) {
+      const a = k / 14 * Math.PI * 2, [x, y] = onWall(side, plane, u + Math.cos(a) * r);
+      pts.push(x, y, z + 0.065 + Math.sin(a) * r * 1.15);
+    }
+    p.poly(pts, fill);
+  };
+  ring(0.045, on ? p.lit('#8dffb6') : p.col('#9fd8b4', shade));
+  ring(0.026, p.col('#3d4247', shade));
+}
+
 // ---- Roof gear -------------------------------------------------------------------------------
 
 // An air handler on the roof: a gray box with a grille and a fan on top.
