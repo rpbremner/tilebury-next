@@ -209,8 +209,8 @@ export const DONOR_PLAQUE: ItemArt = {
     if (px >= 200) uLine(p, at, 0.036, 0.022, zt + 0.002 * k, 0.05, 0.03, zt + 0.002 * k, p.col('#2d3b6b'), pw(p, k, 0.003));
   },
 
-  // A beveled brass bench plaque with engraved lines, prised off (one screw hole is empty), and a
-  // sticky note from the parks clerk.
+  // A beveled brass bench plaque with engraved lines and a polished face, pried off (one screw
+  // hole is empty), and a sticky note from the parks clerk.
   icon(g, px) {
     g.save();
     g.lineJoin = 'round';
@@ -277,7 +277,7 @@ export const POND_INVENTORY: ItemArt = {
   art: ITEM_ART.DRAINED_POND_INVENTORY,
 
   // Lying flat: the brown clipboard, the clip forward, the page with its water stain behind and,
-  // close up, four ticked lines.
+  // closer up, its ticked lines.
   carry(p, x, y, z, angle, k) {
     const at = onBack(x, y, angle, k), px = p.B * k, h = 0.006 * k, zt = z + h;
     uBox(p, at, -0.074, -0.054, 0.074, 0.054, z, h, '#7f532c', '#ad7743');
