@@ -122,10 +122,24 @@ export function drawRocket(p: Painter, cx: number, cy: number, z0: number, R: Ro
       cyl(p, cx, cy, z0 + h * 0.79, z0 + h * 0.86, r * 1.03, WHITE, lit);
       cone(p, cx, cy, z0 + h * 0.86, z0 + h, r * 1.03, WHITE, lit);
       cone(p, cx, cy, z0 + h * 0.955, z0 + h, r * 1.03 * 0.32, RED, lit);
+      if (p.B * r >= 9) patch(p, cx, cy, z0 + h * 0.28, r, lit);
     },
   });
   pieces.sort((a, b) => a.key - b.key);
   for (const pc of pieces) pc.draw();
+}
+
+// The mission patch on the rocket's front, seen close up: a blue roundel with a white sheep.
+function patch(p: Painter, cx: number, cy: number, z: number, r: number, lit: boolean): void {
+  const g = ctx(p), sx = p.X(cx, cy) - r * p.S * 0.18, sy = p.Y(cx, cy, z) + r * p.S * 0.3, R = r * p.S * 0.42;
+  g.beginPath(); g.arc(sx, sy, R, 0, Math.PI * 2); g.fillStyle = tone(p, BAND, 0.95, lit); g.fill();
+  g.beginPath(); g.arc(sx, sy, R * 0.82, 0, Math.PI * 2); g.fillStyle = tone(p, '#1d3f80', 1, lit); g.fill();
+  g.fillStyle = tone(p, WHITE, 1, lit);
+  for (const [dx, dy, k] of [[-0.22, 0.02, 0.3], [0.05, -0.06, 0.34], [0.26, 0.03, 0.28], [-0.02, 0.12, 0.3]]) {
+    g.beginPath(); g.arc(sx + dx * R, sy + dy * R, k * R, 0, Math.PI * 2); g.fill();
+  }
+  g.fillStyle = tone(p, RING, 1, lit);
+  g.beginPath(); g.arc(sx + 0.5 * R, sy - 0.08 * R, 0.17 * R, 0, Math.PI * 2); g.fill();
 }
 
 // The exhaust under a rocket's base at (cx, cy, z): a white-hot core in a yellow and orange

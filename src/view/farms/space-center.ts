@@ -196,10 +196,10 @@ function padLights(f: FxFrame, L: Layout, out: FxItem[], k: number): number {
 function venting(f: FxFrame, L: Layout, out: FxItem[], k: number): number {
   const R = L.rocket, sz = f.size / 3, gust = 0.55 + 0.45 * Math.max(0, Math.sin(f.t * 0.8));
   const vx = R.cx + R.r * 1.05, vz = L.mountH + R.h * 0.62;
-  for (let i = 0; i < 5; i++) {
-    const ph = frac(f.t * 0.42 + i / 5), age = ph * 2.4;
-    k = put(out, k, 'smoke', vx + age * 0.17 * sz, R.cy - age * 0.12 * sz, vz - age * 0.09,
-      0.7 * gust * (1 - ph) * smoothstep(0, 0.06, ph), (0.05 + age * 0.065) * sz);
+  for (let i = 0; i < 6; i++) {
+    const ph = frac(f.t * 0.42 + i / 6), age = ph * 2.6;
+    k = put(out, k, 'smoke', vx + age * 0.18 * sz, R.cy - age * 0.12 * sz, vz - age * 0.1,
+      0.85 * gust * (1 - ph) * smoothstep(0, 0.06, ph), (0.06 + age * 0.075) * sz);
   }
   for (let i = 0; i < 3; i++) {
     const ph = frac(f.t * 0.3 + i / 3 + 0.17), age = ph * 3;
@@ -214,16 +214,16 @@ function launch(f: FxFrame, L: Layout, s: number, out: FxItem[], k: number): num
   const R = L.rocket, sz = f.size / 3, cx = R.cx, cy = R.cy, base = L.mountH, pl = plumeLength(R);
   const u = s - LIFT, z = base + climb(u), fade = 1 - smoothstep(15, 19.5, s);
   // Smoke rolling out over the pad: most of it from the trench's mouth, the rest from the mount.
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 16; i++) {
     const st = 0.12 + 2.6 * hash01(i, 1, 21), age = s - st;
     if (age <= 0) continue;
     const life = 9 + 4 * hash01(i, 2, 21), trench = i % 3 !== 2;
-    const a = trench ? (hash01(i, 3, 21) - 0.5) * 1.9 : hash01(i, 3, 21) * Math.PI * 2;
-    const reach = (trench ? 1.1 : 0.75) * sz * (0.55 + 0.6 * hash01(i, 4, 21)), d = reach * (1 - Math.exp(-age / 1.1));
+    const a = trench ? (hash01(i, 3, 21) - 0.5) * 2.2 : hash01(i, 3, 21) * Math.PI * 2;
+    const reach = (trench ? 1.25 : 0.85) * sz * (0.55 + 0.6 * hash01(i, 4, 21)), d = reach * (1 - Math.exp(-age / 1.1));
     const ox = trench ? L.trenchTo - 0.05 : cx, drift = age * 0.05;
     k = put(out, k, 'smoke', ox + Math.cos(a) * d + WX * drift, cy + Math.sin(a) * d + WY * drift, 0.06 + 0.035 * age * (1 + hash01(i, 5, 21)),
       0.9 * smoothstep(0, 0.35, age) * (1 - smoothstep(life * 0.45, life, age)) * fade,
-      (0.16 + 0.3 * (1 - Math.exp(-age / 1.6))) * sz + 0.015 * age);
+      (0.2 + 0.36 * (1 - Math.exp(-age / 1.6))) * sz + 0.015 * age);
   }
   // The column the rocket leaves behind: each puff where the rocket was when it passed that
   // height, widening, drifting downwind (faster higher up) and thinning.
@@ -231,9 +231,12 @@ function launch(f: FxFrame, L: Layout, s: number, out: FxItem[], k: number): num
     const H = 24 * Math.pow(j / 25, 1.5), age = s - LIFT - climbTime(H);
     if (age < 0) break;
     const life = 10 + 4 * hash01(j, 6, 21), w = 0.5 + H * 0.05, dH = 24 * 1.5 * Math.sqrt(j / 25) / 25;
-    k = put(out, k, 'smoke', cx + WX * 0.12 * age * w + (hash01(j, 7, 21) - 0.5) * 0.08 * age, cy + WY * 0.12 * age * w, base + H + 0.04 * age,
+    // A slow S-bend that grows as the column ages, so that it doesn't stand like a stack of balls.
+    const bend = Math.sin(H * 0.32 + 1.3) * Math.min(age, 6) * 0.05 * (0.4 + H * 0.04);
+    k = put(out, k, 'smoke', cx + WX * 0.12 * age * w + bend + (hash01(j, 7, 21) - 0.5) * 0.08 * age, cy + WY * 0.12 * age * w - bend * 0.6,
+      base + H + 0.04 * age,
       0.85 * smoothstep(0, 0.2, age) * (1 - smoothstep(life * 0.5, life, age)) * fade,
-      Math.max((0.1 + 0.022 * H) * sz, 0.45 * dH) + 0.07 * age * sz);
+      Math.max((0.1 + 0.022 * H) * sz, 0.5 * dH) + 0.07 * age * sz);
   }
   // Fire under the rocket on the pad, and out of the trench's mouth.
   if (s < LIFT + 1.6) {
