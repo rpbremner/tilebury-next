@@ -10,8 +10,8 @@ import type { ShadowBox } from './farm-parts.ts';
 import type { FarmModel, Painter } from './model.ts';
 import { allSides, ctx, span, type Side } from './outcome-parts.ts';
 
-export const WHITE = '#f3f2ee', BAND = '#2f66c8', RING = '#2a2e34', RED = '#d23c2e', YELLOW = '#e8c547';
-export const STEEL = '#8b929a', CONCRETE = '#d4cfc4';
+export const YELLOW = '#e8c547';
+const WHITE = '#f3f2ee', BAND = '#2f66c8', RING = '#2a2e34', RED = '#d23c2e', STEEL = '#8b929a', CONCRETE = '#d4cfc4';
 const GANTRY_RED = '#cc3a2e', GANTRY_WHITE = '#f1ede6', SHAFT = '#737a82', DARK = '#4a5058';
 
 interface Piece { key: number; draw(): void }
