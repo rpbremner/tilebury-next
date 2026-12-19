@@ -1,17 +1,24 @@
-/* Trade items from the town's services: the Police Station, the Fire Station and the Stadium.
-   Stand-ins for now; see items.ts and item-model.ts. */
-import { ITEM_ART, standIn, type ItemArt } from './item-model.ts';
+/* Trade items from the town's services, drawn in the Secondhand Fiddle's style (items-fiddle.ts):
+   - items-services-police.ts: the Police Station's four;
+   - items-services-fire.ts: the Fire Station's four;
+   - items-services-stadium.ts: the Stadium's three;
+   - items-services-kit.ts: the pieces they share.
+   See items.ts and item-model.ts. */
+import { type ItemArt } from './item-model.ts';
+import { PANCAKE_FUNDRAISER_CASHBOX, RESCUED_WEATHER_BALLOON, STATION_KARAOKE_MACHINE, TABBED_BLOCK_PHOTO } from './items-services-fire.ts';
+import { EVIDENCE_CASH_BAG, FILED_LIGHTS_COMPLAINT, INTERROGATION_ROOM_CASSETTE, SHEEP_WITNESS_STATEMENT } from './items-services-police.ts';
+import { DUD_HALFTIME_ROCKET, NAMING_RIGHTS_DRAFT, STADIUM_ORGAN_CARTRIDGE } from './items-services-stadium.ts';
 
 export const SERVICES_ITEMS: readonly ItemArt[] = [
-  standIn(ITEM_ART.EVIDENCE_CASH_BAG),
-  standIn(ITEM_ART.SHEEP_WITNESS_STATEMENT),
-  standIn(ITEM_ART.FILED_LIGHTS_COMPLAINT),
-  standIn(ITEM_ART.INTERROGATION_ROOM_CASSETTE),
-  standIn(ITEM_ART.PANCAKE_FUNDRAISER_CASHBOX),
-  standIn(ITEM_ART.STATION_KARAOKE_MACHINE),
-  standIn(ITEM_ART.RESCUED_WEATHER_BALLOON),
-  standIn(ITEM_ART.TABBED_BLOCK_PHOTO),
-  standIn(ITEM_ART.STADIUM_ORGAN_CARTRIDGE),
-  standIn(ITEM_ART.NAMING_RIGHTS_DRAFT),
-  standIn(ITEM_ART.DUD_HALFTIME_ROCKET),
+  EVIDENCE_CASH_BAG,
+  SHEEP_WITNESS_STATEMENT,
+  FILED_LIGHTS_COMPLAINT,
+  INTERROGATION_ROOM_CASSETTE,
+  PANCAKE_FUNDRAISER_CASHBOX,
+  STATION_KARAOKE_MACHINE,
+  RESCUED_WEATHER_BALLOON,
+  TABBED_BLOCK_PHOTO,
+  STADIUM_ORGAN_CARTRIDGE,
+  NAMING_RIGHTS_DRAFT,
+  DUD_HALFTIME_ROCKET,
 ];
