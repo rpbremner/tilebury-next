@@ -782,6 +782,10 @@ export class Renderer {
       x0 = Math.min(x0, Math.max(0, x - 1)); x1 = Math.max(x1, Math.min(n - 1, x));
       y0 = Math.min(y0, Math.max(0, y - 1)); y1 = Math.max(y1, Math.min(n - 1, y));
     }
+    if (this.game.farms.reshapedSince(s.version, b => {
+      x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y);
+      x1 = Math.max(x1, b.x + b.size - 1); y1 = Math.max(y1, b.y + b.size - 1);
+    })) added = null;
     s.version = world.version;
     return x1 < 0 ? null : { x0, y0, x1, y1, landChanged, added };
   }
@@ -1191,7 +1195,7 @@ export class Renderer {
     for (const bl of buildings) {
       const s = bl.size, va = this.bva(bl), vb = this.bvb(bl), c = this.chunkAt(g, va, vb);
       const top = K2 * (LAND_Z + bl.base * HEIGHT_STEP);
-      for (const hull of buildingShadowShapes(buildingLook(bl), g.rot)) {
+      for (const hull of this.game.farms.shadowShapes(bl, g.rot) ?? buildingShadowShapes(buildingLook(bl), g.rot)) {
         const p = c.shadow ||= new Path2D();
         p.moveTo(va + hull[0][0] - top, vb + hull[0][1] - top);
         for (let i = 1; i < hull.length; i++) p.lineTo(va + hull[i][0] - top, vb + hull[i][1] - top);
@@ -1420,7 +1424,7 @@ export class Renderer {
       const a = L[k] + 0.5, b = L[k + 1] + 0.5;
       const x = v.ox + (a - b) * v.hw, y = v.oy + (a + b) * v.hq - L[k + 2] * v.zk;
       if (x < -w || x > this.w + w || y < -w || y > this.h + w) continue;
-      this.frameList.effect(GLOW, a, b, L[k + 2], -1, alpha, radius);
+      this.frameList.effect(GLOW, a, b, L[k + 2], -1, alpha * this.game.farms.streetLight(a, b, this.rot, this.N), radius);
     }
   }
 
@@ -1588,7 +1592,7 @@ export class Renderer {
       if (!burning && (b.road || b.type === BT.PARK || b.type === BT.RUINS)) continue;
       const s = b.size, va = this.bva(b), vb = this.bvb(b);
       if (va > r.a1 + 1 || vb > r.b1 + 1 || va + s < r.a0 || vb + s < r.b0) continue;
-      const top = buildingTop(buildingLook(b));
+      const top = this.game.farms.top(b) ?? buildingTop(buildingLook(b));
       const p = this.P(va + s / 2, vb + s / 2, LAND_Z + b.base * HEIGHT_STEP + top + 0.3 + bob);
       if (gpu) gpu.icon(burning, p[0] - size / 2, p[1] - size / 2, size, pulse);
       else {
@@ -1632,7 +1636,7 @@ export class Renderer {
     const world = this.game.world, def = BUILDINGS[type];
     const base = footprintRange(world, x, y, def.size)[1];
     this.setScreen();
-    const key = spriteKey(buildingLook({ type, variant, size: def.size }), this.rot, LIGHT_DAY);
+    const key = spriteKey(this.game.farms.ghostLook(type, x, y, def.size) || buildingLook({ type, variant, size: def.size }), this.rot, LIGHT_DAY);
     const a = rotRectX(this.rot, this.N, x, y, def.size), b = rotRectY(this.rot, this.N, x, y, def.size);
     this.backend.blit(this.sprites.get(key, this.backend.bucket), a, b, LAND_Z + base * HEIGHT_STEP, alpha);
   }
@@ -1708,7 +1712,7 @@ export class Renderer {
   // Screen-space outline of a building, from its massing boxes.
   silhouette(b) {
     const va = this.bva(b), vb = this.bvb(b), z0 = LAND_Z + b.base * HEIGHT_STEP;
-    let boxes = buildingViewBoxes(buildingLook(b), this.rot);
+    let boxes = this.game.farms.viewBoxes(b, this.rot) ?? buildingViewBoxes(buildingLook(b), this.rot);
     if (!boxes.length) boxes = [[0, 0, b.size, b.size, 0.15]];
     const pts = [];
     for (const [a0, b0, a1, b1, h] of boxes) {

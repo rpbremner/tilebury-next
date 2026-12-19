@@ -1,0 +1,6 @@
+{
+  // Type checking for the preview, which the root configuration doesn't include:
+  //   npx tsc --noEmit -p preview/farms
+  "extends": "../../tsconfig.json",
+  "include": ["./*.ts", "../../src"]
+}

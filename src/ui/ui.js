@@ -7,6 +7,7 @@ import { networkOf } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { headline } from '../core/news.ts';
 import { buildingIcon } from '../view/sprites.js';
+import { farmTypeIcon } from '../view/farms/farm-driver.ts';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
 import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
 import { happinessChips, localNote, networkText, taxText } from './inspector.ts';
@@ -157,7 +158,7 @@ export class UI {
   $(id) { return document.getElementById(id); }
 
   thumb(type) {
-    if (!this.thumbs[type]) this.thumbs[type] = buildingIcon(BUILDINGS[type].art, 88).toDataURL();
+    if (!this.thumbs[type]) this.thumbs[type] = (farmTypeIcon(type, 88) ?? buildingIcon(BUILDINGS[type].art, 88)).toDataURL();
     return this.thumbs[type];
   }
 

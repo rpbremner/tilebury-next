@@ -5,6 +5,7 @@ import {
 } from '../core/look.ts';
 import type { Sprite, SpriteSource } from './frame.ts';
 import { drawRocks, drawTreeCluster, drawVehicle, paintModel, renderSprite, spriteLayout } from './sprites.js';
+import { farmHeight, ownsLook, paintFarmSprite } from './farms/farm-sprites.ts';
 
 const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
 type PaintedSprite = ReturnType<typeof renderSprite>;
@@ -39,6 +40,7 @@ export class SpriteCache implements SpriteSource {
 }
 
 function spriteHeight(look: number): number {
+  if (ownsLook(look)) return farmHeight(look);
   switch (lookFamily(look)) {
     case LOOK_BUILDING: return BUILDINGS[lookType(look)].height;
     case LOOK_DECO: return 1.05;
@@ -55,6 +57,7 @@ export function spriteBounds(look: number, bucket: number): Sprite {
 
 // The key determines the art, camera direction and lighting independently of the live town.
 export function paintSprite(key: number, B: number): PaintedSprite {
+  if (ownsLook(spriteLook(key))) return paintFarmSprite(key, B);
   const look = spriteLook(key), light = spriteLight(key), night = light !== LIGHT_DAY;
   const type = lookType(look), vc = lookVariant(look), size = lookSize(look), view = lookFacing(look);
   const height = spriteHeight(look);

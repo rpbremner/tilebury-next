@@ -8,6 +8,7 @@ import { buildingLock } from './core/catalog.ts';
 import { Town } from './core/town.ts';
 import { Renderer } from './view/render.js';
 import { Particles } from './view/particles.js';
+import { FarmDriver } from './view/farms/farm-driver.ts';
 import { MUSIC_TRACKS, Music, Sfx, volumeGain } from './ui/audio.js';
 import { Input } from './ui/input.js';
 import { UI } from './ui/ui.js';
@@ -52,6 +53,7 @@ class Game {
     this.uiTimer = 0;
 
     this.particles = new Particles(this);
+    this.farms = new FarmDriver(this);
     this.sfx = new Sfx();
     this.sfx.enabled = this.settings.sound;
     this.sfx.volume = volumeGain(this.settings.sfxLevel);
@@ -467,6 +469,7 @@ class Game {
     this.music.update(dt);
     const speed = this.modalOpen ? 0 : SPEEDS[this.speedIndex];
     this.town.update(dt, speed);
+    this.farms.update(dt * speed);
     this.particles.fireEffects(dt);
     this.particles.update(dt, dt * speed);
     this.uiTimer -= dt;
