@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { BT, BUILDINGS } from '../../src/core/catalog.ts';
 import type { Building, Drag, Town } from '../../src/core/town.ts';
 import { findSite, Ledger } from '../../tests/fast/lib/towns.ts';
-import { city, month, place, quote } from './replay.ts';
+import { city, month, place, projectLock, quote } from './replay.ts';
 import { at, projectsAt, type Project } from './sites.ts';
 
 export const COLUMNS = 6;
@@ -71,6 +71,14 @@ export function board(x: number, y: number, limit: number, openingType: Opening 
 }
 type Lot = ReturnType<typeof board>['lots'][number];
 
+export function openingBudget(seed: number, opening: Opening) {
+  const town = city(seed, 'budget', false, 'large');
+  const { x, y } = findSite(town, 26, 26);
+  const price = quote(town, board(x, y, 0, opening).opening);
+  assert.ok(price <= town.funds, `Cannot fund the ${opening} opening`);
+  return { opening, treasury: town.funds, construction: price, beforeFirstPayment: town.funds - price };
+}
+
 function residences(town: Town): Building[] {
   return [...town.world.buildings.values()].filter(b => BUILDINGS[b.type].kind === 'res');
 }
@@ -116,7 +124,7 @@ export function siteMenu(town: Town, lots: Lot[], used: Set<number>, reserve = 0
     const roads = lot.roads.filter(d => !town.world.hasRoad(d.sx, d.sy));
     const connection = quote(town, roads);
     for (const p of lot.projects) {
-      if (p.id === 'wait') continue;
+      if (p.id === 'wait' || projectLock(town, p)) continue;
       const price = quote(town, p.actions);
       const cost = price + connection;
       const consider = (rank: number, actions: Drag[]) => {

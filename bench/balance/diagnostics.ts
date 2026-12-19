@@ -1,4 +1,4 @@
-import { assess, AXES, outcomes, type Axis, type Differences, type Screen } from './choices.ts';
+import { assess, availableIn, AXES, outcomes, type Axis, type Differences, type Screen } from './choices.ts';
 import { BUILDABLE } from './sites.ts';
 import type { Pathway } from './mayors.ts';
 import type { Decision } from './replay.ts';
@@ -22,7 +22,7 @@ export function roles(decisions: Decision[], months: number, mode: Screen, base:
   for (const d of decisions) {
     const threshold = margins(d.history.at(-1)!, base);
     const rows = outcomes(d, months);
-    const available = rows.filter(r => mode !== 'budget' || r.affordable);
+    const available = rows.filter(r => availableIn(r, mode));
     const wait = available.find(r => r.id === 'wait');
     if (!wait) throw new Error('Missing no-build comparison');
     // Comparing changing populations can manufacture a happiness win. Keep the same
@@ -97,6 +97,11 @@ export function pacing(run: Pathway, secondsPerMonth: number) {
     cushionMonth: first?.when ?? null,
     cushionSeconds: first ? first.when * secondsPerMonth : null,
     activeMonths: active.length,
+    projects: active.filter(t => t.reason === 'built').length,
+    roadCost: active.reduce((sum, t) => sum + t.actions.filter(a => a.tool === 'road').reduce((s, a) => s + a.cost, 0), 0),
+    peakExposedHomes: Math.max(0, ...run.turns.map(t => t.exposed)),
+    noSuitableSiteMonths: active.filter(t => t.reason === 'unsuitable').length,
+    fullMonths: run.turns.length - active.length,
     substitutions: active.filter(t => t.reason === 'built' && t.target !== t.intended).length,
   };
 }

@@ -7,6 +7,11 @@ export type Screen = 'budget' | 'unrestricted' | 'sandbox';
 export interface Option extends Differences {
   id: string;
   affordable: boolean;
+  lock?: string;
+}
+
+export function availableIn(option: Option, mode: Screen) {
+  return mode === 'sandbox' || (!option.lock && (mode === 'unrestricted' || option.affordable));
 }
 
 export function outcomes(d: Decision, months: number) {
@@ -15,7 +20,7 @@ export function outcomes(d: Decision, months: number) {
     // On an unaffordable path this is a projection, not a balance the Budget player can attain.
     let cash = d.funds - p.cost;
     for (let m = 0; m < months; m++) cash += p.months[m].net;
-    return { id: p.id, name: p.name, affordable: p.affordable, cost: p.cost, cash, ...p.months[months - 1] };
+    return { id: p.id, name: p.name, affordable: p.affordable, lock: p.lock, cost: p.cost, cash, ...p.months[months - 1] };
   });
 }
 
@@ -27,7 +32,7 @@ export function assess(options: Option[], mode: Screen, minimum: Differences) {
   const wait = options.find(o => o.id === 'wait');
   if (!wait) throw new Error('Missing no-build comparison');
   const edges = (a: Option, b: Option) => axes.filter(k => a[k] - b[k] >= minimum[k]);
-  const available = options.filter(o => o !== wait && (mode !== 'budget' || o.affordable));
+  const available = options.filter(o => o !== wait && availableIn(o, mode));
   const useful = available.filter(o => edges(o, wait).length > 0);
   const dominates = (a: Option, b: Option) => axes.every(k => a[k] >= b[k]) && axes.some(k => a[k] > b[k]);
   const frontier = useful.filter(b => !useful.some(a => dominates(a, b)));

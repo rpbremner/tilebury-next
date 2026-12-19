@@ -170,7 +170,12 @@ footer { margin: 16px 0; overflow-wrap: anywhere; }
     <button id="sandbox"><strong>Sandbox</strong><small>No spending limit. Money does not count.</small></button>
   </div>
   <section>
-    <h2>Which buildings have a reason to build them?</h2>
+    <div class="row head">
+      <h2>Where does each building serve a purpose?</h2>
+      <label id="role-scope" hidden>Cases
+        <select id="role-menu"><option value="catalog">Full catalog</option><option value="sites">Other fixed sites</option></select>
+      </label>
+    </div>
     <p id="coverage" aria-live="polite"></p>
     <div class="table" tabindex="0" role="region" aria-label="Building roles by type">
       <table>
@@ -271,6 +276,9 @@ footer { margin: 16px 0; overflow-wrap: anywhere; }
     <section>
       <div class="row head">
         <h2>What holds up construction?</h2>
+        <label id="opening-scope" hidden>Opening
+          <select id="opening-type"><option value="starter">Smaller opening</option><option value="stress">Cash-constrained opening</option></select>
+        </label>
         <label>Land available <select id="limit"></select></label>
       </div>
       <p id="player-scope"></p>
@@ -297,6 +305,12 @@ footer { margin: 16px 0; overflow-wrap: anywhere; }
       <p id="builder-rule"></p>
       <p class="callout" id="builder-outcome"></p>
       <p id="funding" class="guide"></p>
+      <p id="paired" hidden></p>
+      <details id="news" hidden>
+        <summary>Town news for this run</summary>
+        <p id="news-scope"></p>
+        <ol id="news-items"></ol>
+      </details>
       <div class="layouts">
         <div><strong>With site selection</strong><div class="plots" id="lots-now"></div><small id="now-caption"></small></div>
         <div id="old-board" hidden><strong>Fixed order (stress test)</strong><div class="plots" id="lots-before"></div><small id="before-caption"></small></div>

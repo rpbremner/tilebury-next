@@ -9,14 +9,15 @@ import { BT, BUILDINGS } from '../src/core/catalog.ts';
 import { START_FUNDS } from '../src/core/config.js';
 import { SAVE_VERSION } from '../src/core/saves.ts';
 import { AGES, CLOCK, DISTRICTS, SECONDS_PER_MONTH, decision, type Decision, type District } from './balance/replay.ts';
-import { CITY_AGE, EXPANDED_SITES, SITES, projectName, type Site } from './balance/sites.ts';
+import { BUILDABLE, CITY_AGE, EXPANDED_SITES, SITES, projectName, type Site } from './balance/sites.ts';
 import { CHECKS, FORECAST, LIMITS, PLAYER_MONTHS, POLICIES, fixedSummary, pathways, type FixedRun, type Pathway } from './balance/mayors.ts';
-import { COLUMNS, type Opening } from './balance/siting.ts';
+import { COLUMNS, openingBudget, type Opening } from './balance/siting.ts';
 import { score, type Differences } from './balance/choices.ts';
 import { pacing, roles, tradeoffs } from './balance/diagnostics.ts';
 
 const { values } = parseArgs({ options: {
   help: { type: 'boolean' },
+  prepare: { type: 'boolean' },
   smoke: { type: 'boolean' },
   archive: { type: 'string' },
   coordinated: { type: 'boolean' },
@@ -30,12 +31,14 @@ const { values } = parseArgs({ options: {
 } });
 if (values.help) {
   console.log(`Tilebury Balance Lab
+  node bench/balance.ts --prepare               Preview the paired comparison. No time advances or files written.
   node bench/balance.ts --smoke                 Short compatibility fixture only
   node bench/balance.ts --archive B3.json       Review an existing B3 recording without playing it
   node bench/balance.ts --coordinated           Original scenarios, 72 months
-  node bench/balance.ts --coordinated --expanded
+  node bench/balance.ts --coordinated --expanded --opening both
     Four B3 sites plus a separate 4 by 4 catalog comparison and six 24-month builder scripts.
-    --opening stress|starter   Original cash-constrained opening (default) or smaller opening
+    --opening stress|starter|both   Original cash-constrained opening, smaller opening, or both
+    Use "both" to match seeds, builders, land limits and starting funds. Site cases run once.
     --fixed FILE               Fixed-order control from the same engine and settings only
   --seeds 11,29 --months 12 --fires             Change the run, not the game. Months apply to sites.
   --label NAME                                 New output name under bench/results. Never overwrites.
@@ -44,19 +47,23 @@ window; it does not reserve one. The optional long tests are in bench/balance/re
 The purpose and pacing screens are diagnostics. Ask what players wanted to build or watch next.`);
   process.exit(0);
 }
-const expanded = values.expanded;
-const { smoke, archive } = values;
+const { smoke, archive, prepare } = values;
+const expanded = values.expanded || !!prepare;
 if (smoke || archive !== undefined) {
   assert.ok(!(smoke && archive !== undefined) && !expanded && !values.fixed && !values.seeds && !values.months &&
     !values.fires && !values.opening, 'Use --smoke or --archive separately from simulation settings');
+} else if (prepare) {
+  assert.ok(!values.coordinated && !values.fixed, 'Preparation is separate from running a comparison');
 } else {
   assert.ok(values.coordinated, 'Schedule the simulation with Tilebury Coordination first. See --help for lightweight checks.');
 }
-const requestedOpening = values.opening ?? 'stress';
-assert.ok(requestedOpening === 'stress' || requestedOpening === 'starter', 'Unknown builder opening');
-const opening: Opening = requestedOpening;
+const requestedOpening = values.opening ?? (prepare ? 'both' : 'stress');
+assert.ok(requestedOpening === 'stress' || requestedOpening === 'starter' || requestedOpening === 'both', 'Unknown builder opening');
+assert.ok(!values.fixed || requestedOpening !== 'both', 'A fixed-order control can only match one opening');
+const openings: Opening[] = requestedOpening === 'both' ? ['stress', 'starter'] : [requestedOpening];
 assert.ok(expanded || (!values.opening && !values.fixed), 'Use --opening and --fixed with --expanded');
-const label = values.label ?? (smoke ? 'balance-smoke' : archive !== undefined ? 'balance-review' : expanded ? 'balance-spatial' : 'balance');
+const label = values.label ?? (smoke ? 'balance-smoke' : archive !== undefined ? 'balance-review'
+  : expanded ? `balance-spatial-${requestedOpening}` : 'balance');
 const seeds = (values.seeds ?? (expanded ? '149,167,191,211,233,257' : '11,29,47,71,97,131')).split(',').map(s => {
   if (!/^\d+$/.test(s) || Number(s) > 0xffffffff) throw new Error(`Expected an unsigned 32-bit seed, not "${s}"`);
   return Number(s);
@@ -77,11 +84,44 @@ const minimum: Differences = {
 };
 const sites: Site[] = expanded ? EXPANDED_SITES : smoke ? ['streets'] : ['original'];
 const settings = { build, core, dirty, seeds: smoke ? [4242] : seeds, months: smoke ? 3 : months, sites, siteLabels: SITES,
-  ages: expanded ? [...AGES, CITY_AGE] : smoke ? [1] : AGES, opening, startingFunds: START_FUNDS,
+  ages: expanded ? [...AGES, CITY_AGE] : smoke ? [1] : AGES, opening: requestedOpening, startingFunds: START_FUNDS,
   clock: CLOCK, saveVersion: SAVE_VERSION, dayNight: true, style: 'river', relief: 'flat', size: expanded || smoke ? 'large' : 'small',
   policies: POLICIES, checkMonths: CHECKS, playerMonths: PLAYER_MONTHS, plotLimits: LIMITS, forecast: FORECAST,
   districts: DISTRICTS, fires: values.fires, columns: COLUMNS,
   secondsPerMonth: SECONDS_PER_MONTH, minimum };
+
+const cases = (Object.keys(DISTRICTS) as District[]).flatMap(district => {
+  if ((district === 'city' && !expanded) || (smoke && district !== 'starter')) return [];
+  const ages = district === 'city' ? [CITY_AGE] : settings.ages.filter(m => m !== CITY_AGE);
+  return ages.map(age => ({ district, age }));
+});
+const horizons = [...new Set([3, 12, 24, settings.months].filter(m => m <= settings.months))];
+if (prepare) {
+  const catalogCount = cases.length * seeds.length;
+  console.log(`Preparation only. Game ${core}, lab ${build}, save version ${SAVE_VERSION}. No simulations started.`);
+  console.log(`Map seeds: ${seeds.join(', ')}. Closing months after construction: ${horizons.join(', ')}. Fires ${settings.fires ? 'on' : 'off'}.`);
+  console.log(`Catalog: ${catalogCount} situations, each testing ${BUILDABLE.length} buildings separately against waiting.`);
+  console.log(`Other fixed sites: ${catalogCount * sites.length} situations. Do not pool these with the catalog.`);
+  console.log(`Spatial builders: ${Object.keys(POLICIES).length} policies, ${LIMITS.join(' or ')} plots, ${PLAYER_MONTHS} months. ` +
+    `${openings.length * seeds.length * LIMITS.length * Object.keys(POLICIES).length} paths.`);
+  console.table(openings.map(kind => openingBudget(seeds[0], kind)));
+  console.log(`Compare the same seed, policy and land limit. The opening changes purchases, not the starting treasury.
+Schedule the full run with Tilebury Coordination before using --coordinated.
+
+Future adaptation scenarios, not part of this run:
+  Complaints: homes expand toward an existing factory, with and without a nearby office or shop.
+  Smokestack Lofts: compare brief and persistent smoke at houses and apartments. Track both reactions separately.
+  Park district: compare one neighborhood park, clustered parks and the same parks spread out.
+  Gridlock: compare one shared rush-hour intersection with parallel routes at the same job density.
+  Independence: lay roads before homes, populate a separate pocket, then connect it or leave it isolated.
+  Vanity: compare sustained Budget surpluses with reinvestment, and growth in Sandbox.
+  Ferry: compare no crossing, one long crossing and two crossings on river, lake and coastal maps.
+
+Use those cases to check cause and effect, not to estimate frequency. For frequency, follow ordinary
+large-map playthroughs through development. Count each reaction once per town, not once per news
+item or visual treatment. Separate no opportunity, opportunity without a reaction, and reaction.`);
+  process.exit(0);
+}
 
 const dir = join(import.meta.dirname, 'results');
 const output = join(dir, label);
@@ -116,20 +156,18 @@ function simulate() {
   const cpu = process.cpuUsage();
   const start = performance.now();
   for (const seed of settings.seeds) {
-    for (const district of Object.keys(DISTRICTS) as District[]) {
-      if ((district === 'city' && !expanded) || (smoke && district !== 'starter')) continue;
-      for (const age of district === 'city' ? [CITY_AGE] : settings.ages.filter(m => m !== CITY_AGE)) {
-        if (expanded || smoke) catalogCases.push(decision(seed, district, age, settings.months, values.fires, 'catalog'));
-        if (fixed) continue;
-        let central: Decision | undefined;
-        for (const site of sites) {
-          const d = decision(seed, district, age, settings.months, values.fires, site, site === 'edge' ? central : undefined);
-          if (site === 'streets') central = d;
-          decisions.push(d);
-        }
+    for (const { district, age } of cases) {
+      if (expanded || smoke) catalogCases.push(decision(seed, district, age, settings.months, values.fires, 'catalog'));
+      if (fixed) continue;
+      let central: Decision | undefined;
+      for (const site of sites) {
+        const d = decision(seed, district, age, settings.months, values.fires, site, site === 'edge' ? central : undefined);
+        if (site === 'streets') central = d;
+        decisions.push(d);
       }
     }
-    if (expanded) for (const run of pathways(seed, values.fires, undefined, PLAYER_MONTHS, opening)) {
+    if (!expanded) continue;
+    for (const opening of openings) for (const run of pathways(seed, values.fires, undefined, PLAYER_MONTHS, opening)) {
       players.push(run);
       if (fixed) {
         const old = fixed.players.find(p => p.seed === seed && p.policy === run.policy && p.limit === run.limit);
@@ -150,7 +188,6 @@ function recording(): Recording {
   if (archive === undefined) {
     const seconds = simulate();
     console.log(`${seconds.cpu.toFixed(2)} CPU seconds, ${seconds.wall.toFixed(2)} elapsed seconds.`);
-    const horizons = [...new Set([3, 12, 24, settings.months].filter(m => m <= settings.months))];
     return { settings, decisions, catalogCases, players, controls, controlBuild: fixed?.settings.build,
       scores: horizons.map(m => score(decisions, m, minimum)) };
   }
@@ -168,10 +205,16 @@ function recording(): Recording {
       p.name = projectName(p.id);
     }
   }
-  for (const run of data.players) for (const t of run.turns) {
-    t.target = currentId(t.target);
-    t.intended = currentId(t.intended);
-    for (const opt of t.check ?? []) opt.id = currentId(opt.id);
+  for (const run of data.players) {
+    // Original B3 had only the stress opening. Later archives can have both.
+    const kind = run.openingType ?? data.settings.opening ?? 'stress';
+    assert.ok(kind === 'starter' || kind === 'stress', 'A paired recording must identify each opening');
+    run.openingType = kind;
+    for (const t of run.turns) {
+      t.target = currentId(t.target);
+      t.intended = currentId(t.intended);
+      for (const opt of t.check ?? []) opt.id = currentId(opt.id);
+    }
   }
   for (const c of data.controls) for (const plot of c.plots) plot.target = currentId(plot.target);
   for (const entry of data.scores) assert.deepEqual(score(data.decisions, entry.months, data.settings.minimum), entry);
@@ -183,10 +226,12 @@ const data = {
   ...run, viewer: build, source: archive !== undefined ? 'archive' : smoke ? 'smoke' : 'simulation',
   diagnostics: run.scores.map(({ months }) => ({
     months,
-    roles: roles([...run.decisions, ...run.catalogCases], months, 'budget', run.settings.minimum),
+    catalogRoles: roles(run.catalogCases, months, 'budget', run.settings.minimum),
+    siteRoles: roles(run.decisions, months, 'budget', run.settings.minimum),
     tradeoffs: tradeoffs(run.decisions, months, 'budget', run.settings.minimum),
   })),
-  pacing: run.players.map(p => ({ seed: p.seed, policy: p.policy, limit: p.limit, ...pacing(p, run.settings.secondsPerMonth) })),
+  pacing: run.players.map(p => ({ seed: p.seed, policy: p.policy, limit: p.limit, opening: p.openingType,
+    ...pacing(p, run.settings.secondsPerMonth) })),
 };
 export type Report = typeof data;
 const json = JSON.stringify(data);
@@ -199,6 +244,7 @@ const html = page.replace('/*VIEW*/', () => view).replace('/*DATA*/', () => json
 if (archive === undefined) writeFileSync(output + '.json', json + '\n', { flag: 'wx' });
 writeFileSync(output + '.html', html, { flag: 'wx' });
 console.log(`${data.source}: game ${run.settings.core}, recorded by ${run.settings.build}. Map seeds: ${run.settings.seeds.join(', ')}.`);
-console.table(data.diagnostics.map(d => ({ months: d.months, testedTypes: d.roles.filter(r => r.comparable).length,
-  possibleRoles: d.roles.filter(r => r.competitive).length, ...d.tradeoffs })));
+console.table(data.diagnostics.map(d => ({ months: d.months, catalogCases: run.catalogCases.length,
+  comparableTypes: d.catalogRoles.filter(r => r.comparable).length, possibleRoles: d.catalogRoles.filter(r => r.competitive).length,
+  fixedSiteRoles: d.siteRoles.filter(r => r.competitive).length, ...d.tradeoffs })));
 console.log(`Open ${output}.html`);

@@ -1,15 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assess, outcomes, score, type Option } from '../../bench/balance/choices.ts';
-import { city, decision, month, observeCloses, place, type Month } from '../../bench/balance/replay.ts';
+import { checkpoint, city, decision, month, newsSince, observeCloses, place, type Month } from '../../bench/balance/replay.ts';
 import { at, BUILDABLE, projectsAt } from '../../bench/balance/sites.ts';
 import { roles, pacing, tradeoffs } from '../../bench/balance/diagnostics.ts';
 import { pathways } from '../../bench/balance/mayors.ts';
-import { board, COLUMNS, exposedHomes, siteMenu } from '../../bench/balance/siting.ts';
+import { board, COLUMNS, exposedHomes, openingBudget, siteMenu } from '../../bench/balance/siting.ts';
 import { budgetTown, findSite, Ledger, twoNetworkTown } from './lib/towns.ts';
 import { BT, BUILDINGS } from '../../src/core/catalog.ts';
 import { TICKS_PER_MONTH } from '../../src/core/config.js';
 import { SAVE_VERSION } from '../../src/core/saves.ts';
+import { NEWS_LIMIT } from '../../src/core/news.ts';
 import { Town } from '../../src/core/town.ts';
 
 const thresholds = { residents: 6, workers: 8, happiness: 5, cash: 600 };
@@ -35,6 +36,9 @@ test('affordability changes the menu; Sandbox also removes financial rewards', (
   assert.equal(assess(list, 'unrestricted', thresholds).meaningful, true);
   assert.equal(assess(list, 'sandbox', thresholds).meaningful, false);
   assert.throws(() => assess(list, 'budget', { ...thresholds, happiness: 0 }), /Invalid minimum/);
+  const locked = [wait, { ...list[1], lock: 'Requires a title' }];
+  assert.deepEqual(assess(locked, 'unrestricted', thresholds).available, []);
+  assert.deepEqual(assess(locked, 'sandbox', thresholds).available, ['homes']);
 });
 
 test('a partial drag cannot masquerade as a cheaper development', () => {
@@ -119,6 +123,69 @@ test('a reopened December closes exactly once with a fresh ledger in both modes'
   }
 });
 
+test('the lab keeps the scheduled closing sample even if applying a rule refreshes the forecast', () => {
+  const town = city(42, 'budget', false);
+  const { x, y } = findSite(town, 5, 3), drag = at(x, y);
+  const setup = new Ledger(town);
+  place(town, setup, [drag('road', 0, 1, 4, 1), drag('apartment', 0, 0, 1, 0)]);
+  setup.stop();
+  const saved = town.toSave();
+  for (const b of saved.world.buildings) b.occ = 60;
+  const old = { ...saved, v: 2, tick: 12 * TICKS_PER_MONTH - 1, month: 11,
+    news: { next: 2, items: [{ id: 1, year: saved.year, month: 10, text: 'Earlier report', x, y }] } };
+  town.fromSave(old);
+  const start = checkpoint(town).saved;
+  assert.equal(start.v, 3);
+  assert.deepEqual(start.news.items, [{ ...old.news.items[0], kind: 'note' }]);
+  const ledger = new Ledger(town);
+  let applied = 0;
+  town.schedule.every(3, close => {
+    const site = close.sites[0];
+    return t => {
+      applied++;
+      assert.equal(t.funds, close.funds + close.net);
+      t.recordNews({ kind: 'note', text: 'Quarter ended' }, site, close);
+      assert.ok(t.commit(drag('park', 2, 0)));
+    };
+  });
+  const result = month(town, ledger);
+  assert.deepEqual([result.sequence, result.closedMonth, result.closedYear, result.reached], [12, 12, saved.year, 100]);
+  assert.equal(town.sim.figures.upkeep - result.upkeep, BUILDINGS[BT.PARK].upkeep);
+  assert.equal(town.funds, saved.funds + result.net - BUILDINGS[BT.PARK].cost);
+  const reports = newsSince(ledger);
+  assert.deepEqual(reports.records.map(r => [r.kind, r.id, r.month, r.year]),
+    [['note', 2, 11, saved.year], ['milestone', 3, 11, saved.year]]);
+  assert.equal(reports.records[0].siteId, town.world.buildingAt(x, y).id);
+  assert.ok(town.undo() && town.redo());
+  assert.deepEqual(newsSince(ledger), reports);
+  town.news.readThrough = 2;
+  const after = town.toSave();
+  ledger.stop();
+  town.fromSave(JSON.parse(JSON.stringify(after)));
+  assert.deepEqual(town.toSave(), after);
+  const next = new Ledger(town);
+  assert.equal(month(town, next).sequence, 13);
+  assert.deepEqual(newsSince(next).records, []);
+  assert.equal(applied, 1);
+});
+
+test('the event trace retains every story after the bounded news log rolls over', () => {
+  const { town, ledger } = budgetTown();
+  const { x, y } = findSite(town, 1, 1);
+  place(town, ledger, [at(x, y)('house', 0, 0)]);
+  const home = town.world.buildingAt(x, y);
+  town.fires.ignite(home);
+  const index = ledger.events.length;
+  for (let i = 0; i < NEWS_LIMIT + 1; i++) town.recordNews({ kind: 'note', text: String(i) });
+  const news = newsSince(ledger);
+  assert.equal(news.records.length, NEWS_LIMIT + 2);
+  assert.equal(news.retained, NEWS_LIMIT);
+  assert.equal(news.records[0].kind, 'fire');
+  assert.equal(news.records[0].siteId, home.id);
+  assert.deepEqual(newsSince(ledger, index).records, news.records.slice(1));
+  assert.deepEqual(town.news.items, news.records.slice(-NEWS_LIMIT));
+});
+
 test('the catalog menu offers every buildable type, using the current names and real prices', () => {
   const t = city(42, 'budget', false);
   const { x, y } = findSite(t, 4, 4);
@@ -168,6 +235,12 @@ test('a preferred-project shortage differs from a forced wait, including for an 
   assert.ok(starter.initialCash > p.initialCash);
   assert.ok(pacing(starter, 8).openingCost < pacing(p, 8).openingCost);
   assert.equal(starter.turns[0].reason, 'built');
+  for (const path of [p, starter]) {
+    const preview = openingBudget(4242, path.openingType);
+    assert.equal(preview.construction, pacing(path, 8).openingCost);
+    assert.equal(preview.beforeFirstPayment + path.initial.net, path.initialCash);
+  }
+  assert.equal(openingBudget(4242, 'starter').treasury, openingBudget(4242, 'stress').treasury);
 });
 
 function planningTown() {

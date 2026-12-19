@@ -1,8 +1,9 @@
 import type { Report } from '../balance.ts';
-import { AXES, assess, outcomes, score, type Axis, type Screen } from './choices.ts';
+import { AXES, assess, availableIn, outcomes, score, type Axis, type Screen } from './choices.ts';
 import { pacing, roles, tradeoffs } from './diagnostics.ts';
 import { projectName, SITES, type District, type Site } from './sites.ts';
 import type { Policy } from './mayors.ts';
+import { headline } from '../../src/core/news.ts';
 
 const el = (id: string) => document.getElementById(id)!;
 const input = (id: string) => document.querySelector<HTMLInputElement>('#' + id)!;
@@ -16,9 +17,11 @@ const modes: Screen[] = ['budget', 'unrestricted', 'sandbox'];
 const month = input('month');
 const seed = document.querySelector<HTMLSelectElement>('#seed')!;
 const reference = document.querySelector<HTMLSelectElement>('#reference')!;
+const roleMenu = document.querySelector<HTMLSelectElement>('#role-menu')!;
+const openingType = document.querySelector<HTMLSelectElement>('#opening-type')!;
 let mode: Screen = 'budget';
 let district: District = decisions[0].district;
-let site: Site = decisions[0].site;
+let site: Site = catalogCases.length ? 'catalog' : decisions[0].site;
 let age = settings.ages[0];
 const num = (v: number) => v.toLocaleString('en-US', { maximumFractionDigits: 1 });
 const usd = (v: number) => (v < 0 ? '-' : '') + '$' + num(Math.abs(v));
@@ -88,7 +91,7 @@ function showDecision(months: number) {
   const start = d.history.at(-1)!;
   const rows = outcomes(d, months);
   const test = assess(rows, mode, minimum);
-  const allowed = (r: Result) => mode !== 'budget' || r.affordable;
+  const allowed = (r: Result) => availableIn(r, mode);
   el('case').textContent = `${SITES[site].name}: ${settings.districts[district]}, month ${age}`;
   const cash = mode === 'budget' ? `${usd(d.funds)} available` : mode === 'sandbox' ? 'unlimited money' : `${usd(d.funds)} with the limit waived`;
   el('starting').textContent = `Before building: ${cash}, ${num(start.residents)} residents, ${start.workers} of ${start.jobs} jobs filled, ${num(start.happiness)} happiness. ${test.available.length} of ${rows.length - 1} projects available.`;
@@ -122,7 +125,7 @@ function showDecision(months: number) {
     if (!allowed(r)) {
       tr.className = 'blocked';
       for (let i = 0; i < 6; i++) add('N/A');
-      add(`${usd(r.cost - d.funds)} short`);
+      add(r.lock || `${usd(r.cost - d.funds)} short`);
     } else {
       add(delta(r.residents - ref.residents));
       add(delta(r.workers - ref.workers));
@@ -164,7 +167,11 @@ function showSites(m: number) {
   for (const key of sites) {
     const rows = allCases.filter(d => d.site === key).map(d => outcomes(d, m));
     const tests = rows.map(opts => assess(opts, mode, minimum));
-    const tr = buttonRow('by-site', SITES[key].name, key === site, () => { site = key; render(); });
+    const tr = buttonRow('by-site', SITES[key].name, key === site, () => {
+      site = key;
+      roleMenu.value = key === 'catalog' ? 'catalog' : 'sites';
+      render();
+    });
     tr.insertCell().textContent = fraction(tests.filter(t => t.meaningful).length, tests.length);
     for (const id of ['tower', 'factory', 'office', key === 'catalog' ? 'park' : 'parks', 'police']) {
       const eligible = tests.filter(t => t.available.includes(id));
@@ -185,10 +192,11 @@ function showSites(m: number) {
 }
 
 function showRoles(months: number) {
-  const table = roles(allCases, months, mode, minimum);
+  const sampleCases = roleMenu.value === 'catalog' ? catalogCases : decisions;
+  const table = roles(sampleCases, months, mode, minimum);
   const comparable = table.filter(r => r.comparable).length;
   const count = table.filter(r => r.competitive).length;
-  el('coverage').textContent = `At month ${months}, ${count} of ${comparable} comparable building types held up in at least one situation. The catalog has ${table.length} buildable types. ${allCases.length} situations across ${settings.seeds.length} ${settings.seeds.length === 1 ? 'map' : 'maps'}.` +
+  el('coverage').textContent = `At month ${months}, ${count} of ${comparable} comparable building types held up in at least one situation. The catalog has ${table.length} buildable types. ${sampleCases.length} situations across ${settings.seeds.length} ${settings.seeds.length === 1 ? 'map' : 'maps'}.` +
     (settings.fires ? '' : ' Fires were off, so these comparisons cannot value fire prevention.');
   const body = el('roles');
   body.replaceChildren();
@@ -204,7 +212,7 @@ function showRoles(months: number) {
     }
     const link = tr.insertCell();
     if (entry.example) {
-      const sample = allCases.find(d => `${d.site}:${d.district}:${d.age}:${d.seed}` === entry.example)!;
+      const sample = sampleCases.find(d => `${d.site}:${d.district}:${d.age}:${d.seed}` === entry.example)!;
       const btn = document.createElement('button');
       btn.textContent = SITES[sample.site].name;
       btn.onclick = () => {
@@ -253,7 +261,7 @@ function layout(id: string, plots: Map<number, { target: string; when: number }>
 }
 
 function showBuilders() {
-  const runs = players.filter(p => p.limit === Number(limit.value));
+  const runs = players.filter(p => p.limit === Number(limit.value) && p.openingType === openingType.value);
   const names = new Map(decisions.find(d => d.site === 'streets')!.paths.map(p => [p.id, p.name]));
   el('builders').replaceChildren();
   for (const key of new Set(runs.map(r => r.policy))) {
@@ -273,7 +281,7 @@ function showBuilders() {
   }
   const chosen = runs.find(p => p.policy === policy && p.seed === Number(playerSeed.value))!;
   const timing = pacing(chosen, settings.secondsPerMonth);
-  el('opening').textContent = `Before the first payment, the ${settings.opening === 'starter' ? 'smaller' : 'cash-constrained'} opening spends ${usd(timing.openingCost)} of ${usd(settings.startingFunds ?? chosen.initialCash - chosen.initial.net + timing.openingCost)}. Each script can buy at most one project per month. These assumptions affect both shortages and savings.`;
+  el('opening').textContent = `Before the first payment, the ${chosen.openingType === 'starter' ? 'smaller' : 'cash-constrained'} opening spends ${usd(timing.openingCost)} of ${usd(settings.startingFunds ?? chosen.initialCash - chosen.initial.net + timing.openingCost)}. Each script can buy at most one project per month. These assumptions affect both shortages and savings.`;
   const matched = controls.filter(c => c.policy === policy && c.limit === chosen.limit);
   const old = matched.find(c => c.seed === chosen.seed);
   el('change').hidden = el('old-board').hidden = !old;
@@ -290,7 +298,27 @@ function showBuilders() {
       : `No suitable project was affordable for ${timing.forcedWaitSeconds} of those seconds. `) +
     (timing.cushionMonth === null ? 'No sustained cash cushion before the last open plot.'
       : `From decision month ${timing.cushionMonth} (${timing.cushionSeconds} seconds), cash at each close exceeded that month's income through month ${timing.activeMonths}, excluding months with no plots.`) +
-    ` Project substitutions: ${timing.substitutions}.`;
+    ` Project substitutions: ${timing.substitutions}. Additional roads: ${usd(timing.roadCost)}.`;
+  const other = players.find(p => p.seed === chosen.seed && p.policy === policy && p.limit === chosen.limit &&
+    p.openingType !== chosen.openingType);
+  el('paired').hidden = !other;
+  if (other) {
+    const previous = pacing(other, settings.secondsPerMonth);
+    el('paired').textContent = `Same map, builder and land limit with the ${other.openingType === 'starter' ? 'smaller' : 'cash-constrained'} opening: ` +
+      `${usd(previous.openingCost)} spent up front, ${previous.projects} projects built, ${previous.preferredWaitSeconds} seconds short of the preferred project` +
+      (previous.forcedWaitSeconds === null ? '.' : ` and ${previous.forcedWaitSeconds} seconds with no affordable project.`);
+  }
+  const list = el('news-items');
+  list.replaceChildren();
+  el('news').hidden = !chosen.news;
+  if (chosen.news) {
+    el('news-scope').textContent = `${chosen.news.records.length} reports issued, ${chosen.news.retained} still in the town log. These are facts, not additional payments or adaptation counts.`;
+    for (const item of chosen.news.records) {
+      const li = document.createElement('li');
+      li.textContent = `${item.month + 1}/${item.year}: ${headline(item, 'Balance')}`;
+      list.append(li);
+    }
+  }
   const first = chosen.initial, last = chosen.turns.at(-1)!;
   const plotted = new Map<number, { target: string; when: number }>();
   for (const t of chosen.turns) if (t.reason === 'built' && t.lot !== null) plotted.set(t.lot, t);
@@ -356,6 +384,12 @@ function render() {
 }
 
 month.oninput = render;
+el('role-scope').hidden = !catalogCases.length;
+roleMenu.value = catalogCases.length ? 'catalog' : 'sites';
+roleMenu.onchange = () => {
+  site = roleMenu.value === 'catalog' ? 'catalog' : decisions[0].site;
+  render();
+};
 seed.onchange = reference.onchange = () => showDecision(month.valueAsNumber);
 el('origin').textContent = source === 'archive' ? `Archived observations from game ${settings.core}. No new simulation. Current building names are used.`
   : source === 'smoke' ? `Compatibility sample on ${settings.core}. Not a balance study.` : `Recorded on game ${settings.core}.`;
@@ -368,7 +402,10 @@ if (expanded) {
   for (const s of settings.seeds) playerSeed.add(new Option(String(s), String(s)));
   for (const n of settings.plotLimits) limit.add(new Option(`${n} plots`, String(n)));
   limit.value = String(settings.plotLimits.at(-1));
-  playerSeed.onchange = limit.onchange = showBuilders;
+  const paired = settings.opening === 'both';
+  el('opening-scope').hidden = !paired;
+  openingType.value = paired ? 'starter' : players[0].openingType;
+  openingType.onchange = playerSeed.onchange = limit.onchange = showBuilders;
   el('player-scope').textContent = `Each script starts from the same Budget town on each of ${settings.seeds.length} maps. Scripts know the exact influence maps, avoid all housing pollution by design, and reserve a whole 3 by 3 plot per project. Averages show outcomes and months spent building or waiting. These are not predictions of human behavior.`;
   el('sample-note').textContent = `Tradeoffs count sampled decisions with a plot left. At months ${settings.checkMonths.join(', ')} each affordable project is compared with waiting for ${settings.forecast} months without more construction. The cutoffs above apply here too.`;
   for (const panel of ['sites', 'players']) {

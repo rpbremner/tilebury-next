@@ -4,7 +4,7 @@ import type { Demand } from '../../src/core/economy.ts';
 import { mulberry32 } from '../../src/core/util.js';
 import { findSite, Ledger } from '../../tests/fast/lib/towns.ts';
 import type { Option } from './choices.ts';
-import { checkpoint, city, month, place, type Month, type Receipt } from './replay.ts';
+import { checkpoint, city, month, newsSince, place, type Month, type NewsTrace, type Receipt } from './replay.ts';
 import { board, exposedHomes, siteMenu, type Action, type Opening } from './siting.ts';
 
 export const POLICIES = {
@@ -41,7 +41,9 @@ export interface Pathway {
   policy: Policy;
   limit: number;
   seed: number;
+  openingType: Opening;
   opening: Receipt[];
+  news?: NewsTrace;
   initial: Month;
   initialCash: number;
   turns: Turn[];
@@ -202,7 +204,7 @@ export function pathways(seed: number, fires: boolean, policies = Object.keys(PO
         const result = month(town, ledger);
         turns.push({ when, reason, intended, target, lot, price, exposed, actions, result, funds: town.funds, menu: options, check });
       }
-      paths.push({ seed, policy, limit, opening: paid, initial, initialCash, turns });
+      paths.push({ seed, policy, limit, openingType, opening: paid, initial, initialCash, turns, news: newsSince(ledger) });
     }
   }
   return paths;

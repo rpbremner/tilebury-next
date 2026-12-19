@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { Town, type Building, type Drag, type Mode } from '../../src/core/town.ts';
-import { BUILDINGS } from '../../src/core/catalog.ts';
-import { SIM_STEP, START_FUNDS, TICKS_PER_MONTH } from '../../src/core/config.js';
+import { BUILDINGS, buildingLock } from '../../src/core/catalog.ts';
+import { SIM_STEP, START_FUNDS, TICKS_PER_MONTH, TOOL_BY_ID } from '../../src/core/config.js';
+import type { ClosingMonth } from '../../src/core/scheduler.ts';
+import type { NewsItem } from '../../src/core/news.ts';
 import { SAVE_VERSION } from '../../src/core/saves.ts';
 import { assertRules, findSite, Ledger, START_YEAR } from '../../tests/fast/lib/towns.ts';
 import { block, type District, type Project, type Site } from './sites.ts';
@@ -13,6 +15,30 @@ const SPEED = 4;
 export const CLOCK = { year: START_YEAR, frameSeconds: FRAME, speed: SPEED, ticksPerMonth: TICKS_PER_MONTH };
 
 export interface Receipt extends Drag { cost: number; afterMonth?: number }
+
+export function projectLock(town: Town, project: Project) {
+  for (const action of project.actions) {
+    const lock = buildingLock(TOOL_BY_ID[action.tool].building, town.allUnlocked);
+    if (lock) return lock;
+  }
+  return '';
+}
+
+// Count emitted facts, not retained headlines. Milestones can follow the month event,
+// and a fire in the same frame can already be dated in the next month.
+export function newsSince(ledger: Ledger, eventIndex = 0) {
+  const { next, readThrough, items } = ledger.town.news;
+  const records: NewsItem[] = [];
+  for (let i = eventIndex; i < ledger.events.length; i++) {
+    const event = ledger.events[i];
+    if (event.type === 'news') records.push({ ...event.item });
+  }
+  for (const [i, item] of records.entries()) {
+    assert.equal(item.id, next - records.length + i, 'Missing or repeated news in this replay');
+  }
+  return { records, next, readThrough, retained: items.length };
+}
+export type NewsTrace = ReturnType<typeof newsSince>;
 
 // Packages here are non-overlapping straight drags on flat land. Town.plan still quotes a
 // project when the treasury is short, so a builder can save without placing half a package.
@@ -51,8 +77,9 @@ function connected(town: Town) {
   }
 }
 
-function settlement(town: Town, net: number, neighbors: number[], burned: number) {
-  const { figures: f, stats, tick } = town.sim;
+function settlement(town: Town, close: ClosingMonth, neighbors: number[], burned: number) {
+  const { stats, tick } = town.sim;
+  const { figures: f, net } = close;
   assert.equal(net, f.income - f.upkeep, `Bill at tick ${tick}`);
   const happy: unknown = stats.happy;
   assert.ok(typeof happy === 'number' && Number.isFinite(happy), `No home happiness at tick ${tick}`);
@@ -62,24 +89,47 @@ function settlement(town: Town, net: number, neighbors: number[], burned: number
     tick, residents: f.pop, capacity: f.cap, workers: f.workers, jobs: f.jobs,
     unemployment: f.unemp * 100, happiness: happy, nearby, crime: stats.crime * 100,
     income: f.income, upkeep: f.upkeep, net, burned,
-    // The event names the *next* month (zero-based). Store the paid month as 1 through 12.
-    closedMonth: town.month || 12, closedYear: town.year - Number(town.month === 0),
+    sequence: close.number, reached: close.reached, closedMonth: close.month + 1, closedYear: close.year,
     labor: f.labor, commerceJobs: f.comJobs, industryJobs: f.indJobs, demand: f.demand, networks: f.networks,
   };
 }
 
 export type Month = ReturnType<typeof settlement>;
 
-// A fire in the rest of this frame or an edit made while paused may already change the
-// forecast. Capture the frozen market and the observed payment together, inside the event.
+// F10 plans before payment and applies before emitting 'month'. Read only in the planning
+// phase and publish only after seeing the corresponding ledger entry. The scheduler has no
+// unsubscribe, so repeated short observations share a single passive hook per town.
+const taps = new WeakMap<Town, Set<(close: ClosingMonth) => void>>();
+
 export function observeCloses(town: Town, ledger: Ledger, neighbors: number[], record: (row: Month) => void) {
   assert.equal(ledger.town, town);
-  return town.on(e => {
+  let listeners = taps.get(town);
+  if (!listeners) {
+    const subscribers = new Set<(close: ClosingMonth) => void>();
+    taps.set(town, subscribers);
+    town.schedule.every(1, close => {
+      for (const read of subscribers) read(close);
+    });
+    listeners = subscribers;
+  }
+  let pending: Month | undefined;
+  const read = (close: ClosingMonth) => {
+    assert.equal(pending, undefined, 'New month planned before the last payment');
+    pending = settlement(town, close, neighbors, ledger.events.filter(event => event.type === 'burned').length);
+  };
+  listeners.add(read);
+  const stop = town.on(e => {
     if (e.type !== 'month') return;
     const close = ledger.months.at(-1);
-    assert.ok(close && close.tick === town.sim.tick && close.net === e.net);
-    record(settlement(town, e.net, neighbors, ledger.events.filter(event => event.type === 'burned').length));
+    assert.ok(pending && close && close.tick === pending.tick && close.net === e.net && e.net === pending.net);
+    assert.equal(pending.sequence * TICKS_PER_MONTH, close.tick);
+    assert.equal(e.month, pending.closedMonth % 12);
+    assert.equal(e.year, pending.closedYear + Number(pending.closedMonth === 12));
+    const row = pending;
+    pending = undefined;
+    record(row);
   });
+  return () => { listeners.delete(read); stop(); };
 }
 
 export function month(town: Town, ledger: Ledger, neighbors: number[] = []) {
@@ -102,7 +152,8 @@ export function month(town: Town, ledger: Ledger, neighbors: number[] = []) {
   return rows[0];
 }
 
-// A version 2 save keeps active fires but not cars, trips, traffic or the edit stacks.
+// Version 3 keeps fires, typed news and the tick that sets the schedule phase.
+// It does not keep vehicles, traffic, trips or the edit stacks.
 // Replay the inputs to branch. Only use the saved form to compare the resulting states.
 export function checkpoint(town: Town) {
   const { funds, mode, ...saved } = town.toSave();
@@ -114,6 +165,8 @@ export interface Path extends Project {
   actions: Receipt[];
   cost: number;
   affordable: boolean;
+  lock?: string;
+  news?: Partial<Record<Mode, NewsTrace>>;
   months: Month[];
 }
 export interface Decision {
@@ -122,6 +175,7 @@ export interface Decision {
   seed: number;
   age: number;
   opening: Receipt[];
+  openingNews?: NewsTrace;
   neighbors: number[];
   history: Month[];
   funds: number;
@@ -170,6 +224,7 @@ export function decision(seed: number, district: District, age: number, months: 
   const layout = block(district, x, y, site);
   const base = start(seed, 'budget', fires, layout, age, site);
   const funds = base.town.funds;
+  const openingNews = newsSince(base.ledger);
   const { purchases, history, neighbors } = base.checkpoint;
   if (site === 'narrow') {
     assert.equal(base.town.plan({ tool: 'tower', sx: x + 6, ex: x + 6, sy: y + 3, ey: y + 3 })?.count, 0);
@@ -185,6 +240,7 @@ export function decision(seed: number, district: District, age: number, months: 
     const { town, ledger } = run;
     assert.deepEqual(run.checkpoint, base.checkpoint, `opening diverged at ${project.id}, seed ${seed}`);
     if (mode === 'budget') assert.equal(town.funds, funds);
+    const eventIndex = ledger.events.length;
     const actions = place(town, ledger, project.actions);
     const cost = actions.reduce((sum, d) => sum + d.cost, 0);
     let expected = funds - cost;
@@ -194,7 +250,8 @@ export function decision(seed: number, district: District, age: number, months: 
       assert.equal(town.funds, mode === 'budget' ? expected : 0);
       return row;
     });
-    return { ...project, actions, cost, affordable: cost <= funds || cost === 0, months: trajectory };
+    const path = { ...project, actions, cost, affordable: cost <= funds || cost === 0, months: trajectory };
+    return { path, news: newsSince(ledger, eventIndex) };
   }
 
   const paths = layout.projects.map(project => {
@@ -204,11 +261,15 @@ export function decision(seed: number, district: District, age: number, months: 
       return control;
     }
     // Quote the entire package in an independent Sandbox town before spending any Budget money.
+    const lock = projectLock(base.town, project);
     const sandbox = play(project, 'sandbox');
-    if (!sandbox.affordable) return sandbox;
+    if (lock || !sandbox.path.affordable) {
+      return { ...sandbox.path, lock: lock || undefined, news: { sandbox: sandbox.news } };
+    }
     const budget = play(project, 'budget');
-    assert.deepEqual(budget, sandbox, `modes differed beyond price at ${project.id}, seed ${seed}`);
-    return budget;
+    // A debt story belongs only to Budget. Compare outcomes, not the two news logs.
+    assert.deepEqual(budget.path, sandbox.path, `modes differed beyond price at ${project.id}, seed ${seed}`);
+    return { ...budget.path, news: { budget: budget.news, sandbox: sandbox.news } };
   });
-  return { seed, district, site, age, opening: purchases, neighbors, history, funds, paths };
+  return { seed, district, site, age, opening: purchases, openingNews, neighbors, history, funds, paths };
 }
