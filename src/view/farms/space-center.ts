@@ -26,7 +26,7 @@ import type { ShadowBox } from './farm-parts.ts';
 import { ART, FarmModel, PROP_RANGE, fxSlot, paintParts, propLook, type FarmArt, type FxFrame, type FxItem, type Painter } from './model.ts';
 import { ctx, ground } from './outcome-parts.ts';
 import {
-  YELLOW, beaconAt, blockhouse, chainFence, drawBeams, drawCrawler, drawPlume, drawRocket, floodMast, gantry, launchMount,
+  BEACON_Z, YELLOW, blockhouse, chainFence, drawBeams, drawCrawler, drawPlume, drawRocket, floodMast, gantry, launchMount,
   sphereTank, trackingDish, type Gantry, type Rocket,
 } from './space-parts.ts';
 
@@ -180,17 +180,20 @@ function prop(out: FxItem[], k: number, look: number, x: number, y: number, z: n
   return k + 1;
 }
 
-// Floodlight beams and lamp halos at night, and the beacon blinking on the crane.
+// Floodlight beams and lamp halos at night, and the beacon blinking on the crane. Called every
+// frame, so it allocates nothing.
 function padLights(f: FxFrame, L: Layout, out: FxItem[], k: number): number {
-  const R = L.rocket, sz = f.size / 3, night = f.lights ? f.night : 0;
+  const R = L.rocket, G = L.gantry, sz = f.size / 3, night = f.lights ? f.night : 0;
   if (night > 0.05) {
     k = prop(out, k, propLook(BEAMS, sizeIndex(f.size), 4, 0, 0), f.size / 2, f.size / 2, 0, night);
-    for (const [lx, ly, lh] of L.lamps) k = put(out, k, 'glow', lx, ly, lh + 0.03, 0.75 * night, 0.22 * sz + 0.06);
+    for (let i = 0; i < L.lamps.length; i++) {
+      const lamp = L.lamps[i];
+      k = put(out, k, 'glow', lamp[0], lamp[1], lamp[2] + 0.03, 0.75 * night, 0.22 * sz + 0.06);
+    }
     k = put(out, k, 'glow', R.cx, R.cy, 0.01, 0.32 * night, 0.95 * sz);
   }
   if (frac(f.t / 1.4) < 0.32) {
-    const [bx, by, bz] = beaconAt(L.gantry);
-    k = prop(out, k, propLook(BEACON, 0, 1, 0, 0), bx, by, bz, 0.55 + 0.45 * f.night);
+    k = prop(out, k, propLook(BEACON, 0, 1, 0, 0), G.x + G.w / 2, G.y + G.w / 2, G.h + BEACON_Z, 0.55 + 0.45 * f.night);
   }
   return k;
 }

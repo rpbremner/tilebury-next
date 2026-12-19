@@ -181,8 +181,8 @@ export interface Gantry {
   cy: number;                // y of the rocket's axis: the arms and the boom run along x at it
 }
 
-// The top of the beacon on the gantry: x, y, z.
-export function beaconAt(G: Gantry): [number, number, number] { return [G.x + G.w / 2, G.y + G.w / 2, G.h + 0.13]; }
+// The beacon's height above the top of the gantry; it stands over the tower's middle.
+export const BEACON_Z = 0.13;
 
 function vline(p: Painter, a0: number, b0: number, z0: number, a1: number, b1: number, z1: number, color: string, width: number): void {
   const g = ctx(p);
@@ -250,7 +250,7 @@ export function gantry(m: FarmModel, G: Gantry, ready: boolean, shadows: ShadowB
       if (ready) p.box(x1 - 0.05, G.cy - 0.035, za - 0.005, 0.05, 0.07, 0.05, GANTRY_WHITE);
     });
   }
-  const b0 = x - w * 0.55, b1 = G.boomTo, [bx, by, bz] = beaconAt(G);
+  const b0 = x - w * 0.55, b1 = G.boomTo, bx = x + w / 2, by = y + w / 2, bz = h + BEACON_Z;
   m.add(b0, y, h, Math.max(b1, x + w), y + w, h + 0.14, (p) => {
     p.box(x + w * 0.22, y + w * 0.22, h, w * 0.56, w * 0.56, 0.06, '#5d646c', { top: '#7d848c' });
     p.box(b0, G.cy - 0.025, h + 0.06, b1 - b0, 0.05, 0.035, GANTRY_RED);
