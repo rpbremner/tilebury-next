@@ -40,6 +40,32 @@ export const ITEM_ART = {
   STADIUM_ORGAN_CARTRIDGE: 42, NAMING_RIGHTS_DRAFT: 43, DUD_HALFTIME_ROCKET: 44,
 } as const;
 
+// The art of each trade item by the game's permanent item ID (src/core/trade-items.ts on the
+// sheep logic branch, scout/sheep-core): a trade receipt's itemId gives the number a sheep's look
+// carries and itemIcon() draws.
+const I = ITEM_ART;
+export const ITEM_ART_BY_ID: Readonly<Record<string, number>> = {
+  'half-duet': I.HALF_A_DUET_SONGBOOK, 'rent-envelope': I.EMPTIED_RENT_ENVELOPE,
+  'backyard-telescope': I.BACKYARD_TELESCOPE, 'hoa-binder': I.HOA_COVENANT_BINDER,
+  'practice-pad': I.HALLWAY_PRACTICE_PAD, 'rent-ledger': I.LANDLORDS_RENT_LEDGER, 'tenant-handbook': I.TENANT_HANDBOOK,
+  'noise-waiver': I.PENTHOUSE_NOISE_WAIVER, 'satellite-dish': I.ROOFTOP_SATELLITE_DISH, 'lease-rider': I.DENIED_FLOOR_LEASE_RIDER,
+  'secondhand-fiddle': I.SECONDHAND_FIDDLE, 'back-room-deck': I.BACK_ROOM_DECK_OF_CARDS,
+  'astronaut-gnome': I.ASTRONAUT_GARDEN_GNOME, 'recalled-soda': I.RECALLED_SODA_SIX_PACK,
+  'drum-machine': I.OFFICE_DRUM_MACHINE, 'stock-certificates': I.STOCK_CERTIFICATES,
+  'grazing-non-compete': I.GRAZING_NON_COMPETE, 'lunar-deed': I.LUNAR_ACREAGE_DEED, 'cracked-laptop': I.CRACKED_LAPTOP,
+  'designer-handbag': I.DESIGNER_HANDBAG, 'rocket-ride': I.KIDDIE_ROCKET_RIDE, 'mannequin-permit': I.MANNEQUIN_OCCUPANCY_PERMIT,
+  'turntable': I.BREAK_ROOM_TURNTABLE, 'union-dues': I.UNION_DUES_JAR,
+  'satellite-panel': I.REJECTED_SATELLITE_PANEL, 'sealed-barrel': I.SEALED_LOADING_DOCK_BARREL,
+  'guitar-case': I.BUSKERS_GUITAR_CASE, 'donor-plaque': I.UNLISTED_DONOR_PLAQUE, 'pond-inventory': I.DRAINED_POND_INVENTORY,
+  'zoning-envelope': I.UNMARKED_ZONING_ENVELOPE, 'civic-fanfare': I.CIVIC_FANFARE_SCORE,
+  'launch-easement': I.LAUNCH_CORRIDOR_EASEMENT, 'council-minutes': I.REDACTED_COUNCIL_MINUTES,
+  'evidence-cash': I.EVIDENCE_CASH_BAG, 'witness-statement': I.SHEEP_WITNESS_STATEMENT,
+  'lights-complaint': I.FILED_LIGHTS_COMPLAINT, 'interrogation-cassette': I.INTERROGATION_ROOM_CASSETTE,
+  'pancake-cashbox': I.PANCAKE_FUNDRAISER_CASHBOX, 'karaoke-machine': I.STATION_KARAOKE_MACHINE,
+  'weather-balloon': I.RESCUED_WEATHER_BALLOON, 'tabbed-photo': I.TABBED_BLOCK_PHOTO,
+  'organ-cartridge': I.STADIUM_ORGAN_CARTRIDGE, 'naming-rights': I.NAMING_RIGHTS_DRAFT, 'halftime-rocket': I.DUD_HALFTIME_ROCKET,
+};
+
 // The two pictures of one item.
 export interface ItemArt {
   readonly art: number;

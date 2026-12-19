@@ -7,7 +7,7 @@
    - items-works.ts: Factory, Park and Town Hall;
    - items-services.ts: Police Station, Fire Station and Stadium. */
 import { makeCanvas } from '../sprites.js';
-import { ITEM_ART, type ItemArt } from './item-model.ts';
+import { ITEM_ART, ITEM_ART_BY_ID, type ItemArt } from './item-model.ts';
 import type { Painter } from './model.ts';
 import { FIDDLE } from './items-fiddle.ts';
 import { HOMES_ITEMS } from './items-homes.ts';
@@ -15,7 +15,10 @@ import { SHOPS_ITEMS } from './items-shops.ts';
 import { WORKS_ITEMS } from './items-works.ts';
 import { SERVICES_ITEMS } from './items-services.ts';
 
-export { ITEM_ART } from './item-model.ts';
+export { ITEM_ART, ITEM_ART_BY_ID } from './item-model.ts';
+
+// The art number for a trade item's permanent ID (a receipt's itemId), or 0 (none) if unknown.
+export function itemArtFor(id: string): number { return ITEM_ART_BY_ID[id] ?? ITEM_ART.NONE; }
 
 const ITEMS = new Map<number, ItemArt>();
 for (const item of [FIDDLE, ...HOMES_ITEMS, ...SHOPS_ITEMS, ...WORKS_ITEMS, ...SERVICES_ITEMS]) {
