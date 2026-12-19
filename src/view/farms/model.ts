@@ -1,8 +1,9 @@
 /* Shared pieces of the farm art (3.3): the model and part ordering the art is painted with, and
    the provisional numbers of its looks.
 
-   Integration notes for the coordinator (nothing here is wired into the game yet; the hand-off
-   commit lists the wiring points, and preview/farms/main.ts is a working reference):
+   Integration notes for the coordinator (nothing here is wired into the game yet): farm-driver.ts
+   runs the farms in the game, and game-wiring.patch wires it in (tested on the merge with the
+   sheep logic and interface); preview/farms/main.ts is the art preview's own stand-in.
    - FarmModel and orderParts copy SpriteModel and orderParts from ../sprites.js, which doesn't
      export them. When it does, use those and delete the copies here.
    - ART holds the model IDs for the `type` field of a building look. They equal the medium

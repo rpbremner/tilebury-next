@@ -1,0 +1,285 @@
+diff --git a/src/main.js b/src/main.js
+index abd6c93..c8d5487 100644
+--- a/src/main.js
++++ b/src/main.js
+@@ -8,6 +8,7 @@ import { buildingLock } from './core/catalog.ts';
+ import { Town } from './core/town.ts';
+ import { Renderer } from './view/render.js';
+ import { Particles } from './view/particles.js';
++import { FarmDriver } from './view/farms/farm-driver.ts';
+ import { MUSIC_TRACKS, Music, Sfx, volumeGain } from './ui/audio.js';
+ import { Input } from './ui/input.js';
+ import { UI } from './ui/ui.js';
+@@ -52,6 +53,7 @@ class Game {
+     this.uiTimer = 0;
+ 
+     this.particles = new Particles(this);
++    this.farms = new FarmDriver(this);
+     this.sfx = new Sfx();
+     this.sfx.enabled = this.settings.sound;
+     this.sfx.volume = volumeGain(this.settings.sfxLevel);
+@@ -467,6 +469,7 @@ class Game {
+     this.music.update(dt);
+     const speed = this.modalOpen ? 0 : SPEEDS[this.speedIndex];
+     this.town.update(dt, speed);
++    this.farms.update(dt * speed);
+     this.particles.fireEffects(dt);
+     this.particles.update(dt, dt * speed);
+     this.uiTimer -= dt;
+diff --git a/src/ui/ui.js b/src/ui/ui.js
+index feb4867..82cdf7e 100644
+--- a/src/ui/ui.js
++++ b/src/ui/ui.js
+@@ -7,6 +7,7 @@ import { networkOf } from '../core/economy.ts';
+ import { POINTS } from '../core/effects.ts';
+ import { headline } from '../core/news.ts';
+ import { buildingIcon } from '../view/sprites.js';
++import { farmTypeIcon } from '../view/farms/farm-driver.ts';
+ import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
+ import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
+ import { happinessChips, localNote, networkText, taxText } from './inspector.ts';
+@@ -157,7 +158,7 @@ export class UI {
+   $(id) { return document.getElementById(id); }
+ 
+   thumb(type) {
+-    if (!this.thumbs[type]) this.thumbs[type] = buildingIcon(BUILDINGS[type].art, 88).toDataURL();
++    if (!this.thumbs[type]) this.thumbs[type] = (farmTypeIcon(type, 88) ?? buildingIcon(BUILDINGS[type].art, 88)).toDataURL();
+     return this.thumbs[type];
+   }
+ 
+diff --git a/src/view/particles.js b/src/view/particles.js
+index be7b4f6..7223e5d 100644
+--- a/src/view/particles.js
++++ b/src/view/particles.js
+@@ -62,7 +62,7 @@ export class Particles {
+     const world = this.game.world, fires = this.game.fires;
+     for (const b of fires.burning) {
+       if (!(b.fire > 0) || world.buildings.get(b.id) !== b) continue;
+-      const top = buildingTop(buildingLook(b)), s = b.size;
++      const top = this.game.farms.top(b) ?? buildingTop(buildingLook(b)), s = b.size;
+       const z0 = LAND_Z + b.base * HEIGHT_STEP;
+       for (let k = randomCount(dt * (4 + 9 * b.fire) * s); k > 0; k--) {
+         this.add('flame', b.x + 0.12 + Math.random() * (s - 0.24), b.y + 0.12 + Math.random() * (s - 0.24),
+diff --git a/src/view/render.js b/src/view/render.js
+index cbb8fe1..22f76d0 100644
+--- a/src/view/render.js
++++ b/src/view/render.js
+@@ -541,7 +541,7 @@ export class Renderer {
+ 
+     const land = this.landCache, paths = this.staticCache;
+     if (!box.landChanged && land?.world === world && land.version === previous) land.version = world.version;
+-    if (box.added && paths?.world === world && paths.version === previous && paths.rot === this.rot) {
++    if (box.added && !this.game.farms.reshapedSince(previous) && paths?.world === world && paths.version === previous && paths.rot === this.rot) {
+       if (box.added.length) this.addBuildingPaths(paths, box.added);
+       paths.version = world.version;
+     }
+@@ -1191,7 +1191,7 @@ export class Renderer {
+     for (const bl of buildings) {
+       const s = bl.size, va = this.bva(bl), vb = this.bvb(bl), c = this.chunkAt(g, va, vb);
+       const top = K2 * (LAND_Z + bl.base * HEIGHT_STEP);
+-      for (const hull of buildingShadowShapes(buildingLook(bl), g.rot)) {
++      for (const hull of this.game.farms.shadowShapes(bl, g.rot) ?? buildingShadowShapes(buildingLook(bl), g.rot)) {
+         const p = c.shadow ||= new Path2D();
+         p.moveTo(va + hull[0][0] - top, vb + hull[0][1] - top);
+         for (let i = 1; i < hull.length; i++) p.lineTo(va + hull[i][0] - top, vb + hull[i][1] - top);
+@@ -1420,7 +1420,7 @@ export class Renderer {
+       const a = L[k] + 0.5, b = L[k + 1] + 0.5;
+       const x = v.ox + (a - b) * v.hw, y = v.oy + (a + b) * v.hq - L[k + 2] * v.zk;
+       if (x < -w || x > this.w + w || y < -w || y > this.h + w) continue;
+-      this.frameList.effect(GLOW, a, b, L[k + 2], -1, alpha, radius);
++      this.frameList.effect(GLOW, a, b, L[k + 2], -1, alpha * this.game.farms.streetLight(a, b, this.rot, this.N), radius);
+     }
+   }
+ 
+@@ -1588,7 +1588,7 @@ export class Renderer {
+       if (!burning && (b.road || b.type === BT.PARK || b.type === BT.RUINS)) continue;
+       const s = b.size, va = this.bva(b), vb = this.bvb(b);
+       if (va > r.a1 + 1 || vb > r.b1 + 1 || va + s < r.a0 || vb + s < r.b0) continue;
+-      const top = buildingTop(buildingLook(b));
++      const top = this.game.farms.top(b) ?? buildingTop(buildingLook(b));
+       const p = this.P(va + s / 2, vb + s / 2, LAND_Z + b.base * HEIGHT_STEP + top + 0.3 + bob);
+       if (gpu) gpu.icon(burning, p[0] - size / 2, p[1] - size / 2, size, pulse);
+       else {
+@@ -1632,7 +1632,7 @@ export class Renderer {
+     const world = this.game.world, def = BUILDINGS[type];
+     const base = footprintRange(world, x, y, def.size)[1];
+     this.setScreen();
+-    const key = spriteKey(buildingLook({ type, variant, size: def.size }), this.rot, LIGHT_DAY);
++    const key = spriteKey(this.game.farms.ghostLook(type, x, y, def.size) || buildingLook({ type, variant, size: def.size }), this.rot, LIGHT_DAY);
+     const a = rotRectX(this.rot, this.N, x, y, def.size), b = rotRectY(this.rot, this.N, x, y, def.size);
+     this.backend.blit(this.sprites.get(key, this.backend.bucket), a, b, LAND_Z + base * HEIGHT_STEP, alpha);
+   }
+@@ -1708,7 +1708,7 @@ export class Renderer {
+   // Screen-space outline of a building, from its massing boxes.
+   silhouette(b) {
+     const va = this.bva(b), vb = this.bvb(b), z0 = LAND_Z + b.base * HEIGHT_STEP;
+-    let boxes = buildingViewBoxes(buildingLook(b), this.rot);
++    let boxes = this.game.farms.viewBoxes(b, this.rot) ?? buildingViewBoxes(buildingLook(b), this.rot);
+     if (!boxes.length) boxes = [[0, 0, b.size, b.size, 0.15]];
+     const pts = [];
+     for (const [a0, b0, a1, b1, h] of boxes) {
+diff --git a/src/view/scene.ts b/src/view/scene.ts
+index e812efc..85b263a 100644
+--- a/src/view/scene.ts
++++ b/src/view/scene.ts
+@@ -4,6 +4,7 @@ import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, vehicleLook, viewKey } f
+ import type { Building } from '../core/town.ts';
+ import { clamp, rotRectX, rotRectY, rotX, rotY } from '../core/util.js';
+ import { DUST, FLAME, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, type FrameList } from './frame.ts';
++import type { FarmDriver } from './farms/farm-driver.ts';
+ 
+ const PARTICLES = { dust: DUST, soot: SOOT, smoke: SMOKE, flame: FLAME } as const;
+ interface Car {
+@@ -21,6 +22,7 @@ interface SceneView {
+     clock: number;
+     cars: { list: readonly Car[] };
+     particles: { list: readonly Particle[] };
++    farms?: FarmDriver;
+   };
+   N: number;
+   rot: number;
+@@ -49,9 +51,10 @@ function growth(age: number): number {
+   return Math.max(0.05, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
+ }
+ 
+-function building(list: FrameList, bl: Building, a: number, b: number, d: number, rot: number, clock: number): void {
+-  const key = viewKey(buildingLook(bl), rot), light = bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
+-  const z = LAND_Z + bl.base * HEIGHT_STEP, scaleY = growth(clock - bl.born);
++function building(list: FrameList, bl: Building, a: number, b: number, d: number, rot: number, clock: number, farms?: FarmDriver): void {
++  const farm = farms ? farms.look(bl) : 0;
++  const key = viewKey(farm || buildingLook(bl), rot), light = bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
++  const z = LAND_Z + bl.base * HEIGHT_STEP, scaleY = farm && farms ? farms.scaleY(bl) : growth(clock - bl.born);
+   if (bl.size === 1) {
+     list.sprite(key, light, a, b, z, d, 1, scaleY);
+     return;
+@@ -72,10 +75,11 @@ export class Scene {
+   private rows: Diagonal[] = [];
+ 
+   emit(view: SceneView, r: Range, list: FrameList): void {
+-    const { game, N, v, rot } = view, { world, clock } = game;
++    const { game, N, v, rot } = view, { world, clock, farms } = game;
+     const cars = game.cars.list, parts = game.particles.list, rows = this.rows;
+     while (rows.length < 2 * N - 1) rows.push(new Diagonal());
+     for (const row of rows) row.nBuildings = row.nCars = row.nParticles = 0;
++    farms?.prepare(N, rot, r);
+ 
+     let dMin = r.a0 + r.b0, dMax = r.a1 + r.b1;
+     for (const bl of world.buildings.values()) {
+@@ -113,7 +117,7 @@ export class Scene {
+         const b = d - a, i = view.wtile(a, b), id = world.bld[i];
+         if (id) {
+           const bl = world.buildings.get(id)!;
+-          if (bl.size === 1 && view.onScreen(a, b, 7 * v.zk + v.T)) building(list, bl, a, b, d, rot, clock);
++          if (bl.size === 1 && view.onScreen(a, b, 7 * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, farms);
+         }
+         const dv = world.deco[i];
+         if (dv && view.onScreen(a, b, v.T)) {
+@@ -124,8 +128,9 @@ export class Scene {
+       const row = rows[d];
+       for (let j = 0; j < row.nBuildings; j++) {
+         const bl = world.buildings.get(row.ids[j])!;
+-        building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock);
++        building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, farms);
+       }
++      farms?.emit(list, d);
+       for (let j = 0; j < row.nCars; j++) {
+         const c = cars[row.cars[j]], a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
+         const look = vehicleLook(c.kind || 'car', c.color, !!c.siren && blink, c.dir);
+diff --git a/src/view/sprite-cache.ts b/src/view/sprite-cache.ts
+index 4236f20..85d9bf9 100644
+--- a/src/view/sprite-cache.ts
++++ b/src/view/sprite-cache.ts
+@@ -5,6 +5,7 @@ import {
+ } from '../core/look.ts';
+ import type { Sprite, SpriteSource } from './frame.ts';
+ import { drawRocks, drawTreeCluster, drawVehicle, paintModel, renderSprite, spriteLayout } from './sprites.js';
++import { farmHeight, ownsLook, paintFarmSprite } from './farms/farm-sprites.ts';
+ 
+ const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
+ type PaintedSprite = ReturnType<typeof renderSprite>;
+@@ -39,6 +40,7 @@ export class SpriteCache implements SpriteSource {
+ }
+ 
+ function spriteHeight(look: number): number {
++  if (ownsLook(look)) return farmHeight(look);
+   switch (lookFamily(look)) {
+     case LOOK_BUILDING: return BUILDINGS[lookType(look)].height;
+     case LOOK_DECO: return 1.05;
+@@ -55,6 +57,7 @@ export function spriteBounds(look: number, bucket: number): Sprite {
+ 
+ // The key determines the art, camera direction and lighting independently of the live town.
+ export function paintSprite(key: number, B: number): PaintedSprite {
++  if (ownsLook(spriteLook(key))) return paintFarmSprite(key, B);
+   const look = spriteLook(key), light = spriteLight(key), night = light !== LIGHT_DAY;
+   const type = lookType(look), vc = lookVariant(look), size = lookSize(look), view = lookFacing(look);
+   const height = spriteHeight(look);
+diff --git a/tests/fast/farm-driver-town.test.ts b/tests/fast/farm-driver-town.test.ts
+new file mode 100644
+index 0000000..aab02f7
+--- /dev/null
++++ b/tests/fast/farm-driver-town.test.ts
+@@ -0,0 +1,64 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import { BT, SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
++import { lookFamily, lookStage, lookType, lookVariant } from '../../src/core/look.ts';
++import { TRADE_ITEMS } from '../../src/core/trade-items.ts';
++import { FrameList, SPRITE } from '../../src/view/frame.ts';
++import { FarmDriver } from '../../src/view/farms/farm-driver.ts';
++import { itemArtFor } from '../../src/view/farms/items.ts';
++import { ART, LOOK_ANIMAL, STAGE } from '../../src/view/farms/model.ts';
++import { meadowbank } from './lib/towns.ts';
++
++test('every trade item has its own art', () => {
++  const arts = TRADE_ITEMS.map((item) => itemArtFor(item.id));
++  assert.ok(arts.every((art) => art > 0), 'no item without art');
++  assert.equal(new Set(arts).size, TRADE_ITEMS.length, 'no two items share art');
++});
++
++// The seeded Meadowbank towns that end in each change of use (see farms.test.ts).
++const CASES = [
++  [16, BT.WOOL_MILL_3, ART.WOOL_MILL, 3], [1, BT.PETTING_FARM_3, ART.PETTING_FARM, 5], [7, BT.CASINO_3, ART.CASINO, 5],
++  [10, BT.STUDIO_3, ART.STUDIO, 6], [26, BT.SPACE_CENTER_3, ART.SPACE_CENTER, 3], [118, BT.LAB_3, ART.LAB, 5],
++] as const;
++
++test('the farm driver shows the flock trading, the change of use and launches in the seeded towns', () => {
++  for (const [seed, type, art, trades] of CASES) {
++    const { town, plot } = meadowbank(seed);
++    const driver = new FarmDriver({ town, particles: { add() { return null; } }, nightFactor: () => 1 });
++    const n = town.world.n, list = new FrameList();
++    let cues = 0, away = 0, carried = false, flock = 0, kept = false, became = false, runners = 0, launches = 0, padEmpty = false;
++    town.on((e) => {
++      if (e.type === 'launch') launches++;
++      if (e.type !== 'flock') return;
++      cues++;
++      const look = driver.look(plot());
++      if (plot().type === type) kept = lookType(look) === ART.SHEEP_FARM && lookStage(look) === STAGE.GROWN;
++      else if (lookStage(look) === STAGE.FLOCK_AWAY) away++;
++    });
++    const end = (2 + 2 * trades + (art === ART.SPACE_CENTER ? 8 : 2)) * TICKS_PER_MONTH;
++    while (town.sim.tick < end) {
++      town.update(SIM_STEP / 2, 1);
++      driver.update(SIM_STEP / 2);
++      list.clear();
++      driver.prepare(n, 0, { a0: 0, a1: n - 1, b0: 0, b1: n - 1 });
++      for (let d = 0; d <= 2 * n - 2; d++) driver.emit(list, d);
++      let sheep = 0;
++      for (let i = 0; i < list.count; i++) {
++        if (list.kind[i] !== SPRITE || lookFamily(list.key[i]) !== LOOK_ANIMAL) continue;
++        sheep++;
++        if (lookVariant(list.key[i])) carried = true;
++        assert.ok(list.z[i] > 0 && list.z[i] < 2, `seed ${seed}: a sheep at height ${list.z[i]}`);
++      }
++      if (plot().type !== type) flock = Math.max(flock, sheep);
++      else {
++        const look = driver.look(plot());
++        if (lookType(look) === art) { became = true; runners = Math.max(runners, sheep); }
++        if (lookStage(look) === 1 && art === ART.SPACE_CENTER) padEmpty = true;
++      }
++    }
++    assert.equal(cues, trades, `seed ${seed}: a flock cue for every trade`);
++    assert.ok(away > 0 && flock >= 6 && carried, `seed ${seed}: the flock went out and brought an item home`);
++    assert.ok(kept && became && runners > 0, `seed ${seed}: the farm held until the dust, then changed with its sheep scattering`);
++    if (art === ART.SPACE_CENTER) assert.ok(launches > 0 && padEmpty, 'a launch emptied the pad');
++  }
++});
