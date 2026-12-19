@@ -113,6 +113,7 @@ export function applyEdit(w: World, trees: ReadonlyMap<number, number>, edit: Ed
     if (!b || b.id !== r.id || b.type !== r.type || b.variant !== r.variant ||
         b.x !== r.x || b.y !== r.y || b.size !== r.size) return 'a building has changed';
     if (b.fire > 0) return 'a building caught fire';
+    if (b.farm?.receipts.length !== r.farm?.receipts.length) return 'a farm has traded';
   }
   for (const r of returning) {
     if (w.buildings.has(r.id) || w.canPlace(r.type, r.x, r.y, r.size)) return 'the building no longer fits here';

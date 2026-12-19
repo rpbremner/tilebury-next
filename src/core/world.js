@@ -2,6 +2,7 @@
    generation, placement rules and the map's saved form (read back by saves.ts). */
 import { bytesToB64, clamp, fbm, hash01, hashInt, makeNoise, mulberry32, smoothstep } from './util.js';
 import { BUILDINGS, DECO_ROCK_MIN, DECO_TREE_MIN, TERRAIN } from './config.js';
+import { copyFarm } from './farms.ts';
 import { footprintRange, generateHeights } from './terrain.js';
 
 // Neighbour directions in world axes: N (-y), E (+x), S (+y), W (-x).
@@ -10,6 +11,8 @@ export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 // The same detached record for a save and for a building taken off the map by an edit.
 export function savedBuilding(b) {
   const r = { id: b.id, type: b.type, x: b.x, y: b.y, variant: b.variant, occ: b.occ, happy: b.happy, crime: b.crime };
+  if (b.farm) r.farm = copyFarm(b.farm);
+  if (b.tradeHistory) r.tradeHistory = b.tradeHistory.map(receipt => ({ ...receipt }));
   if (b.fire > 0) { r.fire = b.fire; r.burn = b.burn; }
   return r;
 }
@@ -109,6 +112,7 @@ export class World {
       occ: occ | 0, happy: 60, road: false, comp: -1, born: -1e9,
       base: footprintRange(this, x, y, s)[1], fire: 0, burn: 0, crime: 0,
     };
+    if (def.kind === 'farm') b.farm = { stage: 0, tradeIn: 0, receipts: [] };
     for (let j = 0; j < b.size; j++) {
       for (let i = 0; i < b.size; i++) {
         const k = (y + j) * this.n + (x + i);
@@ -126,6 +130,8 @@ export class World {
     const b = this.addBuilding(r.type, r.x, r.y, r.variant, r.occ, size, r.id);
     b.happy = r.happy;
     b.crime = r.crime;
+    if (r.farm) b.farm = copyFarm(r.farm);
+    if (r.tradeHistory) b.tradeHistory = r.tradeHistory.map(receipt => ({ ...receipt }));
     if (r.fire > 0) { b.fire = r.fire; b.burn = r.burn; }
     return b;
   }

@@ -152,7 +152,7 @@ export function month(town: Town, ledger: Ledger, neighbors: number[] = []) {
   return rows[0];
 }
 
-// Version 3 keeps fires, typed news and the tick that sets the schedule phase.
+// The save keeps fires, typed news, farm receipts and the tick that sets the schedule phase.
 // It does not keep vehicles, traffic, trips or the edit stacks.
 // Replay the inputs to branch. Only use the saved form to compare the resulting states.
 export function checkpoint(town: Town) {

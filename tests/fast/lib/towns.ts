@@ -2,7 +2,8 @@
 // that must hold after every step, and small towns built with the town's own tools.
 import assert from 'node:assert/strict';
 import { Town, type Building, type TownEvent } from '../../../src/core/town.ts';
-import { BUILDINGS, MAX_HEIGHT, TERRAIN, TICKS_PER_MONTH } from '../../../src/core/config.js';
+import { BUILDINGS, MAX_HEIGHT, SIM_STEP, TERRAIN, TICKS_PER_MONTH } from '../../../src/core/config.js';
+import { apartment, city, farm, road, shop } from '../fixtures/sheep-trade.ts';
 
 export interface MonthClosed {
   month: number;
@@ -140,6 +141,21 @@ export function findSite(town: Town, wd: number, ht: number): { x: number; y: nu
 }
 
 export const START_YEAR = 2026;
+
+// The shared trade example, built with the same tools as the browser game.
+export function meadowbank(seed = city.seed) {
+  const town = new Town({ settings: { fires: false, dayNight: true } });
+  town.newCity({ ...city, seed });
+  const ledger = new Ledger(town);
+  assert.ok(use(town, 'road', ...road[0], ...road.at(-1)!));
+  assert.ok(road.every(([x, y]) => town.world.hasRoad(x, y)));
+  assert.ok(use(town, 'sheep_farm_3', farm.x, farm.y));
+  assert.ok(use(town, 'shop', shop.x, shop.y));
+  assert.ok(use(town, 'apartment', apartment.x, apartment.y));
+  const plot = (): Building => town.world.buildings.get(farm.id);
+  const to = (tick: number) => run(town, ledger, SIM_STEP, 1, () => town.sim.tick >= tick);
+  return { town, ledger, plot, to };
+}
 
 // A new Budget town on a small map, with a fixed seed and start year, and its ledger.
 export function budgetTown(seed = 4242, town = new Town()): { town: Town; ledger: Ledger } {

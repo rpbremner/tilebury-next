@@ -61,7 +61,7 @@ export interface TownFigures {
   readonly workers: number;    // people at work, with any still leaving a workplace that lost its road or caught fire
   readonly unemp: number;      // share of the labor that no job on its own road network can take
   readonly demand: Demand;
-  readonly income: number;     // a month's taxes at these figures
+  readonly income: number;     // a month's taxes and operating income at these figures
   readonly upkeep: number;     // a month's upkeep of buildings, roads and bridges
   readonly networks: readonly NetworkFigures[];
 }
@@ -136,11 +136,10 @@ export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: numb
   };
 }
 
-// The month's bill: taxes on the market's residents and on this many workers, and the upkeep of
-// its buildings and of this many road tiles, bridges among them.
-export function quoteBill(market: Market, workers: number, roads: number, bridges: number): Bill {
+// Operating income, like taxes on workers, comes from staff after hiring.
+export function quoteBill(market: Market, workers: number, roads: number, bridges: number, operatingIncome = 0): Bill {
   return {
-    income: Math.round(market.pop * TAX_PER_RESIDENT + workers * TAX_PER_WORKER),
+    income: Math.round(market.pop * TAX_PER_RESIDENT + workers * TAX_PER_WORKER) + operatingIncome,
     upkeep: Math.round(market.upkeep + roads * ROAD_UPKEEP + bridges * (BRIDGE_UPKEEP - ROAD_UPKEEP)),
   };
 }
@@ -167,14 +166,15 @@ export function townFigures(market: Market, workers: number, staffed: Float64Arr
 export function figuresNow(buildings: ReadonlyMap<number, MarketBuilding>, networks: number, roads: number, bridges: number): TownFigures {
   const market = sampleMarket(buildings.values(), networks);
   const staffed = new Float64Array(networks);
-  let workers = 0;
+  let workers = 0, operatingIncome = 0;
   for (const b of buildings.values()) {
     const def = BUILDINGS[b.type];
     if (def.kind === 'res' || !def.jobs) continue;
     workers += b.occ;
     if (b.comp >= 0) staffed[b.comp] += b.occ;
+    if (def.kind === 'outcome' && def.income && hasStaff(b, market.fill[b.comp])) operatingIncome += def.income;
   }
-  return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges));
+  return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome));
 }
 
 // The job market of a building's own road network, or null when it has no road.
@@ -188,4 +188,9 @@ export function networkOf(figures: TownFigures, b: { readonly comp: number }): N
 // it below its jobs is short of workers. For the inspector: staffTarget(b, networkOf(figures, b)?.fill ?? 0).
 export function staffTarget(b: MarketBuilding, fill: number): number {
   return b.road && b.fire <= 0 ? Math.round((BUILDINGS[b.type].jobs ?? 0) * fill) : 0;
+}
+
+// A few workers may still be leaving after their street was cut.
+export function hasStaff(b: MarketBuilding, fill: number): boolean {
+  return b.occ > 0 && b.comp >= 0 && staffTarget(b, fill) > 0;
 }

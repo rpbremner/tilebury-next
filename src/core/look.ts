@@ -87,11 +87,11 @@ export function spriteLook(key: number): number { return key >>> 2; }
 export function spriteLight(key: number): number { return key & 3; }
 
 // A building record's look. Ruins keep the burned building's type as their variant and take its
-// size. Buildings have no levels, growth stages or facing yet (3.4, 3.3 and 3.7 add them).
-export function buildingLook(b: { type: number; variant: number; size?: number }): number {
+// size. The placement preview has no farm state and shows the new plot.
+export function buildingLook(b: { type: number; variant: number; size?: number; farm?: { stage: number } }): number {
   const def = BUILDINGS[b.type];
   const variant = b.type === BT.RUINS ? b.variant & 3 : b.variant % def.variants;
-  return makeLook(LOOK_BUILDING, def.art, variant, b.size || def.size, 1, 0, 0);
+  return makeLook(LOOK_BUILDING, def.art, variant, b.size || def.size, 1, b.farm?.stage ?? 0, 0);
 }
 
 // Trees and rocks: the tile's decoration value is the type. They look the same from every side.

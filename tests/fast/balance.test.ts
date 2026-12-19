@@ -135,7 +135,7 @@ test('the lab keeps the scheduled closing sample even if applying a rule refresh
     news: { next: 2, items: [{ id: 1, year: saved.year, month: 10, text: 'Earlier report', x, y }] } };
   town.fromSave(old);
   const start = checkpoint(town).saved;
-  assert.equal(start.v, 3);
+  assert.equal(start.v, SAVE_VERSION);
   assert.deepEqual(start.news.items, [{ ...old.news.items[0], kind: 'note' }]);
   const ledger = new Ledger(town);
   let applied = 0;
