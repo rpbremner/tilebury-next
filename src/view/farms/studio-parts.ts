@@ -9,6 +9,7 @@ import { FACE_LEFT, FACE_RIGHT } from '../sprites.js';
 import type { ShadowBox } from './farm-parts.ts';
 import type { FarmModel, Painter } from './model.ts';
 import { allSides, ctx, onWall, span, type Side } from './outcome-parts.ts';
+import { drawSheep } from './sheep.ts';
 
 const RED = '#b8432f', TRIM = '#f1ece2', ROOF = '#4c535c', LAMP = '#ff3b2f';
 const FOAM = ['#3a3e48', '#474c59', '#7a2f45'];
@@ -592,6 +593,10 @@ export function stage(m: FarmModel, x: number, y: number, w: number, d: number, 
   }
   m.box(x + w / 2 - 0.08, y + 0.03, H, 0.16, 0.07, 0.09, '#2a2c32', { top: '#c9b48a' });
   const mx = x + w / 2, my = y + d - 0.06;
+  // The band: a sheep at the microphone and two backing singers.
+  for (const [sx, sy, k] of [[x + w * 0.24, y + d * 0.52, 0.82], [x + w * 0.76, y + d * 0.52, 0.82], [mx, my - 0.11, 1]] as const) {
+    m.add(sx - 0.1, sy - 0.1, H, sx + 0.1, sy + 0.1, H + 0.15, (p) => drawSheep(p, sx, sy, H, Math.PI / 2, { pose: 'stand', scale: k }));
+  }
   m.add(mx - 0.03, my - 0.03, H, mx + 0.03, my + 0.03, H + 0.2, (p) => {
     p.line(mx, my, H, mx, my, H + 0.17, p.col('#3a3d42'), Math.max(1, p.B * 0.008));
     p.blob(mx, my, H + 0.18, 0.014, '#c9ced4');
