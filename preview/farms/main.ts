@@ -739,6 +739,11 @@ function drawItems(night: number): void {
     ctx.fill();
     text(it.name, x0 + 14, y0 + 24, 12.5);
     text(`${buildingName(it.building)}, ${it.lean}`, x0 + 14, y0 + 40, 11, 500, 'left', true);
+    // The pictures on the pop-up's and barn's dark panel, at their sizes there.
+    ctx.fillStyle = 'rgba(19,27,39,0.92)';
+    ctx.beginPath();
+    ctx.roundRect(x0 + 8, y0 + 44, 140, 92, 8);
+    ctx.fill();
     ctx.drawImage(iconAt(it.art, 84), x0 + 12, y0 + 48, 84, 84);
     ctx.drawImage(iconAt(it.art, 28), x0 + 110, y0 + 104, 28, 28);
     text('pop-up', x0 + 54, y0 + 146, 10, 500, 'center', true);
