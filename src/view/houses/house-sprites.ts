@@ -229,9 +229,28 @@ export interface HouseWorldView {
 }
 
 export interface HouseDriverOptions {
-  variantCount?: 6 | 12;   // defaults to 6 (zero change to existing Level 1 Houses); 12 enables expanded styles
+  variantCount?: 6 | 12;   // defaults to 6 (Step 1: 3.4 classic styles); 12 enables Step 2 (3.7 expanded styles)
   faceRoads?: boolean;     // defaults to false (south-facing, matching 05e5c5b); true faces adjacent street
   varyWindows?: boolean;   // defaults to false (stage 0); true hashes tile into stage 0..3 for varied night windows
+}
+
+// Approved two-step rollout presets (3.4 progression slice first, 3.7 variety follow-up second).
+export const HOUSE_ROLLOUT_3_4: Readonly<Required<HouseDriverOptions>> = Object.freeze({
+  variantCount: 6,
+  faceRoads: false,
+  varyWindows: false,
+});
+
+export const HOUSE_ROLLOUT_3_7: Readonly<Required<HouseDriverOptions>> = Object.freeze({
+  variantCount: 12,
+  faceRoads: true,
+  varyWindows: true,
+});
+
+export interface HouseGameHost {
+  readonly world: HouseWorldView;
+  readonly clock?: number;
+  readonly particles?: { burst(b: HouseSite, count: number): void };
 }
 
 interface TrackedHouse {
@@ -241,6 +260,7 @@ interface TrackedHouse {
   level: HouseArtLevel;
   reshapedAt: number;
   leveledAt: number;
+  dustBurstVersion: number;
   popStart: number;
 }
 
@@ -250,12 +270,13 @@ function levelPop(age: number): number {
   return Math.max(0.05, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
 }
 
-// Tracks settled House looks, placement ghosts, level-up pop animations and ground shadow
-// invalidation. Defaults to the zero-regression 3.4 configuration (6 classic variants, facing 0,
-// stage 0) so existing towns remain pixel-identical until Houses level up or 3.7 variety options
-// are enabled.
+// Tracks settled House looks, placement ghosts, level-up pop/dust animations and ground shadow
+// invalidation. Defaults to HOUSE_ROLLOUT_3_4 (6 classic variants, facing 0, stage 0) so existing
+// towns remain pixel-identical until Houses level up; switch to HOUSE_ROLLOUT_3_7 for the 12-style
+// + street-facing + window-variety follow-up.
 export class HouseDriver {
   private readonly worldProvider: () => HouseWorldView;
+  private readonly host: HouseGameHost | null;
   private variantCount: 6 | 12;
   private faceRoads: boolean;
   private varyWindows: boolean;
@@ -266,11 +287,17 @@ export class HouseDriver {
   private lastClock = 0;
   private readonly sites = new Map<number, TrackedHouse>();
 
-  constructor(worldProvider: () => HouseWorldView, opt?: HouseDriverOptions) {
-    this.worldProvider = worldProvider;
-    this.variantCount = opt?.variantCount ?? CLASSIC_HOUSE_VARIANTS;
-    this.faceRoads = opt?.faceRoads ?? false;
-    this.varyWindows = opt?.varyWindows ?? false;
+  constructor(source: HouseGameHost | (() => HouseWorldView), opt: HouseDriverOptions = HOUSE_ROLLOUT_3_4) {
+    if (typeof source === 'function') {
+      this.host = null;
+      this.worldProvider = source;
+    } else {
+      this.host = source;
+      this.worldProvider = () => source.world;
+    }
+    this.variantCount = opt.variantCount ?? HOUSE_ROLLOUT_3_4.variantCount;
+    this.faceRoads = opt.faceRoads ?? HOUSE_ROLLOUT_3_4.faceRoads;
+    this.varyWindows = opt.varyWindows ?? HOUSE_ROLLOUT_3_4.varyWindows;
   }
 
   configure(opt: HouseDriverOptions): void {
@@ -281,11 +308,16 @@ export class HouseDriver {
     this.variantCount = nextVar;
     this.faceRoads = nextFace;
     this.varyWindows = nextWin;
-    this.syncedVersion = -1; // force resync on next access
+    this.syncedVersion = -1;
   }
 
-  private sync(clock = this.lastClock): void {
-    this.lastClock = clock;
+  private nowClock(clock?: number): number {
+    return clock ?? this.host?.clock ?? this.lastClock;
+  }
+
+  private sync(clock?: number): void {
+    const c = this.nowClock(clock);
+    this.lastClock = c;
     const world = this.worldProvider();
     if (world.buildings !== this.syncedBuildings) {
       this.syncedBuildings = world.buildings;
@@ -313,16 +345,21 @@ export class HouseDriver {
       const shapeKey = houseLookFor(b, { facing, stage: 0, variantCount: this.variantCount });
       const prev = this.sites.get(b.id);
       if (!prev) {
-        this.sites.set(b.id, { record: b, look, shapeKey, level, reshapedAt: -1, leveledAt: -1, popStart: -10 });
+        this.sites.set(b.id, {
+          record: b, look, shapeKey, level,
+          reshapedAt: -1, leveledAt: -1, dustBurstVersion: -1, popStart: -10,
+        });
       } else {
+        const oldLevel = prev.level;
         prev.record = b;
         prev.look = look;
-        if (prev.level !== level) {
+        if (oldLevel !== level) {
           prev.level = level;
           if (!initial) {
             prev.leveledAt = world.version;
-            prev.popStart = clock;
+            prev.popStart = c;
             this.leveled = world.version;
+            if (level > oldLevel) prev.dustBurstVersion = world.version;
           }
         }
         if (prev.shapeKey !== shapeKey) {
@@ -336,7 +373,20 @@ export class HouseDriver {
     }
   }
 
-  look(bl: HouseSite, clock = this.lastClock): number {
+  // Called once after town.update() so newly leveled-up Houses emit a small dust burst.
+  update(clock?: number): void {
+    this.sync(clock);
+    const particles = this.host?.particles;
+    if (!particles) return;
+    for (const s of this.sites.values()) {
+      if (s.dustBurstVersion === this.syncedVersion) {
+        s.dustBurstVersion = -1;
+        particles.burst(s.record, s.level === 3 ? 7 : 5);
+      }
+    }
+  }
+
+  look(bl: HouseSite, clock?: number): number {
     if (bl.type !== BT.HOUSE) return 0;
     this.sync(clock);
     return this.sites.get(bl.id)?.look ?? houseLookFor(bl, { variantCount: this.variantCount });
@@ -351,11 +401,12 @@ export class HouseDriver {
   }
 
   // Vertical pop-in scale when a House changes level at month close without resetting bl.born.
-  scaleY(bl: HouseSite, clock: number): number {
+  scaleY(bl: HouseSite, clock?: number): number {
     if (bl.type !== BT.HOUSE) return 1;
-    this.sync(clock);
+    const c = this.nowClock(clock);
+    this.sync(c);
     const s = this.sites.get(bl.id);
-    return s && s.popStart >= 0 ? levelPop(clock - s.popStart) : 1;
+    return s && s.popStart >= 0 ? levelPop(c - s.popStart) : 1;
   }
 
   reshapedSince(version: number, visit?: (site: HouseSite) => void): boolean {

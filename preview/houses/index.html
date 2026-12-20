@@ -196,10 +196,18 @@ kbd {
   </div>
 
   <div class="row">
+    <div class="label"><span>Rollout stage</span></div>
+    <div class="seg" id="rollout">
+      <button data-v="3.4" class="on">Step 1: 6 classic</button>
+      <button data-v="3.7">Step 2: 12 + facing</button>
+    </div>
+  </div>
+
+  <div class="row">
     <div class="label"><span>Variant pool</span></div>
     <div class="seg" id="pool">
-      <button data-v="12" class="on">All 12 styles</button>
-      <button data-v="6">Classic 6 (0-5)</button>
+      <button data-v="6" class="on">Classic 6 (0-5)</button>
+      <button data-v="12">All 12 styles</button>
     </div>
   </div>
 
@@ -229,8 +237,8 @@ kbd {
     </div>
   </div>
 
-  <label class="check"><input type="checkbox" id="faceRoad" checked> Houses face adjacent street</label>
-  <label class="check"><input type="checkbox" id="varyWin" checked> Vary night windows by tile</label>
+  <label class="check"><input type="checkbox" id="faceRoad"> Houses face adjacent street</label>
+  <label class="check"><input type="checkbox" id="varyWin"> Vary night windows by tile</label>
   <label class="check"><input type="checkbox" id="showGeom"> Show massing, selection &amp; shadow hulls</label>
 
   <div id="keys">

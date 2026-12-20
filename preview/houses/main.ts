@@ -25,7 +25,7 @@ import {
   buildingIcon, buildingShadowShapes, buildingViewBoxes, makeFlameSprite, makeGlowSprite,
 } from '../../src/view/sprites.js';
 import {
-  HOUSE_LEVEL_INFO, HOUSE_PALETTES, HOUSE_VARIANTS, HouseDriver,
+  CLASSIC_HOUSE_VARIANTS, HOUSE_LEVEL_INFO, HOUSE_PALETTES, HOUSE_ROLLOUT_3_4, HOUSE_ROLLOUT_3_7, HOUSE_VARIANTS, HouseDriver,
   houseIcon, houseLookFor, housePalette, houseRoadFacing, houseShadowShapes,
   houseViewBoxes, ownsHouseLook, paintHouseSprite, type HouseArtLevel, type HouseSite,
 } from '../../src/view/houses/house-sprites.ts';
@@ -125,13 +125,13 @@ const state = {
   preset: 'mixed' as Preset,
   lineageFilter: 'all' as LineageFilter,
   rotVariant: 0,
-  variantPool: HOUSE_VARIANTS as 6 | 12,
+  variantPool: CLASSIC_HOUSE_VARIANTS as 6 | 12,
   rot: 0,
   zoom: 40,
   targetZoom: 40,
   night: 0,
-  faceRoad: true,
-  varyWindows: true,
+  faceRoad: false,
+  varyWindows: false,
   showGeom: false,
   autoGrow: false,
   clock: 5,
@@ -1206,6 +1206,11 @@ function syncControls(): void {
   markSeg('preset', state.preset);
   markSeg('lineageFilter', state.lineageFilter);
   markSeg('pool', String(state.variantPool));
+  const rolloutKey =
+    state.variantPool === 6 && !state.faceRoad && !state.varyWindows ? '3.4'
+    : state.variantPool === 12 && state.faceRoad && state.varyWindows ? '3.7'
+    : '';
+  markSeg('rollout', rolloutKey);
 
   document.getElementById('townControls')!.classList.toggle('hidden', state.mode !== 'town');
   document.getElementById('lineageControls')!.classList.toggle('hidden', state.mode !== 'lineages');
@@ -1281,6 +1286,23 @@ document.getElementById('lineageFilter')!.addEventListener('click', (e) => {
 rotSelect.addEventListener('change', () => {
   state.rotVariant = Number(rotSelect.value);
   rebuildCurrentMode();
+});
+
+document.getElementById('rollout')!.addEventListener('click', (e) => {
+  const v = (e.target as HTMLElement).dataset.v;
+  if (v === '3.4') {
+    state.variantPool = HOUSE_ROLLOUT_3_4.variantCount;
+    state.faceRoad = HOUSE_ROLLOUT_3_4.faceRoads;
+    state.varyWindows = HOUSE_ROLLOUT_3_4.varyWindows;
+  } else if (v === '3.7') {
+    state.variantPool = HOUSE_ROLLOUT_3_7.variantCount;
+    state.faceRoad = HOUSE_ROLLOUT_3_7.faceRoads;
+    state.varyWindows = HOUSE_ROLLOUT_3_7.varyWindows;
+  } else {
+    return;
+  }
+  syncControls();
+  updateHudAndInspector();
 });
 
 document.getElementById('pool')!.addEventListener('click', (e) => {

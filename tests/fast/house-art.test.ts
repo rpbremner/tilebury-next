@@ -9,7 +9,8 @@ import {
 import { paintModel, spriteLayout } from '../../src/view/sprites.js';
 import { HouseModel, orderHouseParts, type HousePart } from '../../src/view/houses/house-parts.ts';
 import {
-  CLASSIC_HOUSE_VARIANTS, HOUSE_PALETTES, HOUSE_SPRITE_HEIGHTS, HOUSE_VARIANTS, HouseDriver,
+  CLASSIC_HOUSE_VARIANTS, HOUSE_PALETTES, HOUSE_ROLLOUT_3_4, HOUSE_ROLLOUT_3_7,
+  HOUSE_SPRITE_HEIGHTS, HOUSE_VARIANTS, HouseDriver,
   buildHouseModel, houseHeight, houseLook, houseMassing, houseRoadFacing,
   houseShadowShapes, houseTop, houseViewBoxes, ownsHouseLook, paintHouseModel, type HouseSite,
 } from '../../src/view/houses/house-sprites.ts';
@@ -152,19 +153,27 @@ test('shared look keys and HouseDriver zero-regression defaults match scout/hous
   ]);
   const roads = new Set<string>(['4,10', '5,10', '14,10']);
   let version = 1;
+  let clock = 1.0;
+  const bursts: [number, number][] = [];
   const world = {
     get version() { return version; },
     buildings,
     hasRoad: (x: number, y: number) => roads.has(`${x},${y}`),
   };
 
-  // Default HouseDriver: 6 classic variants, facing 0, stage 0 -> exact match to core buildingLook.
-  const driver = new HouseDriver(() => world);
-  const defaultLook = driver.look(west, 1.0);
+  // Default HouseDriver (HOUSE_ROLLOUT_3_4): 6 classic variants, facing 0, stage 0 -> exact match to core buildingLook.
+  const driver = new HouseDriver({
+    get world() { return world; },
+    get clock() { return clock; },
+    particles: { burst: (b, n) => bursts.push([b.id, n]) },
+  }, HOUSE_ROLLOUT_3_4);
+  driver.update();
+  const defaultLook = driver.look(west);
   const coreBuildingLook = makeLook(LOOK_BUILDING, BT.HOUSE, west.variant % 6, 1, 1, 0, 0);
   assert.equal(defaultLook, coreBuildingLook);
   assert.equal(driver.ghostLook(BT.HOUSE, 4, 9, 130), coreBuildingLook);
   assert.equal(driver.ghostLook(BT.SHOP, 5, 9, 0), 0);
+  assert.deepEqual(bursts, []);
   assert.ok(ownsHouseLook(defaultLook));
   assert.equal(lookFamily(defaultLook), LOOK_BUILDING);
   assert.equal(lookType(defaultLook), BT.HOUSE);
@@ -176,37 +185,53 @@ test('shared look keys and HouseDriver zero-regression defaults match scout/hous
 
   // Unrelated map edit bumps version without reshaping Houses.
   version = 2;
+  driver.update();
   assert.equal(driver.reshapedSince(1), false);
   assert.equal(driver.levelChangedSince(1), false);
+  assert.deepEqual(bursts, []);
 
-  // West House levels up to Level 2 at month close (version 3): reshape + level-up pop fire for ID 1 only.
+  // West House levels up to Level 2 at month close (version 3): reshape + pop + dust fire once for ID 1.
   buildings.set(1, { ...west, house: { level: 2 } });
   version = 3;
+  clock = 10.0;
+  driver.update();
   const reshaped: number[] = [];
   const leveled: [number, number][] = [];
-  assert.equal(driver.look(buildings.get(1)!, 10.0), makeLook(LOOK_BUILDING, BT.HOUSE, 4, 1, 2, 0, 0));
+  assert.equal(driver.look(buildings.get(1)!), makeLook(LOOK_BUILDING, BT.HOUSE, 4, 1, 2, 0, 0));
   assert.equal(driver.reshapedSince(2, (s) => reshaped.push(s.id)), true);
   assert.equal(driver.levelChangedSince(2, (s, lv) => leveled.push([s.id, lv])), true);
   assert.deepEqual(reshaped, [1]);
   assert.deepEqual(leveled, [[1, 2]]);
+  assert.deepEqual(bursts, [[1, 5]]);
   assert.ok(driver.scaleY(buildings.get(1)!, 10.1) !== 1, 'pop-in active right after level change');
   assert.equal(driver.scaleY(buildings.get(1)!, 11.0), 1, 'pop-in settles after 0.45s');
 
-  // Demolish + Undo restoring a fresh record object with the same ID and level: no bogus reshape.
-  buildings.delete(1);
+  // Level-down reshapes shadows without celebratory dust burst.
+  buildings.set(1, { ...west, house: { level: 1 } });
   version = 4;
-  assert.equal(driver.reshapedSince(3), false);
+  clock = 20.0;
+  driver.update();
+  assert.deepEqual(bursts, [[1, 5]]);
   buildings.set(1, { ...west, house: { level: 2 } });
   version = 5;
-  assert.equal(driver.reshapedSince(4), false);
-  assert.equal(lookLevel(driver.look(buildings.get(1)!, 12.0)), 2);
+  clock = 25.0;
+  driver.update();
 
-  // Enabling 3.7 variety options (12 styles, road facing, window stage):
-  driver.configure({ variantCount: 12, faceRoads: true, varyWindows: true });
+  // Demolish + Undo restoring a fresh record object with the same ID and level: no bogus reshape.
+  buildings.delete(1);
+  version = 6;
+  assert.equal(driver.reshapedSince(5), false);
+  buildings.set(1, { ...west, house: { level: 2 } });
+  version = 7;
+  assert.equal(driver.reshapedSince(6), false);
+  assert.equal(lookLevel(driver.look(buildings.get(1)!, 26.0)), 2);
+
+  // Enabling Step 2 (HOUSE_ROLLOUT_3_7: 12 styles, road facing, window stage):
+  driver.configure(HOUSE_ROLLOUT_3_7);
   roads.delete('4,10');
   roads.add('5,9'); // road now east of West House (4,9) -> facing 3
-  version = 6;
-  const richLook = driver.look(buildings.get(1)!, 12.5);
+  version = 8;
+  const richLook = driver.look(buildings.get(1)!, 26.5);
   assert.equal(lookVariant(richLook), 130 % 12);
   assert.equal(lookFacing(richLook), 3);
   assert.equal(lookStage(richLook), (4 * 73 + 9 * 31) & 3);
