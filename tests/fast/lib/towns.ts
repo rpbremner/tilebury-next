@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { Town, type Building, type TownEvent } from '../../../src/core/town.ts';
 import { BUILDINGS, MAX_HEIGHT, SIM_STEP, TERRAIN, TICKS_PER_MONTH } from '../../../src/core/config.js';
+import { residentCapacity } from '../../../src/core/economy.ts';
 import { apartment, city, farm, road, shop } from '../fixtures/sheep-trade.ts';
 
 export interface MonthClosed {
@@ -59,7 +60,7 @@ export function problems(town: Town, ledger?: Ledger): string[] {
   for (const [id, b] of w.buildings) {
     if (b.id !== id) out.push(`building ${b.id} is listed under ${id}`);
     if ((covered.get(id) || 0) !== b.size * b.size) out.push(`building ${id} covers ${covered.get(id) || 0} tiles, not ${b.size * b.size}`);
-    const def = BUILDINGS[b.type], room = (def.kind === 'res' ? def.residents : def.jobs) || 0;
+    const def = BUILDINGS[b.type], room = def.kind === 'res' ? residentCapacity(b) : def.jobs ?? 0;
     if (!Number.isInteger(b.occ) || b.occ < 0 || b.occ > room) out.push(`building ${id} (${def.name}) has ${b.occ} occupants, with room for ${room}`);
   }
   if (s.stats.pop > s.stats.cap) out.push(`population ${s.stats.pop} above capacity ${s.stats.cap}`);

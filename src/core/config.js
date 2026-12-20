@@ -1,5 +1,5 @@
 /* Game constants and the tool list. */
-import { BT, BUILDINGS, CATEGORIES } from './catalog.ts';
+import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS } from './catalog.ts';
 export { BT, BUILDINGS };
 
 export const GAME_TITLE = 'Tilebury';
@@ -77,7 +77,7 @@ export const ROAD_COST = 10;
 export const BRIDGE_COST = 40;
 export const TERRAFORM_COST = 20;    // per corner step of ground moved
 export const START_FUNDS = 30000;
-export const TAX_PER_RESIDENT = 2;
+export const TAX_PER_RESIDENT = HOUSE_LEVELS[1].taxPerResident;
 export const TAX_PER_WORKER = 1.5;
 export const ROAD_UPKEEP = 0.5;
 export const BRIDGE_UPKEEP = 2;

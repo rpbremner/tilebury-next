@@ -19,6 +19,7 @@ import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWor
 import { headline, NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
+import { planHouses, type HouseState } from './houses.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
@@ -38,6 +39,7 @@ export interface Building {
   fire: number;     // 0 or how fiercely it burns, up to 1
   burn: number;
   crime: number;
+  house?: HouseState;
   farm?: FarmState;
   tradeHistory?: readonly TradeReceipt[]; // barn at the time the plot changed use
 }
@@ -169,7 +171,17 @@ export class Town {
     this.cars = new Cars(this);
     this.fires = new Fires(this);
     this.schedule.every(1, close => {
-      if (this.sim.hasFarms) return planFarms(close, this.world.n, this.rng);
+      const houses = this.sim.hasHouses ? planHouses(close, this.sim) : undefined;
+      const farms = this.sim.hasFarms ? planFarms(close, this.world.n, this.rng) : undefined;
+      if (!houses) return farms;
+      // Houses apply silently before farms publish the first event. A listener saving
+      // from either feature must see both outcomes, never half of a settled month.
+      return town => {
+        const changed = houses(town);
+        const version = town.world.version;
+        farms?.(town);
+        if (changed && town.world.version === version) town.emit({ type: 'changed' });
+      };
     });
     this.schedule.every(6, close => {
       if (this.sim.hasSpaceCenter) return planLaunches(close);

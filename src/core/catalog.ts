@@ -12,6 +12,13 @@ export const BT = {
 
 export type BuildingType = (typeof BT)[keyof typeof BT];
 
+export const HOUSE_LEVELS = {
+  1: { capacity: 6, taxPerResident: 2 },
+  2: { capacity: 9, taxPerResident: 2.5 },
+  3: { capacity: 12, taxPerResident: 3 },
+} as const;
+export type HouseLevel = keyof typeof HOUSE_LEVELS;
+
 export const CATEGORIES = [
   { id: 'homes', name: 'Homes', bar: 'r', color: '#6fd08c', header: 'Residents need road access to jobs.' },
   { id: 'commerce', name: 'Commerce', bar: 'c', color: '#5aa9f0', header: 'Local jobs and a happiness boost for nearby homes.' },
@@ -127,8 +134,8 @@ function result(outcome: FarmOutcome, size: PlotSize) {
 
 const catalog = {
   [BT.HOUSE]: {
-    ...base, group: 'homes', label: 'House', shortcut: '1', art: BT.HOUSE,
-    key: 'house', name: 'House', size: 1, cost: 120, kind: 'res', residents: 6, variants: 6, height: 1.0, fireRisk: 1,
+    ...base, group: 'homes', label: 'House', shortcut: '1', art: BT.HOUSE, levels: 3,
+    key: 'house', name: 'House', size: 1, cost: 120, kind: 'res', residents: HOUSE_LEVELS[1].capacity, variants: 6, height: 1.0, fireRisk: 1,
     does: 'A low-cost starter home.',
     build: 'Choose a street near trees or water.',
   },

@@ -177,11 +177,43 @@ test('a version 4 barn and headline keep their original partner and lean after c
   try {
     Object.assign(item, { partnerType: BT.HOUSE, lean: 'space' });
     town.fromSave(v4);
-    assert.deepEqual(town.toSave(), v4);
+    assert.deepEqual(town.toSave(), { ...v4, v: SAVE_VERSION });
     assert.match(headline(town.news.items[0], city.name), /Shop for Secondhand Fiddle/);
   } finally {
     Object.assign(item, original);
   }
+});
+
+test('a House and a sheep trade settle together before the first listener can save', () => {
+  const { town, plot, to } = meadowbank();
+  const { x, y } = findSite(town, 5, 4);
+  assert.ok(use(town, 'road', x, y + 2, x + 4, y + 2));
+  assert.ok(use(town, 'house', x + 1, y + 1) && use(town, 'shop', x + 2, y + 1));
+  assert.ok(use(town, 'park', x, y, x + 2, y));
+  const house = town.world.buildingAt(x + 1, y + 1);
+  assert.notEqual(house.comp, plot().comp);
+  to(FIRST);
+  const old = town.toSave(), copy = new Town({ settings: town.settings });
+  for (const b of old.world.buildings) delete b.house;
+  copy.fromSave({ ...old, v: 4 });
+  assert.deepEqual(copy.world.buildings.get(farm.id).farm, savedFarm);
+  assert.deepEqual(copy.world.buildings.get(house.id).house, { level: 1, goodMonths: 0, badMonths: 0 });
+  assert.deepEqual(copy.news, old.news);
+
+  to(6 * TICKS_PER_MONTH - 1);
+  let saved = false;
+  town.on(e => {
+    if (saved || (e.type !== 'news' && e.type !== 'changed')) return;
+    copy.fromSave(town.toSave());
+    saved = true;
+    assert.equal(copy.world.buildings.get(house.id).house.level, 2);
+    assert.equal(copy.world.buildings.get(farm.id).farm.receipts.length, 2);
+  });
+  to(6 * TICKS_PER_MONTH);
+  assert.ok(saved);
+  copy.endMonth(999);
+  assert.deepEqual(copy.toSave().world, town.toSave().world);
+  assert.equal(copy.funds, town.funds);
 });
 
 test('pre-farm saves upgrade in place; damaged barns and contradictory news are rejected before replacing the town', () => {

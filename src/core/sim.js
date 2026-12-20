@@ -4,7 +4,8 @@
    network, so a town split into unconnected parts has separate job markets (economy.ts). */
 import { clamp } from './util.js';
 import { BT, BUILDINGS, TERRAIN, isTreeDeco } from './config.js';
-import { figuresNow, hasStaff, quoteBill, sampleMarket, staffTarget, townFigures } from './economy.ts';
+import { figuresNow, hasStaff, quoteBill, residentCapacity, sampleMarket, staffTarget, townFigures } from './economy.ts';
+import { POINTS } from './effects.ts';
 import { DIRS } from './world.js';
 
 export const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that counts as jammed
@@ -17,6 +18,7 @@ export class Sim {
     this.maps = null;
     this.comp = null;
     this.compCount = 0;
+    this.hasHouses = false;
     this.hasFarms = false;
     this.hasSpaceCenter = false;
     // The town's economy, in total and by road network (economy.ts). The HUD reads stats, which
@@ -89,9 +91,11 @@ export class Sim {
     const world = this.town.world, n = world.n, m = this.ensureMaps();
     m.park.fill(0); m.shop.fill(0); m.civic.fill(0); m.poll.fill(0);
     this.buildNetwork();
+    this.hasHouses = false;
     this.hasFarms = false;
     this.hasSpaceCenter = false;
     for (const b of world.buildings.values()) {
+      if (b.house) this.hasHouses = true;
       if (b.farm) this.hasFarms = true;
       if (BUILDINGS[b.type].outcome === 'space_center') this.hasSpaceCenter = true;
       const roads = [], s = b.size;
@@ -163,8 +167,37 @@ export class Sim {
       if (!b.road || b.fire > 0 || staff <= 0) continue;
       const police = b.type === BT.POLICE;
       (police ? this.stations.police : this.stations.fire).push(b);
-      stampCover(police ? m.police : m.fire, n, b.x + b.size / 2, b.y + b.size / 2, def.radius, 0.4 + 0.6 * staff);
+      stampCover(police ? m.police : m.fire, n, b.x + b.size / 2, b.y + b.size / 2, def.radius, staff);
     }
+  }
+
+  // Growth needs working providers now, not the broader commerce bonus or the last
+  // eight-tick cover sample. Stamp once for a whole close, or just the selected tile.
+  /**
+   * @param {Iterable<Readonly<import('./town.ts').Building>>} sites
+   * @param {import('./economy.ts').TownFigures} figures
+   * @param {Readonly<import('./town.ts').Building>} [selected]
+   * @returns {(b: Readonly<import('./town.ts').Building>) => import('./houses.ts').Nearby}
+   */
+  houseCoverage(sites, figures, selected) {
+    const n = selected ? 1 : this.town.world.n;
+    const shop = new Float32Array(n * n), police = new Float32Array(n * n), fire = new Float32Array(n * n);
+    for (const b of sites) {
+      const retail = b.type === BT.SHOP || b.type === BT.MALL;
+      if (!retail && b.type !== BT.POLICE && b.type !== BT.FIRE) continue;
+      if (b.comp < 0 || !hasStaff(b, figures.networks[b.comp].fill)) continue;
+      const def = BUILDINGS[b.type], cx = b.x + b.size / 2 - (selected?.x ?? 0), cy = b.y + b.size / 2 - (selected?.y ?? 0);
+      if (retail) stampInfluence(shop, n, cx, cy, def.effects.radius, def.effects.strength);
+      else stampCover(b.type === BT.POLICE ? police : fire, n, cx, cy, def.radius, b.occ / def.jobs);
+    }
+    return b => {
+      const tile = this.centre(b), i = selected ? 0 : tile;
+      // Match the inspector: a benefit must contribute at least one displayed point.
+      return {
+        shop: Math.round(POINTS.shop * shop[i]) > 0, park: Math.round(POINTS.park * this.maps.park[tile]) > 0,
+        police: Math.round(POINTS.police * police[i]) > 0, fire: Math.round(POINTS.fire * fire[i]) > 0,
+      };
+    };
   }
 
   // Neighbourhood crime from each building's own crime level.
@@ -242,6 +275,7 @@ export class Sim {
     for (const b of world.buildings.values()) {
       const def = BUILDINGS[b.type], ci = this.centre(b);
       const u = b.comp >= 0 ? jobless[b.comp] : 1;
+      const capacity = def.kind === 'res' ? residentCapacity(b) : 0;
       if (def.kind === 'res') {
         const f = this.factorsFor(b);
         let h = 50 + 20 * f.park + 12 * f.shop + 14 * f.civic + 10 * f.nature + 5 * f.police + 4 * f.fire
@@ -251,13 +285,13 @@ export class Sim {
         h = clamp(h, 0, 100);
         b.happy += (h - b.happy) * 0.3;
         const share = clamp(0.15 + 0.85 * h / 100 + 0.25 * demand.r, 0, 1);
-        const want = b.road ? Math.round(def.residents * share) : 0;
+        const want = b.road ? Math.round(capacity * share) : 0;
         if (want > b.occ) {
           if (town.rng.occupancy() < 0.6) {
-            b.occ = Math.min(want, b.occ + Math.max(1, Math.round(def.residents * 0.07 * (0.5 + town.rng.occupancy()))));
+            b.occ = Math.min(want, b.occ + Math.max(1, Math.round(capacity * 0.07 * (0.5 + town.rng.occupancy()))));
           }
         } else if (want < b.occ && town.rng.occupancy() < 0.35) {
-          b.occ = Math.max(want, b.occ - Math.max(1, Math.round(def.residents * 0.05)));
+          b.occ = Math.max(want, b.occ - Math.max(1, Math.round(capacity * 0.05)));
         }
         const wgt = Math.max(1, b.occ);
         happySum += b.happy * wgt;
@@ -274,7 +308,7 @@ export class Sim {
 
       // Crime grows with crowding, joblessness and unhappiness, and police cover cuts it.
       let pressure = 0;
-      if (def.kind === 'res') pressure = 0.06 + 0.3 * b.occ / def.residents + 0.45 * u + Math.max(0, 55 - b.happy) / 120;
+      if (def.kind === 'res') pressure = 0.06 + 0.3 * b.occ / capacity + 0.45 * u + Math.max(0, 55 - b.happy) / 120;
       else if (def.kind === 'com') pressure = 0.1 + 0.3 * b.occ / def.jobs;
       else if (def.kind === 'ind') pressure = 0.16;
       else if (def.kind === 'civic' || def.kind === 'park') pressure = 0.06;
@@ -333,7 +367,8 @@ function stampInfluence(map, n, cx, cy, r, strength) {
 }
 
 // Service cover: full near the station, fading toward the edge of its radius.
-function stampCover(map, n, cx, cy, r, strength) {
+function stampCover(map, n, cx, cy, r, staff) {
+  const strength = 0.4 + 0.6 * staff;
   const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(n - 1, Math.ceil(cx + r));
   const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(n - 1, Math.ceil(cy + r));
   for (let y = y0; y <= y1; y++) {

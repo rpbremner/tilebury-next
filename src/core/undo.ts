@@ -113,6 +113,7 @@ export function applyEdit(w: World, trees: ReadonlyMap<number, number>, edit: Ed
     if (!b || b.id !== r.id || b.type !== r.type || b.variant !== r.variant ||
         b.x !== r.x || b.y !== r.y || b.size !== r.size) return 'a building has changed';
     if (b.fire > 0) return 'a building caught fire';
+    if (b.house?.level !== r.house?.level) return 'a House changed level';
     if (b.farm?.receipts.length !== r.farm?.receipts.length) return 'a farm has traded';
   }
   for (const r of returning) {
@@ -121,7 +122,7 @@ export function applyEdit(w: World, trees: ReadonlyMap<number, number>, edit: Ed
   const conflict = checkGround(w, trees, edit, from, to);
   if (conflict) return conflict;
 
-  // Occupancy, happiness and crime can keep changing between any two presses of Undo and Redo.
+  // Occupancy, happiness, crime and qualifying months can change between Undo and Redo.
   for (const r of leaving) Object.assign(r, savedBuilding(w.removeBuilding(r.id)));
   let terrainChanged = false;
   for (const c of edit.tiles) {

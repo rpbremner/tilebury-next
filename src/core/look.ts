@@ -27,6 +27,7 @@
    looks like from one side and of its shape. Fields are asserted where a look or key is made, so
    that a look out of range fails at once rather than drawing another object's sprite. */
 import { BT, BUILDINGS } from './config.js';
+import type { HouseLevel } from './catalog.ts';
 
 export const LOOK_BUILDING = 1, LOOK_DECO = 2, LOOK_VEHICLE = 3;
 export const LOOK_ANIMAL = 4, LOOK_PROP = 5;
@@ -89,10 +90,11 @@ export function spriteLight(key: number): number { return key & 3; }
 
 // A building record's look. Ruins keep the burned building's type as their variant and take its
 // size. The placement preview has no farm state and shows the new plot.
-export function buildingLook(b: { type: number; variant: number; size?: number; farm?: { stage: number } }): number {
+export function buildingLook(b: { type: number; variant: number; size?: number; house?: { level: HouseLevel }; farm?: { stage: number } }): number {
   const def = BUILDINGS[b.type];
   const variant = b.type === BT.RUINS ? b.variant & 3 : b.variant % def.variants;
-  return makeLook(LOOK_BUILDING, def.art, variant, b.size || def.size, 1, b.farm?.stage ?? 0, 0);
+  const level = b.type === BT.HOUSE ? b.house?.level ?? 1 : 1;
+  return makeLook(LOOK_BUILDING, def.art, variant, b.size || def.size, level, b.farm?.stage ?? 0, 0);
 }
 
 // Trees and rocks: the tile's decoration value is the type. They look the same from every side.
