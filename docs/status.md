@@ -60,6 +60,8 @@ Updated at the end of every round, so that a new session can pick up the work.
     can be forced with `?renderer=canvas`. Existing `?renderer=webgl2` links still work.
   - 3.3, nine farm choices, automatic growth, sheep trades and six transformations. The game
     now uses the farm artwork, illustrated barn and trade notices. Version 4 keeps the receipts.
+    The landscape palette fits all nine choices and the description at 568x320 with both
+    the default font and wider system fonts.
 - G5.1 added optional profiler diagnostics, not new drawing behavior. Measure the cost of
   `--diagnostics` against the same `871f38a` large WebGL2 city, off/on/on/off, before deciding
   what to change for rotation and zoom. Keep this separate from the Balance Lab runs.

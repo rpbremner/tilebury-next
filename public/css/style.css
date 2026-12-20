@@ -768,11 +768,14 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #flyout:has(.farm-picker) { padding: 4px 8px; }
   #flyout:has(.farm-picker) .build-tabs { margin-bottom: 3px; }
   #flyout:has(.farm-picker) .close-build { top: 1px; }
+  /* Stack the size labels and give the description room to wrap in wider system fonts. */
+  #buildPanel.farm-picker { grid-template-columns: max(220px, 43%) 1fr; column-gap: 6px; }
+  .farm-picker .cards { padding-left: 6px; }
   #flyout .farm-picker .choices { gap: 2px; padding: 0; }
   #flyout .farm-picker .tool { height: 40px; }
   #flyout .farm-picker .thumb { height: 22px; }
-  #flyout .farm-picker .farm-size { white-space: nowrap; font-size: 10px; }
-  #flyout .farm-picker .farm-size b { font-size: inherit; }
+  #flyout .farm-picker .farm-size { font-size: 10px; line-height: 1; }
+  #flyout .farm-picker .farm-size b { display: block; font-size: inherit; }
   #hud { top: calc(6px + var(--safe-top)); max-width: calc(100% - 308px); gap: 4px; }
   #cityPanel, #stNet { display: none; }
   #statsPanel { display: grid; grid-template-columns: auto auto; padding: 4px 7px; gap: 2px 8px; }
@@ -782,4 +785,5 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   .sep { margin: 0 2px; }
   #rciPanel { order: -1; padding: 2px; }
   .rci { min-width: 24px; }
+  .rci .bar { height: 20px; }
 }

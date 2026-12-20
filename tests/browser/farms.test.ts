@@ -48,13 +48,21 @@ test('the farm palette offers nine real tools and a touch dismissal never buys t
     }), ['sheep_farm_3', town.funds, town.world.buildings.size]);
     await page.setViewportSize({ width: 568, height: 320 });
     await page.locator('.cat[data-group="build"]').tap();
-    assert.ok(await menu.evaluate(el => {
-      const box = el.getBoundingClientRect();
-      return [...el.querySelectorAll('[role="tab"], [role="menuitemradio"], .tool-card[aria-hidden="false"]')].every(item => {
-        const r = item.getBoundingClientRect();
-        return r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
-      });
-    }), 'all farm sizes, the card and the tabs fit together in landscape');
+    assert.equal(await farmTools.count(), 9);
+    for (const font of ['', '"DejaVu Sans", Verdana, sans-serif']) {
+      const layout = await menu.evaluate((el, family) => {
+        el.style.fontFamily = family;
+        const box = el.getBoundingClientRect();
+        const items = el.querySelectorAll('[role="tab"], [role="menuitemradio"], .tool-card[aria-hidden="false"]');
+        const clipped = [...items].filter(item => {
+          const r = item.getBoundingClientRect();
+          return r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right;
+        }).map(item => item.id || item.getAttribute('data-tool'));
+        return { clipped, overflow: [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight] };
+      }, font);
+      assert.deepEqual(layout, { clipped: [], overflow: [0, 0] },
+        `all farm sizes, the card and the tabs fit in landscape with ${font || 'the default font'}`);
+    }
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
