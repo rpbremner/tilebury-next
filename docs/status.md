@@ -4,6 +4,19 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Now
 
+- **Release at the December 20, 2026 decision:** `378a8be`, six classic House styles,
+  automatic growth, the illustrated inspector, version 5 saves and WebGL2 by default.
+  The published build still has R/C/I, nine farm tools and three free songs.
+- **Local scope:** synchronize the [development plan](plan/development-plan.md), then
+  integrate shared appearance (`030defa`) and the final soundtrack (`0c36f64`) one at
+  a time. No other feature, balance change or publication is authorized by this round.
+- **Ownership:** all prior conversations retired December 20. Start each future workstream
+  fresh from the current local base and the [decisions](#decisions), not an old prompt.
+  Tilebury Coordination owns integration and schedules exclusive measurements. Only
+  Coordination updates `main`; every push requires Rob's separate approval.
+
+## Implementation history and outstanding measurements
+
 - The [technical plan](plan/tech-rebuild.md#lanes-merging-and-checkpoints) separates core,
   renderer, catalog and interface, and balance work. There is no separate modularization round.
 - Done:
@@ -64,13 +77,14 @@ Updated at the end of every round, so that a new session can pick up the work.
     the default font and wider system fonts.
   - 3.4, automatic House growth, six classic styles and the illustrated inspector.
     Version 5 saves keep each House's level and progress. See [Market Street](#market-street-34).
-- G5.1 added optional profiler diagnostics, not new drawing behavior. Measure the cost of
+- G5.1 (`9ecf3f4`, merged) added optional profiler diagnostics, not new drawing behavior. Measure the cost of
   `--diagnostics` against the same `871f38a` large WebGL2 city, off/on/on/off, before deciding
   what to change for rotation and zoom. Keep this separate from the Balance Lab runs.
-- The B3 Balance Lab is in `bench/balance.ts`. Use `--prepare` for scope only. The paired
-  Budget openings on the pre-farm build still need a separate window on `ee52f3f`.
-- Next: play Market Street and generalize appearance tracking in G5.3. The two news
-  channels and town reactions remain separate prototypes.
+- The B3 Balance Lab (`ee52f3f`, merged) is in `bench/balance.ts`. Use `--prepare` for
+  scope only. The historical paired Budget comparison still needs its own window:
+  pre-farm game `871f38a`, lab `ee52f3f`, 12 buildable entries, v3 saves. At `378a8be`
+  there are 21 entries and v5 saves. Keep these separate. The ferry in the old scenario
+  suggestions was dropped. No tuning or heavy runs are part of the integration.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -88,8 +102,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   to 830,000 pixels each, over the drawn map), while the frames and every digest were right. The
   next eight passed exactly, two of them run side by side, and Windows logged no display driver
   reset. Other sessions were using the laptop at the time; the cause isn't known.
-- Tilebury Coordination in Scout owns integration and the benchmark schedule. Publishing requires
-  Rob's separate approval. The published site has HTTPS enforcement enabled.
+- The published site has HTTPS enforcement enabled.
 
 ## The shared interfaces (S and G1)
 
@@ -275,18 +288,46 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Decisions
 
-- December 18, 2026: Rob approved both treatments for each of the seven city reactions in
-  `adaptations/shortlist-round-2.md` as candidates to try. Keep all 14 available. This is
-  approval of the ideas, not a requirement to show both versions of a gag at once.
+### December 19 and 20, 2026
+
+- **Agriculture, approved design only.** December 19: rename just the Farms heading
+  and match the menus to Residential, Agriculture, Commerce, Industry (RACI). Offices
+  stay in Commerce. December 20: Rob approved the lightweight food model. Only Crop
+  and Livestock Farms are placed, in three sizes each, even in Sandbox. Sheep can emerge
+  from Livestock by hidden chance. Keep existing Sheep Farms, clocks, receipts, history
+  and music. The A bar measures residents' need before automatic imports. No city bill,
+  shortage penalty, surplus windfall or growth cap. Processing is optional. See 3.1 and 3.3.
+- **Music:** the earlier deferral ended. Keep three free instrumentals and earn twelve
+  through Studios. Phase Drift and its longer alternate replace the two rejected takes.
+  Keep ordinary locks during playtests, including Sandbox.
+- **Industry and Services:** the nine-role Industry shortlist includes the existing
+  Factory. Rob wants recognizable services whose placement matters, not a Supper Hall.
+  Try these in the game. The variants, numbers and proposed waves in 3.10 and 3.11
+  are not separate approvals. No rival town.
+- **City Statistics:** all five display areas, not just happiness. Placement previews
+  and a Smoke view first, then Residents. Use automatic neighborhood names and explore
+  both Places to meet and a clinic. Report 10 (`scout/well-being`, `10b330c`) is a
+  design, not implementation. Rob asked to simplify retail. Extending the working-shop
+  rule to civic buildings and factory smoke needs agreement as a separate gameplay change.
+- **Factory Row:** `bdefad7` is a revision to try, not a verdict on smoke or timing.
+  `a091941` records Culture and the working Public Art category on `scout/factory-row`.
+  Preserve House levels under the art. The branch also contains an isolated playtest.
+- **Reactions:** the original 14 were candidates. The six selected families, nine jam
+  alternatives and twelve supporting-business treatments are in 3.12. The competing
+  News prototype (`34046e9`) is a reference for 3.13, not production code. Its ferry,
+  mayoral statues and roll-up crosswalk are superseded.
+- **Score:** a separate design question using population, happiness, Culture and cash.
+  No well-being goals or medals. The leaderboard remains deferred. See 3.14.
+
+### Earlier decisions
+
 - December 18, 2026: use the current `sheep-trading-content.md` as the starting catalog.
   It has 44 items across the 12 existing building types, not the archived 241-item draft.
-  Keep the text editable after play. Both creative references are in the separate Tilebury
+  Keep the text editable after play. The creative references are in the separate Tilebury
   Enhancement Plan folder. The trade items are in the game; the city reactions are not.
-- December 18, 2026: keep the three existing songs. Defer new soundtrack work until a playable
-  music unlock actually needs it. The first sheep trade does not depend on new music.
-- December 17, 2026: Rob approved the tech rebuild approach in `docs/plan/tech-rebuild.md`. Old
-  saves don't need to keep loading and the game doesn't need to open from disk; touch on phones
-  stays.
+- December 17, 2026: Rob approved the tech rebuild in `docs/plan/tech-rebuild.md`. No
+  migration from the original game or launch from disk is required. Keep phone touch
+  controls and the rebuild's own supported saves (see [saving](#saving-and-reopening-f8)).
 - December 17, 2026: the rebuild lives in a new repository, `rpbremner/tilebury-next`, so that the
   original (`rpbremner/tilebury`) is preserved. It is published at https://tilebury.robbremner.com/,
   the custom domain set on the repository; https://rpbremner.github.io/tilebury-next/ redirects
