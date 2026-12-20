@@ -10,6 +10,7 @@
    rebuilds the road networks (figuresNow), so that a building's network number always indexes
    them. Reading the figures never advances time, draws a random number or changes the town. */
 import { clamp } from './util.js';
+import { BT, HOUSE_LEVELS, type HouseLevel } from './catalog.ts';
 import { BRIDGE_UPKEEP, BUILDINGS, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER } from './config.js';
 
 // Share of residents who look for work.
@@ -18,10 +19,21 @@ export const LABOR_SHARE = 0.55;
 // What the economy reads from a building. comp is its road network (Building.comp).
 export interface MarketBuilding {
   readonly type: number;
+  readonly house?: { readonly level: HouseLevel };
   readonly occ: number;
   readonly road: boolean;
   readonly fire: number;
   readonly comp: number;
+}
+
+type Home = Pick<MarketBuilding, 'type' | 'house'>;
+
+export function residentCapacity(b: Home): number {
+  return b.type === BT.HOUSE && b.house ? HOUSE_LEVELS[b.house.level].capacity : BUILDINGS[b.type].residents ?? 0;
+}
+
+export function residentTaxRate(b: Home): number {
+  return b.type === BT.HOUSE && b.house ? HOUSE_LEVELS[b.house.level].taxPerResident : TAX_PER_RESIDENT;
 }
 
 // Demand for homes (r), commerce (c) and industry (i), each from -1 to 1. The demand bars show it.
@@ -69,6 +81,7 @@ export interface TownFigures {
 // The market at one moment, by network as well as in total: what Sim.step staffs the town from.
 export interface Market {
   readonly pop: number;
+  readonly residentTax: number;     // before anyone moves; round only the combined bill
   readonly cap: number;
   readonly jobs: number;
   readonly comJobs: number;
@@ -98,13 +111,14 @@ export function jobGap(bar: 'c' | 'i', pop: number, jobs: number): number {
 // Samples the market among buildings on a town with this many road networks.
 export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: number): Market {
   const residents = new Float64Array(networks), labor = new Float64Array(networks), jobs = new Float64Array(networks);
-  let pop = 0, cap = 0, jobsTotal = 0, comJobs = 0, indJobs = 0, upkeep = 0;
+  let pop = 0, cap = 0, residentTax = 0, jobsTotal = 0, comJobs = 0, indJobs = 0, upkeep = 0;
   for (const b of buildings) {
     const def = BUILDINGS[b.type];
     upkeep += def.upkeep || 0;
     if (def.kind === 'res') {
       pop += b.occ;
-      cap += def.residents;
+      cap += residentCapacity(b);
+      residentTax += b.occ * residentTaxRate(b);
       if (b.comp >= 0) {
         residents[b.comp] += b.occ;
         labor[b.comp] += b.occ * LABOR_SHARE;
@@ -131,7 +145,7 @@ export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: numb
     i: clamp(jobGap('i', pop, indJobs) / (12 + 0.1 * pop), -1, 1),
   };
   return {
-    pop, cap, jobs: jobsTotal, comJobs, indJobs, labor: laborTotal, unemp: laborTotal > 0 ? out / laborTotal : 0,
+    pop, cap, residentTax, jobs: jobsTotal, comJobs, indJobs, labor: laborTotal, unemp: laborTotal > 0 ? out / laborTotal : 0,
     demand, upkeep, residents, netLabor: labor, netJobs: jobs, fill, jobless,
   };
 }
@@ -139,7 +153,7 @@ export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: numb
 // Operating income, like taxes on workers, comes from staff after hiring.
 export function quoteBill(market: Market, workers: number, roads: number, bridges: number, operatingIncome = 0): Bill {
   return {
-    income: Math.round(market.pop * TAX_PER_RESIDENT + workers * TAX_PER_WORKER) + operatingIncome,
+    income: Math.round(market.residentTax + workers * TAX_PER_WORKER) + operatingIncome,
     upkeep: Math.round(market.upkeep + roads * ROAD_UPKEEP + bridges * (BRIDGE_UPKEEP - ROAD_UPKEEP)),
   };
 }

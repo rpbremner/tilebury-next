@@ -21,6 +21,7 @@ test('touch news survives reopening and visits the reported tile without selecti
       { id: 1, month: 0, year: town.year, text: 'City <i>report</i>' },
       { id: 2, month: 1, year: town.year, text: 'First bridge', x: 0, y: 0 },
     ] } };
+    for (const b of old.world.buildings) delete b.house; // Version 2 predates House growth.
     const context = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 640 } });
     await context.addInitScript(([key, save]) => {
       if (localStorage.getItem(key) === null) localStorage.setItem(key, save);

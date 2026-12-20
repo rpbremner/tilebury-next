@@ -1,6 +1,8 @@
-import { HOUSE_LEVELS, type HouseLevel } from './catalog.ts';
-import { LABOR_SHARE, type NetworkFigures } from './economy.ts';
-import type { Building } from './town.ts';
+import { BT, HOUSE_LEVELS, type HouseLevel } from './catalog.ts';
+import { LABOR_SHARE, networkOf, type NetworkFigures } from './economy.ts';
+import type { ClosingMonth } from './scheduler.ts';
+import type { Sim } from './sim.js';
+import type { Building, Town } from './town.ts';
 
 // Only this part belongs on the building. The checklist follows the neighborhood, even on pause.
 export interface HouseState {
@@ -50,7 +52,7 @@ function roomForGrowth(net: Jobs, extraPlaces: number): boolean {
 }
 
 export function assessHouse(b: Pick<Building, 'occ' | 'happy' | 'fire'> & { house: HouseState },
-                            near: Nearby, net: Jobs | null): HouseProgress {
+                            near: Nearby, net: Jobs | null, reserved = 0): HouseProgress {
   const { level } = b.house, current = HOUSE_LEVELS[level];
   const happiness = (minimum: number): HouseCheck => ({
     key: 'happiness', value: b.happy, minimum, met: b.happy >= minimum,
@@ -68,7 +70,7 @@ export function assessHouse(b: Pick<Building, 'occ' | 'happy' | 'fire'> & { hous
     ...b.house, ...current,
     next: level === 3 ? null : {
       level: target, ...HOUSE_LEVELS[target], months: target === 2 ? 6 : 12, checks,
-      jobsForGrowth: !!net && roomForGrowth(net, HOUSE_LEVELS[target].capacity - current.capacity),
+      jobsForGrowth: !!net && roomForGrowth(net, reserved + HOUSE_LEVELS[target].capacity - current.capacity),
     },
     keep: level === 1 ? null : {
       months: DECLINE_MONTHS,
@@ -86,4 +88,59 @@ export function afterHouseMonth(p: HouseProgress, slotAvailable = true): HouseSt
     return { ...NEW_HOUSE, level: p.next.level };
   }
   return { level: p.level, goodMonths, badMonths };
+}
+
+function isHouse(b: Readonly<Building>): b is Readonly<Building> & { house: HouseState } {
+  return b.type === BT.HOUSE && !!b.house;
+}
+
+// Read the live checklist without counting another month, moving people or settling a bill.
+export function houseProgress(town: Town, b: Readonly<Building>): HouseProgress | null {
+  if (!isHouse(b)) return null;
+  const { sim, world } = town;
+  const nearby = sim.houseCoverage(world.buildings.values(), sim.figures, b);
+  return assessHouse(b, nearby(b), networkOf(sim.figures, b));
+}
+
+export function planHouses(close: ClosingMonth, sim: Sim) {
+  const houses = close.sites.filter(isHouse);
+  const nearby = sim.houseCoverage(close.sites, close.figures);
+  const reserved = new Uint32Array(close.figures.networks.length);
+  const changes: { id: number; house: HouseState }[] = [];
+  let slots = Math.max(3, Math.floor(houses.length * 0.05));
+  // Stable sort preserves the scheduler's tile order on ties. Passing over a street
+  // with too few jobs shouldn't cost a different street its chance to grow.
+  houses.sort((a, b) => b.house.goodMonths - a.house.goodMonths);
+  for (const b of houses) {
+    const p = assessHouse(b, nearby(b), networkOf(close.figures, b), reserved[b.comp]);
+    const house = afterHouseMonth(p, slots > 0);
+    if (house.level > p.level) {
+      slots--;
+      reserved[b.comp] += HOUSE_LEVELS[house.level].capacity - p.capacity;
+    }
+    if (p.level !== house.level || p.goodMonths !== house.goodMonths || p.badMonths !== house.badMonths) {
+      changes.push({ id: b.id, house });
+    }
+  }
+  if (!changes.length) return;
+
+  return (town: Town) => {
+    let changed = false, moved = false;
+    for (const { id, house } of changes) {
+      const b: Building = town.world.buildings.get(id);
+      if (b.house!.level !== house.level) {
+        town.sealBuilding(id);
+        changed = true;
+        const capacity = HOUSE_LEVELS[house.level].capacity;
+        if (b.occ > capacity) { b.occ = capacity; moved = true; }
+      }
+      b.house = house;
+    }
+    if (changed) {
+      town.world.version++;
+      if (moved) town.sim.rebuildTrips();
+      town.sim.refresh(); // the closing bill is already paid; show the new forecast
+    }
+    return changed;
+  };
 }

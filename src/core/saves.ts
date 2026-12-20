@@ -3,7 +3,7 @@
    Saves restart at version 2, with no reader for version 1 (Rob, December 17, 2026). Kept: the
    calendar, the money and the game clock; the map; every building with its ID, occupants,
    happiness and crime, and any fire with the damage it has done; burning trees; the random
-   streams; farm growth and receipts; and the news log. Not kept, because they are rebuilt or
+   streams; House levels and streaks; farm growth and receipts; and the news log. Not kept, because they are rebuilt or
    start afresh: vehicles, flocks, particles, maps and trips, the undo history and this session's clock.
 
    A save is checked whole before any of it is used. One from a newer version, or one that fails a
@@ -15,13 +15,15 @@ import { BT, BUILDINGS, LANDSCAPES, MAP_SIZES, MAX_HEIGHT, POP_MILESTONES, RELIE
 import { b64ToBytes } from './util.js';
 import { World } from './world.js';
 import { FIRE_TICK } from './fire.js';
+import { residentCapacity } from './economy.ts';
 import type { FarmState, TradeReceipt } from './farms.ts';
+import type { HouseState } from './houses.ts';
 import { LEANS, TRADE_ITEMS } from './trade-items.ts';
 import { NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
 import type { Mode } from './town.ts';
 
-export const SAVE_VERSION = 4; // Version 3 added typed news; version 4 adds farms.
+export const SAVE_VERSION = 5; // v3: typed news. v4: farms. v5: House levels and consecutive months.
 
 // A building as saved. fire and burn appear only while it burns.
 export interface SavedBuilding {
@@ -35,6 +37,7 @@ export interface SavedBuilding {
   crime: number;
   fire?: number;     // how fiercely it burns, above 0 and up to 1
   burn?: number;     // the damage the fire has done so far
+  house?: HouseState;
   farm?: FarmState;
   tradeHistory?: readonly TradeReceipt[];
 }
@@ -99,11 +102,13 @@ export interface CheckedSave {
 const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'tick', 'simAcc', 'variantSalt', 'rng', 'world', 'fires', 'news', 'camera'];
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
+const HOUSE_KEYS = [...BUILDING_KEYS, 'house'];
 const FARM_KEYS = [...BUILDING_KEYS, 'farm'];
 const OUTCOME_KEYS = [...BUILDING_KEYS, 'tradeHistory'];
 const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', 'partnerType', 'partnerTile', 'itemId', 'lean'];
 // Bounds on disk, not the current balance rules. Widen with a version upgrade.
 const V4_BARN = { maxWait: 2, firstResult: 3, lastResult: 6 } as const;
+const V5_HOUSE = { earliest: { 1: 0, 2: 6, 3: 18 }, decline: 12 } as const;
 const RANDOM_KEYS = ['occupancy', 'traffic', 'fire', 'events', 'trees'];
 const NEWS_KEYS = ['id', 'month', 'year', 'x', 'y'];
 
@@ -154,7 +159,9 @@ export function checkSave(d: unknown): CheckedSave {
   try { rng = new TownRng(world.seed, d.rng as unknown as RandomState); } catch { throw new SaveError('damaged', 'Damaged save: random streams'); }
   checkFires(d.fires, world);
   const news = readNews(d.news, world, d.v, now);
-  return { saved: { ...d, v: SAVE_VERSION, news } as SavedTown, world, rng };
+  // Restoring a pre-v5 House initializes it at level 1. Return that upgrade in both views.
+  const savedWorld = d.v < 5 ? world.serialize() : d.world;
+  return { saved: { ...d, v: SAVE_VERSION, news, world: savedWorld } as SavedTown, world, rng };
 }
 
 function checkWorld(o: unknown, version: number, now: Calendar): World {
@@ -196,7 +203,8 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
     ids.add(r.id);
     need(int(r.type) && BUILDINGS[r.type] && (version >= 4 || r.type <= BT.RUINS), `building ${r.id}'s type`);
     const def = BUILDINGS[r.type];
-    only(r, def.kind === 'farm' ? FARM_KEYS : def.kind === 'outcome' ? OUTCOME_KEYS : BUILDING_KEYS, 'a building');
+    const leveled = version >= 5 && r.type === BT.HOUSE;
+    only(r, leveled ? HOUSE_KEYS : def.kind === 'farm' ? FARM_KEYS : def.kind === 'outcome' ? OUTCOME_KEYS : BUILDING_KEYS, 'a building');
     need(int(r.variant) && r.variant >= 0 && r.variant <= 255, `building ${r.id}'s variant`);
     // Ruins take the size of the building that burned down, whose type they keep as their variant.
     const burned = r.type === BT.RUINS ? BUILDINGS[r.variant] : def;
@@ -209,7 +217,8 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
         r.tradeHistory.length <= V4_BARN.lastResult, 'outcome history');
       checkHistory(r.tradeHistory, r.id, r.y * n + r.x, w, now);
     }
-    const room = def.kind === 'res' ? def.residents : def.jobs ?? 0;
+    const house = leveled ? checkHouse(r.house, now.closed) : undefined;
+    const room = def.kind === 'res' ? residentCapacity({ type: r.type, house }) : def.jobs ?? 0;
     need(int(r.occ) && r.occ >= 0 && r.occ <= room, `building ${r.id}'s occupants`);
     need(finite(r.happy) && r.happy >= 0 && r.happy <= 100, `building ${r.id}'s happiness`);
     need(finite(r.crime) && r.crime >= 0 && r.crime <= 1, `building ${r.id}'s crime`);
@@ -221,6 +230,19 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
     w.restoreBuilding(r, burned.size);
   }
   return w;
+}
+
+function checkHouse(value: unknown, closed: number): HouseState {
+  need(isFields(value), 'House progression');
+  only(value, ['level', 'goodMonths', 'badMonths'], 'House progression');
+  const { level, goodMonths, badMonths } = value;
+  need(level === 1 || level === 2 || level === 3, 'House level');
+  // A ready House can wait for jobs or a place in the monthly quota, so good months
+  // can exceed the normal threshold. Today's neighborhood need not match last month's.
+  need(int(goodMonths) && goodMonths >= 0 && (level !== 3 || !goodMonths), 'House growth');
+  need(int(badMonths) && badMonths >= 0 && badMonths < V5_HOUSE.decline && (level !== 1 || !badMonths), 'House decline');
+  need(!(goodMonths && badMonths) && goodMonths + badMonths <= closed - V5_HOUSE.earliest[level], 'House history');
+  return { level, goodMonths, badMonths };
 }
 
 // The partner can be long gone. Check the historical facts, not today's roads,
