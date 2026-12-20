@@ -62,15 +62,15 @@ Updated at the end of every round, so that a new session can pick up the work.
     now uses the farm artwork, illustrated barn and trade notices. Version 4 keeps the receipts.
     The landscape palette fits all nine choices and the description at 568x320 with both
     the default font and wider system fonts.
-  - 3.4, automatic House growth and the first six styles are combined locally. See
-    [Market Street](#market-street-34) for the shared base and playable neighborhood.
+  - 3.4, automatic House growth, six classic styles and the illustrated inspector.
+    Version 5 saves keep each House's level and progress. See [Market Street](#market-street-34).
 - G5.1 added optional profiler diagnostics, not new drawing behavior. Measure the cost of
   `--diagnostics` against the same `871f38a` large WebGL2 city, off/on/on/off, before deciding
   what to change for rotation and zoom. Keep this separate from the Balance Lab runs.
 - The B3 Balance Lab is in `bench/balance.ts`. Use `--prepare` for scope only. The paired
   Budget openings on the pre-farm build still need a separate window on `ee52f3f`.
-- Next: play Market Street, finish the House inspector and generalize appearance tracking
-  in G5.3. The two news channels and town reactions remain separate prototypes.
+- Next: play Market Street and generalize appearance tracking in G5.3. The two news
+  channels and town reactions remain separate prototypes.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -253,6 +253,10 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 - `236d777` is the common growth and artwork base for G5.3 and the inspector. It includes
   `4a6f2de` and `0aab206`. The wiring patch has already been applied and removed.
+- The inspector (`0a7e7a8`) uses the House's own style for all three level pictures.
+  `src/ui/house-pictures.ts` reads the variant from `game.houses.look()` and uses `houseIcon`.
+  The picture patch is applied and removed. The checklist explains growth, delays and how
+  to prevent a drop. The Taxes row is Budget-only.
 - Progression owns `building.house.level` and its consecutive months. Use `houseProgress`
   from `src/core/houses.ts` to explain growth without advancing it. The closing bill uses the
   old level; the new capacity and rate enter the next forecast. Only Houses grow.
