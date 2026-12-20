@@ -58,6 +58,7 @@ test('demand bars and cards explain the paused town without changing it', async 
     const inspector = page.locator('#inspector');
     assert.match(await inspector.innerText(),
       /Homes \u00b7 Cottage, level 1 of 3.*add workplaces on these roads \(or connect them to the rest of town\).*0 jobs.*\u2212 25 Unemployment/s);
+    assert.equal(await page.locator('#inspNote').textContent(), '', 'the growth advice already gives the job note');
     await page.evaluate(id => (window as GameWindow).tilebury.select(id), shop.id);
     assert.match(await inspector.innerText(), /Taxes.*\$1\.50\/mo.*3 job seekers .* 32 jobs.*Short of workers/s);
     await c.click();

@@ -15,6 +15,12 @@ export function networkText(net: NetworkFigures) {
   return `${count(net.labor, 'job seeker')} \u00b7 ${count(net.jobs, 'job')}`;
 }
 
+// Job seekers on these roads beyond the jobs there, once the roads have any jobs at all.
+export function jobShortfall(net: NetworkFigures) {
+  const missing = Math.round(net.labor) - net.jobs;
+  return net.jobs && missing > 0 ? missing : 0;
+}
+
 export function localNote(b: MarketBuilding, net: NetworkFigures | null, split: boolean) {
   const def = BUILDINGS[b.type];
   if (!def.needsRoad) return '';
@@ -33,8 +39,8 @@ export function localNote(b: MarketBuilding, net: NetworkFigures | null, split: 
     }
     if (b.occ < target) return 'Hiring.' + (def.kind === 'service' ? ' Cover grows as workers arrive.' : '');
   } else if (def.kind === 'res' && net.jobless >= 0.1) {
-    const missing = seekers - net.jobs;
-    const shortfall = net.jobs && missing > 0 ? `Short by ${count(missing, 'job')}. ` : '';
+    const missing = jobShortfall(net);
+    const shortfall = missing ? `Short by ${count(missing, 'job')}. ` : '';
     return `${shortfall}Add workplaces on these roads${connect}`;
   }
   return '';
