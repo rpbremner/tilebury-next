@@ -156,18 +156,38 @@ test('the game reopens with the Fiddle but no trip; replaying the same Studio ca
     await first.page.clock.runFor(32);
     await first.page.close();
     const second = await openGame(context, site.url, 17);
-    const result = await second.page.evaluate(({ dt, farmId, songs, before, settingsKey }) => {
+    const songs = second.page.locator('#songList');
+    const [firstRelease, nextRelease] = MUSIC_TRACKS.filter(song => song.unlock);
+    assert.equal(await songs.locator('button').count(), MUSIC_TRACKS.length);
+    assert.equal(await songs.locator('summary').textContent(), `Songs: 3 of ${MUSIC_TRACKS.length} unlocked`);
+    assert.match(await songs.locator('#songHint').textContent() ?? '', /Music Production Studio/);
+    const result = await second.page.evaluate(({ dt, farmId, before, settingsKey, ticks }) => {
       const g = (window as GameWindow).tilebury, t = g.town;
       const barn = t.world.buildings.get(farmId).farm;
-      // No actual songs are locked yet. Treat the last two as locked in this context only.
-      g.music.lock = i => i > 0 && !g.music.unlocked.has(songs[i]) ? 'Locked' : '';
-      for (let attempt = 0; attempt < 2; attempt++) {
-        t.fromSave(before);
-        t.update(dt, 1);
-      }
-      return { barn, granted: JSON.parse(localStorage.getItem(settingsKey)!).unlockedSongs };
-    }, { dt: SIM_STEP, farmId: farm.id, songs: MUSIC_TRACKS.map(t => t.id), before: studio.town.toSave(), settingsKey: SETTINGS_KEY });
-    assert.deepEqual(result, { barn: savedFarm, granted: [MUSIC_TRACKS[1].id] });
+      t.fromSave(before);
+      g.setSpeed(1);
+      for (let i = 0; i < ticks; i++) g.update(dt);
+      const notice = document.getElementById('farmNotice')!.textContent;
+      t.fromSave(before);
+      t.update(dt, 1);
+      const settings = JSON.parse(localStorage.getItem(settingsKey)!);
+      return { barn, notice, granted: settings.unlockedSongs, playing: settings.music, loaded: g.music.loaded };
+    }, { dt: SIM_STEP, farmId: farm.id, before: studio.town.toSave(), settingsKey: SETTINGS_KEY, ticks: 2 * TICKS_PER_MONTH });
+    assert.deepEqual(result.barn, savedFarm);
+    assert.ok(result.notice.includes(firstRelease.name) && result.notice.includes(firstRelease.genre));
+    assert.deepEqual(result.granted, [firstRelease.id]);
+    assert.equal(result.playing, false);
+    assert.equal(result.loaded, -1);
+    assert.ok((await songs.locator('#songHint').textContent())?.includes(nextRelease.name));
+    await second.page.locator('#btnMenu').dispatchEvent('click');
+    await songs.locator('summary').dispatchEvent('click');
+    assert.equal(await songs.locator('button:enabled').count(), 0, 'browsing does not turn music on');
+    await second.page.locator('input[data-setting="music"]').dispatchEvent('click');
+    assert.equal(await songs.locator('button:enabled').count(), 4);
+    const locked = songs.getByRole('button', { name: `${nextRelease.name}, ${nextRelease.genre}, locked`, exact: true });
+    assert.ok(await locked.isDisabled());
+    await songs.getByRole('button', { name: `${firstRelease.name}, ${firstRelease.genre}`, exact: true }).dispatchEvent('click');
+    assert.equal(await second.page.locator('.song-name').textContent(), firstRelease.name);
     assert.deepEqual([...first.errors, ...second.errors], []);
   } finally {
     await browser.close();

@@ -31,7 +31,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 - **Data views**: color the map by traffic, crime, police cover, fire cover or happiness.
 - **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
 - **Living city**: cars, patrol cars and fire engines with flashing lights, smoke and flames, and a day and night cycle with lit windows and street lights.
-- **Music**: three songs that play in turn, set below the sound effects by default. The menu has volume sliders for music and sound effects, and lets you turn the music off or change songs.
+- **Music**: start with Meditative Drift, Liminal Drift and Gentle Drift. Earn 12 more instrumentals as Sheep Farms become Music Production Studios, one per distinct Studio, even with music off. Phase Drift is the second unlock and Phase Drift (Alternate) is the eighth. Open **Menu > Songs** to see the next unlock or play any song you've earned. Songs carry across cities in the same browser. Sandbox does not unlock songs.
 - **Undo and Redo**: reverse one edit at its original price without rewinding the calendar, earnings or the rest of the town. If a fire makes an earlier edit unsafe to reverse, newer independent edits remain available.
 - **Quality of life**: building inspector, a minimap that turns with the view, autosave in the browser, screenshots, and mouse, keyboard and touch support. Reopening a city restores active fires and building state without advancing the clock or settling another month.
 

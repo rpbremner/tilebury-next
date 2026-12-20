@@ -7,9 +7,14 @@ Updated at the end of every round, so that a new session can pick up the work.
 - **Release at the December 20, 2026 decision:** `378a8be`, six classic House styles,
   automatic growth, the illustrated inspector, version 5 saves and WebGL2 by default.
   The published build still has R/C/I, nine farm tools and three free songs.
-- **Local integration:** the [development plan](plan/development-plan.md) is current.
-  G5.3 (`030defa`) now works alongside the House inspector. The final soundtrack
-  (`0c36f64`) is next. No other feature, balance change or publication is authorized.
+- **Local `main`, not published:** the [development plan](plan/development-plan.md)
+  was synchronized in `5beb3c2`. G5.3 was merged as `d192d6c` alongside the House
+  inspector. The soundtrack uses only the final changes from `0c36f64`, not its
+  intermediate audio history. Do not merge the soundtrack branch again.
+- **What to play:** Menu > Songs lists 15 instrumentals. Three start available and 12
+  are earned from Studios. The farm tools, R/C/I bars and version 5 saves are unchanged.
+  Agriculture, City Statistics, Culture and the two news channels are designs, not part
+  of this build. No further implementation, balance change or publication is authorized.
 - **Ownership:** all prior conversations retired December 20. Start each future workstream
   fresh from the current local base and the [decisions](#decisions), not an old prompt.
   Tilebury Coordination owns integration and schedules exclusive measurements. Only
@@ -68,7 +73,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   - G3, WebGL2 for the whole scene, context recovery and the fix for the yellow flash
     when placing roads and buildings at dawn or dusk in either renderer.
   - F10, monthly scheduling, Menu > News, shared building and music unlocks and the upgrade
-    from version 2 to version 3 saves. All current buildings and songs remain available.
+    from version 2 to version 3 saves. The three original songs remain available.
   - G4, WebGL2 by default after Rob's comparison. Canvas remains the automatic fallback and
     can be forced with `?renderer=canvas`. Existing `?renderer=webgl2` links still work.
   - 3.3, nine farm choices, automatic growth, sheep trades and six transformations. The game
@@ -260,8 +265,15 @@ Updated at the end of every round, so that a new session can pick up the work.
 - The Meadowbank fixture gets the Secondhand Fiddle from a Shop in April and changes into
   a Wool Mill in August. `node preview/sheep-ui/check-sample.ts .` compares the fixture
   and the interface examples. `preview/` is for local development, not the published site.
-- The Studio can grant a locked song by stable ID. The current three tracks are already
-  available, so a Studio does not unlock additional music in this release.
+- December 20, 2026: the three original tracks stay free. Each distinct Studio award opens
+  one more instrumental in catalog order. Phase Drift and Phase Drift (Alternate)
+  replace both Split Rail recordings at the second and eighth Studios respectively.
+  Keep the saved IDs `split-rail-a` and `split-rail-b` so existing unlocks carry over.
+  The trade notice names the release when the flock returns. Menu > Songs lists the
+  genres and next unlock even when music is off.
+  `siteId` associates the notice with the right flock. The claim key still uses the
+  map seed, width and origin tile, so reloading the same transformation cannot earn
+  the next song. The claim and unlocked ID stay in settings, not the city save.
 
 ## Market Street (3.4)
 

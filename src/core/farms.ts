@@ -142,7 +142,7 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
       town.recordNews({ kind: 'trade', receipt }, site, close);
       if (outcome) town.recordNews({ kind: 'transformation', buildingType: site.type }, site, close);
       if (outcome === 'studio') {
-        town.emit({ type: 'studio', awardKey: `${town.world.seed}:${width}:${receipt.farmTile}` });
+        town.emit({ type: 'studio', siteId: id, awardKey: `${town.world.seed}:${width}:${receipt.farmTile}` });
       }
     }
     if (changed) town.emit({ type: 'changed' });

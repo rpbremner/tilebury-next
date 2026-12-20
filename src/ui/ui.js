@@ -58,6 +58,7 @@ const ICONS = {
   help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.4"/><circle class="f" cx="12" cy="17" r="1.1"/>',
   trash: '<path d="M4 7h16M9 7V4.5h6V7M6 7l1 13h10l1-13"/>',
   note: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+  lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
   volume: '<path class="f" d="M3.5 9.5h4L12.5 5v14l-5-4.5h-4z"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.8 6.2a8.5 8.5 0 0 1 0 11.6"/>',
   chevl: '<path d="m14.5 6-6 6 6 6"/>',
   chevr: '<path d="m9.5 6 6 6-6 6"/>',
@@ -827,7 +828,7 @@ export class UI {
       if (volume) menu.appendChild(this.buildVolume(volume, key, key === 'sound' ? 'Sound effects volume' : 'Music volume'));
       if (key === 'music') {
         menu.appendChild(this.buildSongPicker());
-        menu.insertAdjacentHTML('beforeend', '<div id="lockedSongs"></div>');
+        menu.appendChild(this.buildSongList());
       }
     }
   }
@@ -864,6 +865,24 @@ export class UI {
     return row;
   }
 
+  buildSongList() {
+    const list = document.createElement('details');
+    list.id = 'songList';
+    list.innerHTML = '<summary></summary><p id="songHint"></p>';
+    list.addEventListener('keydown', e => {
+      if (e.key === ' ') e.stopPropagation(); // Activate the control rather than pausing the town.
+    });
+    for (const [i, song] of MUSIC_TRACKS.entries()) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'menu-item';
+      button.innerHTML = `<span class="song-icon"></span><span>${escapeHtml(song.name)}<small>${escapeHtml(song.genre)}</small></span>`;
+      button.addEventListener('click', () => this.game.music.select(i));
+      list.appendChild(button);
+    }
+    return list;
+  }
+
   onMusicChanged() {
     const row = this.$('menu').querySelector('.menu-song'), on = !!this.game.settings.music;
     const music = this.game.music;
@@ -871,10 +890,19 @@ export class UI {
     row.title = `Song ${music.playlist.indexOf(music.track) + 1} of ${music.playlist.length}`;
     row.classList.toggle('off', !on);
     for (const b of row.querySelectorAll('button')) b.disabled = !on;
-    this.$('lockedSongs').innerHTML = MUSIC_TRACKS.map((song, i) => {
-      const lock = music.lock(i);
-      return lock ? `<div class="lock-line"><b>&#128274; ${escapeHtml(song.name)}</b><br>${escapeHtml(lock)}</div>` : '';
-    }).join('');
+    const list = this.$('songList'), hint = this.$('songHint');
+    const next = MUSIC_TRACKS.find((_, i) => music.lock(i));
+    list.querySelector('summary').textContent = `Songs: ${music.playlist.length} of ${MUSIC_TRACKS.length} unlocked`;
+    hint.hidden = !next;
+    hint.textContent = next ? `Next: ${next.name}. ${next.unlock}` : '';
+    list.querySelectorAll('button').forEach((button, i) => {
+      const song = MUSIC_TRACKS[i], lock = music.lock(i), current = i === music.track;
+      button.disabled = !on || !!lock;
+      button.title = lock;
+      button.setAttribute('aria-current', String(current));
+      button.setAttribute('aria-label', `${song.name}, ${song.genre}${lock ? ', locked' : ''}`);
+      button.querySelector('.song-icon').innerHTML = svgIcon(lock ? 'lock' : current ? 'note' : 'play');
+    });
   }
 
   toggleMenu(force) {
@@ -921,6 +949,12 @@ export class UI {
     this.pendingTrades.set(site.id, { report, site });
   }
 
+  // Announce the grant with its own flock, not before the transformation is visible.
+  noteStudioRelease(siteId, song) {
+    const trade = this.pendingTrades.get(siteId);
+    if (trade) trade.song = song;
+  }
+
   clearFarmNotices() {
     clearTimeout(this.noticeTimer);
     this.noticeTimer = null;
@@ -931,7 +965,7 @@ export class UI {
   revealTrade() {
     const game = this.game;
     if (!this.pendingTrades.size || this.noticeTimer !== null || game.modalOpen) return;
-    for (const [id, { report, site }] of this.pendingTrades) {
+    for (const [id, { report, site, song }] of this.pendingTrades) {
       if (game.world.buildings.get(id) !== site) { this.pendingTrades.delete(id); continue; }
       if (game.farms.awaitingReveal(id)) continue;
       this.pendingTrades.delete(id);
@@ -944,6 +978,7 @@ export class UI {
         <div><small>${escapeHtml(source)} \u00b7 ${dateOf(report)}</small>
         <strong>${escapeHtml(changed ? def.name : report.title)}</strong>
         <p>${escapeHtml(changed ? def.notice : report.note)}</p>
+        ${song ? `<b>Unlocked: ${escapeHtml(song.name)} \u00b7 ${escapeHtml(song.genre)}</b>` : ''}
         ${changed ? `<b>Last trade: ${escapeHtml(report.title)}</b>` : ''}</div></div>`;
       if (changed && def.outcome === 'lab') game.sfx.play('lab');
       this.noticeTimer = setTimeout(() => {

@@ -204,9 +204,17 @@ kbd {
 .menu-song .icon-btn:disabled { opacity: 1; }
 .menu-song .song { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; }
 .menu-song .song .icon { width: 15px; height: 15px; color: var(--muted); }
-.menu-song .song-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu-song .song-name { text-align: center; line-height: 1.25; }
 .menu-song.off { opacity: 0.45; }
-#lockedSongs .lock-line { padding: 4px 10px; font-size: 13px; }
+#songList { font-size: 13px; }
+#songList summary { padding: 8px 10px; cursor: pointer; color: var(--accent); }
+#songList summary:focus-visible { outline: 2px solid var(--accent); }
+#songHint { margin: 0 10px 6px; color: var(--muted); }
+#songList button { width: 100%; padding: 6px 10px; }
+#songList small { display: block; color: var(--muted); font-size: 12px; }
+#songList button:disabled { cursor: default; }
+#songList button[aria-current="true"] { color: var(--accent); background: var(--accent-soft); }
+#songList button[aria-current="true"] .icon { color: inherit; }
 .menu-volume { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px 12px; }
 .menu-volume .icon { width: 16px; height: 16px; color: var(--muted); }
 .menu-volume input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); color-scheme: dark; cursor: pointer; }

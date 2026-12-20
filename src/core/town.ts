@@ -72,7 +72,7 @@ export type TownEvent =
   | { type: 'news'; item: Readonly<NewsItem> }
   | { type: 'flock'; trip: FlockTrip }
   | { type: 'launch'; siteId: number }
-  | { type: 'studio'; awardKey: string }
+  | { type: 'studio'; siteId: number; awardKey: string }
   // The population reached a milestone.
   | { type: 'milestone'; residents: number }
   // A building burned down and left ruins.

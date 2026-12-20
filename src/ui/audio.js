@@ -4,11 +4,25 @@ import { lockText } from '../core/catalog.ts';
 
 // Background music, played in this order. The files are as mastered (about -15 LUFS, close to the
 // level Spotify plays at), which is the music at 100% volume; the default is 50%, 10 dB lower.
-/** @type {{id: string, name: string, src: string, unlock?: string}[]} */
+const STUDIO = 'Each sheep farm that becomes a Music Production Studio unlocks the next song. Trading for music gear makes a Studio more likely.';
+/** @type {{id: string, name: string, genre: string, src: string, unlock?: string}[]} */
 export const MUSIC_TRACKS = [
-  { id: 'meditative-drift', name: 'Meditative Drift', src: 'music/meditative-drift.mp3' },
-  { id: 'liminal-drift', name: 'Liminal Drift', src: 'music/liminal-drift.mp3' },
-  { id: 'gentle-drift', name: 'Gentle Drift', src: 'music/gentle-drift.mp3' },
+  { id: 'meditative-drift', name: 'Meditative Drift', genre: 'Ambient electronic', src: 'music/meditative-drift.mp3' },
+  { id: 'liminal-drift', name: 'Liminal Drift', genre: 'Ambient electronic', src: 'music/liminal-drift.mp3' },
+  { id: 'gentle-drift', name: 'Gentle Drift', genre: 'Ambient electronic', src: 'music/gentle-drift.mp3' },
+  // Studio awards follow catalog order. Keep the saved ID when replacing a recording.
+  { id: 'right-of-way-a', name: 'Right of Way (A)', genre: 'Jazz-funk', src: 'music/right-of-way-a.mp3', unlock: STUDIO },
+  { id: 'split-rail-a', name: 'Phase Drift', genre: 'Minimal techno', src: 'music/phase-drift.mp3', unlock: STUDIO },
+  { id: 'municipal-beach-a', name: 'Municipal Beach (A)', genre: 'Bossa nova', src: 'music/municipal-beach-a.mp3', unlock: STUDIO },
+  { id: 'green-wave-a', name: 'Green Wave (A)', genre: 'Progressive electronic', src: 'music/green-wave-a.mp3', unlock: STUDIO },
+  { id: 'closed-session-a', name: 'Closed Session (A)', genre: 'Noir jazz', src: 'music/closed-session-a.mp3', unlock: STUDIO },
+  { id: 'outer-ring-road-a', name: 'Outer Ring Road (A)', genre: 'Space disco', src: 'music/outer-ring-road-a.mp3', unlock: STUDIO },
+  { id: 'right-of-way-b', name: 'Right of Way (B)', genre: 'Jazz-funk', src: 'music/right-of-way-b.mp3', unlock: STUDIO },
+  { id: 'split-rail-b', name: 'Phase Drift (Alternate)', genre: 'Minimal techno', src: 'music/phase-drift-alternate.mp3', unlock: STUDIO },
+  { id: 'municipal-beach-b', name: 'Municipal Beach (B)', genre: 'Bossa nova', src: 'music/municipal-beach-b.mp3', unlock: STUDIO },
+  { id: 'green-wave-b', name: 'Green Wave (B)', genre: 'Progressive electronic', src: 'music/green-wave-b.mp3', unlock: STUDIO },
+  { id: 'closed-session-b', name: 'Closed Session (B)', genre: 'Noir jazz', src: 'music/closed-session-b.mp3', unlock: STUDIO },
+  { id: 'outer-ring-road-b', name: 'Outer Ring Road (B)', genre: 'Space disco', src: 'music/outer-ring-road-b.mp3', unlock: STUDIO },
 ];
 export const MUSIC_GAP = 4;          // seconds of silence between songs
 

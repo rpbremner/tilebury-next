@@ -136,6 +136,7 @@ class Game {
         if (next) {
           this.settings.studioAwards = [...claimed, e.awardKey];
           this.music.unlock(next.id);
+          this.ui?.noteStudioRelease(e.siteId, next);
         }
         break;
       }
