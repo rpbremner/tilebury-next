@@ -19,6 +19,7 @@ import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWor
 import { headline, NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
+import type { HouseState } from './houses.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
@@ -38,6 +39,7 @@ export interface Building {
   fire: number;     // 0 or how fiercely it burns, up to 1
   burn: number;
   crime: number;
+  house?: HouseState;
   farm?: FarmState;
   tradeHistory?: readonly TradeReceipt[]; // barn at the time the plot changed use
 }
