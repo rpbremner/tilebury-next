@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installProfiler } from '../../bench/profile-page.ts';
-import { BT, HEIGHT_STEP, LAND_Z } from '../../src/core/config.js';
+import { BT, HEIGHT_STEP, LAND_Z, SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
 import { LIGHT_DARK, LIGHT_LIT, buildingLook, vehicleLook, viewKey } from '../../src/core/look.ts';
+import type { Town } from '../../src/core/town.ts';
+import type { BuildingAppearance } from '../../src/view/appearance.ts';
+import type { BuildingTreatment } from '../../src/view/building-art.ts';
 import type { FrameList } from '../../src/view/frame.ts';
 import type { Renderer } from '../../src/view/render.js';
-import { launch, openGame } from './lib/browser.ts';
+import { marketStreet } from '../fast/lib/towns.ts';
+import { launch, openGame, SAVE_KEY } from './lib/browser.ts';
 import { PICTURE_TOLERANCE } from './lib/characterize.ts';
 import { diffPngs, installHarness } from './lib/page-lib.ts';
 import { serveGame } from './lib/server.ts';
@@ -758,6 +762,99 @@ test('road and house edits at dawn and dusk show the settled ground immediately 
     }
     assert.deepEqual(errors, []);
     await context.close();
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+test('a selected House grows under a facade and changes roof without a map edit in both renderers', async () => {
+  const { town, west, to } = marketStreet();
+  to(5);
+  const site = await serveGame(), browser = await launch();
+  try {
+    for (const query of ['', '?renderer=canvas']) {
+      const context = await browser.newContext({ viewport: { width: 900, height: 520 } });
+      await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [SAVE_KEY, JSON.stringify(town.toSave())]);
+      const { page, errors } = await openGame(context, site.url + query, 351, [monitorGL]);
+      const result = await page.evaluate(({ id, step, june, gpu }) => {
+        const w = window as typeof window & {
+          __gl: { calls: number };
+          tilebury: { town: Town; renderer: Renderer; appearance: BuildingAppearance; selectedId: number;
+            setSpeed(speed: number): void; update(dt: number): void; select(id: number): void };
+        };
+        const g = w.tilebury, r = g.renderer, a = g.appearance, t = g.town, b = t.world.buildings.get(id);
+        t.settings.fires = false;
+        t.settings.dayNight = true;
+        t.timeOfDay = 0.76;
+        g.setSpeed(0);
+        g.select(id);
+        r.setZoomNow(44);
+        r.centerOn(b.x + 0.5, b.y + 0.5);
+        for (let i = 0; i < 8; i++) r.render(0);
+        function read() {
+          w.__gl.calls = 0;
+          r.render(0);
+          if (w.__gl.calls !== Number(gpu)) throw new Error('unexpected rendering path');
+          if (!r.backend.day || !r.backend.dark) throw new Error('expected mixed light');
+          const outline: number[][] = r.silhouette(b);
+          const roof = outline.reduce((a, b) => a[1] <= b[1] ? a : b);
+          if (r.pickBuilding(roof[0], roof[1] + 2)?.id !== id || g.selectedId !== id) throw new Error('lost the selected roof');
+          return { image: r.canvas.toDataURL(), roof: roof[1], paths: r.staticCache, shadow: a.shadowShapes(b, 0), tool: r.toolVersion };
+        }
+        const cottage = read();
+        const facade: BuildingTreatment = {
+          base: b.type,
+          paint(p, _look, drawBase) {
+            drawBase();
+            p.box(0.2, 0.86, 0.08, 0.6, 0.05, 0.25, '#fb387b');
+          },
+        };
+        a.setTreatment(b, facade);
+        const painted = read();
+        g.setSpeed(1);
+        for (let i = t.sim.tick; i < june; i++) g.update(step);
+        g.setSpeed(0);
+        g.update(0.6);
+        t.timeOfDay = 0.76;
+        const grown = read(), version = t.world.version;
+        a.setTreatment(b, null);
+        const restored = read();
+
+        // The taller model needs new shadows and a clickable roof without a town edit.
+        const raised: BuildingTreatment = {
+          base: b.type, height: () => 2, massing: () => [[0.15, 0.15, 0.7, 0.7, 2]],
+          paint(p) { p.box(0.15, 0.15, 0, 0.7, 0.7, 2, '#6ba3d2'); },
+        };
+        a.setTreatment(b, raised);
+        const tall = read();
+        r.freeTiles(r.ground);
+        r.landCache = r.staticCache = r.toolImage = null;
+        const cold = read();
+        a.setTreatment(b, null);
+        const back = read();
+
+        r.setZoomNow(43);
+        r.render(0);
+        const old = r.groundPrev;
+        if (!old) throw new Error('expected the previous zoom to be covering the new one');
+        const n = r.ground.map.size, m = old.map.size;
+        a.setTreatment(b, raised);
+        r.syncGround();
+        return {
+          paintOnly: cottage.image !== painted.image && cottage.paths === painted.paths && cottage.tool === painted.tool,
+          grew: b.house.level === 2 && grown.roof < painted.roof && grown.shadow !== painted.shadow,
+          removed: grown.image !== restored.image && grown.roof === restored.roof && grown.paths === restored.paths,
+          reshaped: tall.roof < restored.roof && tall.shadow !== restored.shadow && tall.paths !== restored.paths &&
+            (!gpu || tall.tool > restored.tool) && t.world.version === version,
+          fresh: tall.image === cold.image && back.image === restored.image,
+          zooms: r.ground.map.size < n && old.map.size < m && old.map.size > 0,
+        };
+      }, { id: west.id, step: SIM_STEP, june: 6 * TICKS_PER_MONTH, gpu: !query });
+      assert.deepEqual(result, { paintOnly: true, grew: true, removed: true, reshaped: true, fresh: true, zooms: true }, query || 'WebGL2');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
   } finally {
     await browser.close();
     await site.close();

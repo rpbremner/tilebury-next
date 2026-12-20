@@ -1,12 +1,13 @@
-import { BUILDINGS, isTreeDeco } from '../core/config.js';
+import { isTreeDeco } from '../core/config.js';
 import {
-  LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, LOOK_DECO, LOOK_VEHICLE, VEHICLE_KINDS, lookFacing,
+  LIGHT_DAY, LOOK_ANIMAL, LOOK_BUILDING, LOOK_DECO, LOOK_PROP, LOOK_VEHICLE, VEHICLE_KINDS, lookFacing,
   lookFamily, lookSize, lookStage, lookType, lookVariant, spriteLight, spriteLook,
 } from '../core/look.ts';
+import { stockArt } from './appearance.ts';
+import { paintBuildingSprite } from './building-art.ts';
 import type { Sprite, SpriteSource } from './frame.ts';
-import { drawRocks, drawTreeCluster, drawVehicle, paintModel, renderSprite, spriteLayout } from './sprites.js';
-import { farmHeight, ownsLook, paintFarmSprite } from './farms/farm-sprites.ts';
-import { houseHeight, ownsHouseLook, paintHouseSprite } from './houses/house-sprites.ts';
+import { drawRocks, drawTreeCluster, drawVehicle, renderSprite, spriteLayout } from './sprites.js';
+import { farmHeight, paintFarmSprite } from './farms/farm-sprites.ts';
 
 const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
 type PaintedSprite = ReturnType<typeof renderSprite>;
@@ -20,6 +21,9 @@ export function pickBucket(devicePx: number): number {
 // Sprites by numeric key and size, painted only on a cache miss.
 export class SpriteCache implements SpriteSource {
   readonly byBucket = new Map<number, Bucket>();
+  readonly artFor: typeof stockArt;
+
+  constructor(artFor = stockArt) { this.artFor = artFor; }
 
   get(key: number, bucket: number): PaintedSprite {
     let entry = this.byBucket.get(bucket);
@@ -27,7 +31,7 @@ export class SpriteCache implements SpriteSource {
     entry.used = performance.now();
     let s = entry.map.get(key);
     if (!s) {
-      s = paintSprite(key, bucket);
+      s = paintSprite(key, bucket, this.artFor);
       entry.map.set(key, s);
     }
     return s;
@@ -40,11 +44,11 @@ export class SpriteCache implements SpriteSource {
   clear(): void { this.byBucket.clear(); }
 }
 
-function spriteHeight(look: number): number {
-  if (ownsLook(look)) return farmHeight(look);
-  if (ownsHouseLook(look)) return houseHeight(look);
+function spriteHeight(look: number, artFor: typeof stockArt): number {
   switch (lookFamily(look)) {
-    case LOOK_BUILDING: return BUILDINGS[lookType(look)].height;
+    case LOOK_BUILDING: return artFor(look).height(look);
+    case LOOK_ANIMAL:
+    case LOOK_PROP: return farmHeight(look);
     case LOOK_DECO: return 1.05;
     case LOOK_VEHICLE: return 0.4;
     default: throw new RangeError(`no sprite has the look ${look}`);
@@ -52,26 +56,24 @@ function spriteHeight(look: number): number {
 }
 
 // Measure without painting. Both lights share the same bounds and anchor.
-export function spriteBounds(look: number, bucket: number): Sprite {
-  const layout = spriteLayout(bucket, lookSize(look), spriteHeight(look));
+export function spriteBounds(look: number, bucket: number, artFor = stockArt): Sprite {
+  const layout = spriteLayout(bucket, lookSize(look), spriteHeight(look, artFor));
   return { canvas: layout, ax: layout.ax, ay: layout.ay };
 }
 
 // The key determines the art, camera direction and lighting independently of the live town.
-export function paintSprite(key: number, B: number): PaintedSprite {
-  if (ownsLook(spriteLook(key))) return paintFarmSprite(key, B);
-  if (ownsHouseLook(spriteLook(key))) return paintHouseSprite(key, B);
+export function paintSprite(key: number, B: number, artFor = stockArt): PaintedSprite {
   const look = spriteLook(key), light = spriteLight(key), night = light !== LIGHT_DAY;
   const type = lookType(look), vc = lookVariant(look), size = lookSize(look), view = lookFacing(look);
-  const height = spriteHeight(look);
   switch (lookFamily(look)) {
-    case LOOK_BUILDING:
-      return renderSprite(B, size, height, (p) => paintModel(p, type, vc, size), night, light === LIGHT_LIT, type * 97 + vc, view);
+    case LOOK_BUILDING: return paintBuildingSprite(key, B, artFor(look));
+    case LOOK_ANIMAL:
+    case LOOK_PROP: return paintFarmSprite(key, B);
     case LOOK_DECO:
-      return renderSprite(B, size, height, isTreeDeco(type) ? (p) => drawTreeCluster(p, type) : (p) => drawRocks(p, type), night, false, type, 0);
+      return renderSprite(B, size, spriteHeight(look, artFor), isTreeDeco(type) ? (p) => drawTreeCluster(p, type) : (p) => drawRocks(p, type), night, false, type, 0);
     case LOOK_VEHICLE: {
       const flash = lookStage(look) === 1;
-      return renderSprite(B, size, height, (p) => drawVehicle(p, VEHICLE_KINDS[type], vc, view, flash), night, false, vc, 0);
+      return renderSprite(B, size, spriteHeight(look, artFor), (p) => drawVehicle(p, VEHICLE_KINDS[type], vc, view, flash), night, false, vc, 0);
     }
   }
   throw new RangeError(`no sprite has the key ${key}`);

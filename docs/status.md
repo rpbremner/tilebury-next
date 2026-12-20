@@ -7,9 +7,9 @@ Updated at the end of every round, so that a new session can pick up the work.
 - **Release at the December 20, 2026 decision:** `378a8be`, six classic House styles,
   automatic growth, the illustrated inspector, version 5 saves and WebGL2 by default.
   The published build still has R/C/I, nine farm tools and three free songs.
-- **Local scope:** synchronize the [development plan](plan/development-plan.md), then
-  integrate shared appearance (`030defa`) and the final soundtrack (`0c36f64`) one at
-  a time. No other feature, balance change or publication is authorized by this round.
+- **Local integration:** the [development plan](plan/development-plan.md) is current.
+  G5.3 (`030defa`) now works alongside the House inspector. The final soundtrack
+  (`0c36f64`) is next. No other feature, balance change or publication is authorized.
 - **Ownership:** all prior conversations retired December 20. Start each future workstream
   fresh from the current local base and the [decisions](#decisions), not an old prompt.
   Tilebury Coordination owns integration and schedules exclusive measurements. Only
@@ -120,8 +120,9 @@ Updated at the end of every round, so that a new session can pick up the work.
     did, so art needs nothing for facing: a sprite is painted for its view.
   - Farm growth, gate direction and effects use the stage and facing fields. Families 4 and 5
     are animals and props. Families 6 and 7 remain free. Levels still start at 1.
-  - Shadows live in the ground tiles. Both `FarmDriver.reshapedSince` and `HouseDriver.reshapedSince`
-    report changed plots even if their IDs stay the same. Invalidate both zoom caches.
+  - Shadows live in the ground tiles. Use `BuildingAppearance.consumeReshapes` for changes
+    from both drivers and from reversible architecture, even when plot IDs stay the same.
+    Invalidate both zoom caches. See [shared appearance](#shared-appearance-g53).
 - **The frame list** (`src/view/frame.ts`). `render.js` adds street light glows first.
   `scene.ts` then visits each diagonal from back to front: single-tile buildings and decorations,
   wide building slices, farm effects and sheep, vehicles, then particles. The canvas back end consumes the list once.
@@ -275,8 +276,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   old level; the new capacity and rate enter the next forecast. Only Houses grow.
 - Art uses `HOUSE_ROLLOUT_3_4` (six classic styles, fixed facing and window seed). Pass the
   resolved variant, not the raw saved variant, to `houseIcon`. Leave the twelve styles,
-  road-facing and varied windows for 3.7. G5.3 can unify House and farm geometry without
-  making a temporary effect or a loft facade a new saved level.
+  road-facing and varied windows for 3.7. A temporary effect or facade is not a saved level.
 - `marketStreet()` in `tests/fast/lib/towns.ts` builds the two-House example with real tools.
   Run `node preview/market-street/build.ts` and open the printed path. The June close promotes
   the west House. Add a Shop in July and the east House grows at the December close. Staff
@@ -285,6 +285,19 @@ Updated at the end of every round, so that a new session can pick up the work.
 - The Budget replay changed after the first promotions because occupancy, taxes and sealed
   edits changed. The artwork changed only the running Budget particle digest. The Sandbox
   replay and the thirteen original reference pictures are unchanged.
+
+## Shared appearance (G5.3)
+
+- `src/view/appearance.ts` brings the House and farm drivers together in both renderers.
+  Use `game.appearance.frameLook` for artwork in motion and `restingLook` for persistent
+  geometry. Shadows, selection, roof picking and status heights refer to the same model.
+- `setTreatment(building, definition)` takes a shared definition for a base model and
+  style. Supply `massing` only if the shape changes. Passing `null` reveals the current
+  model, including any growth since the treatment started. Reapply to replacement records
+  after Undo, a conversion or a load. These view-only bindings do not belong in a save.
+- Keep `game.houses.look()` for the inspector and `game.farms.awaitingReveal()` for trade
+  notices. The integration does not turn on a city reaction, implement GPU terrain or
+  establish a performance improvement.
 
 ## Decisions
 

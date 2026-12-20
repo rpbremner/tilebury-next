@@ -3,15 +3,15 @@
    view rotations the parts are sorted back to front and painted with canvas paths into an
    offscreen sprite. Night variants are painted separately so lit windows glow. Sprite keys
    and zoom buckets are handled in sprite-cache.ts. */
-import { convexHull, hash01, hashInt, hexRgb, lerp, mixRgb, mulberry32, rgbCss, rotX, rotY, scaleRgb } from '../core/util.js';
+import { hash01, hashInt, hexRgb, lerp, mixRgb, mulberry32, rgbCss, rotX, rotY, scaleRgb } from '../core/util.js';
 import { BT, BUILDINGS, DECO_ROCK_MIN, ZK } from '../core/config.js';
 import { decodeTreeDeco } from '../core/world.js';
-import { lookFacing, lookShape, lookSize, lookType, lookVariant, viewKey } from '../core/look.ts';
+import { lookSize, lookType, lookVariant } from '../core/look.ts';
+import { buildingGeometry, SHADOW_DX, SHADOW_DY } from './building-geometry.ts';
 
 export const NIGHT_RGB = [12, 20, 48];
 export const NIGHT_MIX = 0.62;
 export const FACE_TOP = 1.04, FACE_LEFT = 0.9, FACE_RIGHT = 0.7;   // sun from the left of the screen
-const SHADOW_DX = 0.3, SHADOW_DY = -0.45;                   // view-space shadow offset per unit of height
 const WINDOW_LIGHTS = ['#ffd77a', '#ffe7a3', '#ffc65c', '#fff0c2'];
 // As many as CAR_COLOR_COUNT (src/core/config.js).
 export const CAR_COLORS = ['#d64545', '#3f7fd6', '#f0f0ec', '#2e3238', '#e8b23a', '#4aa36c', '#8c5bb8', '#9aa3ad'];
@@ -1054,56 +1054,8 @@ function buildingMassing(type, vc, size) {
   return [];
 }
 
-const viewBoxCache = new Map();
-// Massing boxes in view-local coordinates [a0, b0, a1, b1, h] of a building's look (see
-// src/core/look.ts), seen with camera rotation rot.
-export function buildingViewBoxes(look, rot) {
-  const key = viewKey(look, rot);
-  let boxes = viewBoxCache.get(key);
-  if (!boxes) {
-    const size = lookSize(look), view = lookFacing(key);
-    boxes = buildingMassing(lookType(look), lookVariant(look), size).map(([x, y, w, d, h]) => {
-      const a0 = rotX(view, size, x, y), a1 = rotX(view, size, x + w, y + d);
-      const b0 = rotY(view, size, x, y), b1 = rotY(view, size, x + w, y + d);
-      return [Math.min(a0, a1), Math.min(b0, b1), Math.max(a0, a1), Math.max(b0, b1), h];
-    });
-    viewBoxCache.set(key, boxes);
-  }
-  return boxes;
-}
-
-const shadowShapeCache = new Map();
-// Shadow polygons of a building's look seen with camera rotation rot, in view-local coordinates,
-// computed once.
-export function buildingShadowShapes(look, rot) {
-  const key = viewKey(look, rot);
-  let shapes = shadowShapeCache.get(key);
-  if (!shapes) {
-    shapes = buildingViewBoxes(look, rot).map(([a0, b0, a1, b1, h]) => {
-      const sx = SHADOW_DX * h, sy = SHADOW_DY * h;
-      return convexHull([
-        [a0, b0], [a1, b0], [a1, b1], [a0, b1],
-        [a0 + sx, b0 + sy], [a1 + sx, b0 + sy], [a1 + sx, b1 + sy], [a0 + sx, b1 + sy],
-      ]);
-    });
-    shadowShapeCache.set(key, shapes);
-  }
-  return shapes;
-}
-
-const buildingTopCache = new Map();
-
-// Height of the top of a building's look.
-export function buildingTop(look) {
-  const key = lookShape(look);
-  let top = buildingTopCache.get(key);
-  if (top === undefined) {
-    const boxes = buildingMassing(lookType(look), lookVariant(look), lookSize(look));
-    top = boxes.length ? Math.max(...boxes.map(m => m[4])) : 0.3;
-    buildingTopCache.set(key, top);
-  }
-  return top;
-}
+export const ordinaryGeometry = buildingGeometry(look => buildingMassing(lookType(look), lookVariant(look), lookSize(look)));
+export const { viewBoxes: buildingViewBoxes, shadowShapes: buildingShadowShapes, top: buildingTop } = ordinaryGeometry;
 
 // ---- Trees, rocks, vehicles -------------------------------------------------
 

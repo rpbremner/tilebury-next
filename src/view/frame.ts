@@ -17,12 +17,19 @@
    Effects have a position, depth, alpha and a radius in tiles instead of a sprite. Street lights
    go under the whole scene at depth -1. No record points back to a building, car or particle. */
 import { LIGHT_DAY, LOOK_BUILDING, lookFamily, viewSprite } from '../core/look.ts';
-import { mixRgb, rgbCss } from '../core/util.js';
+import { clamp, mixRgb, rgbCss } from '../core/util.js';
 import { NIGHT_RGB } from './sprites.js';
 
 export const SPRITE = 1, SLICE = 2, GLOW = 3, FLAME = 4, DUST = 5, SOOT = 6, SMOKE = 7;
 export const LEFT_EDGE = 1, RIGHT_EDGE = 2;
 type Effect = typeof GLOW | typeof FLAME | typeof DUST | typeof SOOT | typeof SMOKE;
+
+// Placement, farm reveals and House promotions share the same pop-in.
+export function growth(age: number): number {
+  if (age >= 0.45) return 1;
+  const t = clamp(age / 0.45, 0, 1), c1 = 1.70158, c3 = c1 + 1;
+  return Math.max(0.05, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
+}
 
 export class FrameList {
   count = 0;

@@ -62,7 +62,7 @@ export class SpriteAtlas {
   measure(look: number): Sprite {
     let s = this.bounds.get(look);
     if (!s) {
-      s = spriteBounds(look, this.bucket);
+      s = spriteBounds(look, this.bucket, this.sprites.artFor);
       this.bounds.set(look, s);
     }
     return s;

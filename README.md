@@ -118,6 +118,9 @@ src/core/traffic.js    Traffic, police patrols and fire engines
 src/core/fire.js       Fires: outbreaks, spread, fire engine call-outs and ruins
 src/core/look.ts       Looks: what each drawn thing is, as one number, and the numeric keys of its sprites
 src/view/sprites.js    Procedural isometric art and icons
+src/view/appearance.ts  Shared building appearance, treatments and redraws for both renderers
+src/view/building-art.ts  Base models and reversible building artwork
+src/view/building-geometry.ts  Shapes for shadows, selection and picking
 src/view/farms/        Farm buildings, flock routes, item illustrations and special effects
 src/view/houses/       House models, level-aware sprite dimensions, picking and shadows
 src/view/sprite-cache.ts  Sprite lookup and painting by numeric key and zoom bucket

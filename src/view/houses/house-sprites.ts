@@ -11,13 +11,13 @@
 
 import { BT, HOUSE_LEVELS, type HouseLevel } from '../../core/catalog.ts';
 import {
-  LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING,
-  lookFacing, lookFamily, lookLevel, lookShape, lookSize, lookStage, lookType, lookVariant,
-  makeLook, spriteLight, spriteLook, viewKey,
+  LIGHT_DAY, LOOK_BUILDING, lookFamily, lookLevel, lookShape, lookStage, lookType, lookVariant, makeLook, viewSprite,
 } from '../../core/look.ts';
-import { clamp, convexHull, rotX, rotY } from '../../core/util.js';
 import { DIRS } from '../../core/world.js';
-import { renderSprite } from '../sprites.js';
+import { buildingSeed, paintBuildingSprite, type BuildingArt } from '../building-art.ts';
+import { buildingGeometry } from '../building-geometry.ts';
+import { growth } from '../frame.ts';
+import type { renderSprite } from '../sprites.js';
 import { buildHouseLevel1 } from './house-level1.ts';
 import { buildHouseLevel2 } from './house-level2.ts';
 import { buildHouseLevel3 } from './house-level3.ts';
@@ -48,8 +48,6 @@ export const HOUSE_SPRITE_HEIGHTS: Readonly<Record<HouseArtLevel, number>> = {
   3: 1.38,
 };
 export const MAX_HOUSE_SPRITE_HEIGHT = HOUSE_SPRITE_HEIGHTS[3];
-
-const SHADOW_DX = 0.3, SHADOW_DY = -0.45;
 
 function clampHouseLevel(level: number): HouseArtLevel {
   return level <= 1 ? 1 : level === 2 ? 2 : 3;
@@ -107,21 +105,7 @@ export function paintHouseModel(p: Painter, variant: number, level: number): voi
 }
 
 export function paintHouseSprite(key: number, B: number): ReturnType<typeof renderSprite> {
-  const look = spriteLook(key), light = spriteLight(key);
-  const vc = lookVariant(look), level = clampHouseLevel(lookLevel(look));
-  const stage = lookStage(look), view = lookFacing(look);
-  // Keep Level 1 stage-0 classic variants on the exact seed formula of sprites.js (`type * 97 + vc`).
-  const seed = BT.HOUSE * 97 + vc + (level - 1) * 389 + stage * 131;
-  return renderSprite(
-    B,
-    lookSize(look),
-    houseHeight(look),
-    (p) => paintHouseModel(p, vc, level),
-    light !== LIGHT_DAY,
-    light === LIGHT_LIT,
-    seed,
-    view,
-  );
+  return paintBuildingSprite(key, B, houseArt);
 }
 
 const massingCache = new Map<number, MassBox[]>();
@@ -135,67 +119,19 @@ export function houseMassing(look: number): MassBox[] {
   return boxes;
 }
 
-const viewBoxCache = new Map<number, number[][]>();
-// Massing boxes in view-local coordinates [a0, b0, a1, b1, h], matching buildingViewBoxes in sprites.js.
-export function houseViewBoxes(look: number, rot: number): number[][] {
-  const key = viewKey(look, rot);
-  let boxes = viewBoxCache.get(key);
-  if (!boxes) {
-    const size = lookSize(look), view = lookFacing(key);
-    boxes = houseMassing(look).map(([x, y, w, d, h]) => {
-      const a0 = rotX(view, size, x, y), a1 = rotX(view, size, x + w, y + d);
-      const b0 = rotY(view, size, x, y), b1 = rotY(view, size, x + w, y + d);
-      return [Math.min(a0, a1), Math.min(b0, b1), Math.max(a0, a1), Math.max(b0, b1), h];
-    });
-    viewBoxCache.set(key, boxes);
-  }
-  return boxes;
-}
-
-const shadowCache = new Map<number, number[][][]>();
-// Shadow polygons in view-local coordinates, matching buildingShadowShapes in sprites.js.
-export function houseShadowShapes(look: number, rot: number): number[][][] {
-  const key = viewKey(look, rot);
-  let shapes = shadowCache.get(key);
-  if (!shapes) {
-    shapes = houseViewBoxes(look, rot).map(([a0, b0, a1, b1, h]) => {
-      const sx = SHADOW_DX * h, sy = SHADOW_DY * h;
-      return convexHull([
-        [a0, b0], [a1, b0], [a1, b1], [a0, b1],
-        [a0 + sx, b0 + sy], [a1 + sx, b0 + sy], [a1 + sx, b1 + sy], [a0 + sx, b1 + sy],
-      ]) as number[][];
-    });
-    shadowCache.set(key, shapes);
-  }
-  return shapes;
-}
-
-const topCache = new Map<number, number>();
-export function houseTop(look: number): number {
-  const key = lookShape(look);
-  let top = topCache.get(key);
-  if (top === undefined) {
-    const boxes = houseMassing(look);
-    top = boxes.length ? Math.max(...boxes.map((b) => b[4])) : 0.56;
-    topCache.set(key, top);
-  }
-  return top;
-}
+export const houseArt: BuildingArt = {
+  height: houseHeight,
+  seed: look => buildingSeed(look) + (clampHouseLevel(lookLevel(look)) - 1) * 389 + lookStage(look) * 131,
+  paint: (p, look) => paintHouseModel(p, lookVariant(look), lookLevel(look)),
+  geometry: buildingGeometry(houseMassing, 0.56),
+};
+export const { viewBoxes: houseViewBoxes, shadowShapes: houseShadowShapes, top: houseTop } = houseArt.geometry;
 
 // Inspector and preview thumbnail at a fixed pixel size, matching sprites.js buildingIcon.
 export function houseIcon(px: number, level: HouseArtLevel = 1, variant = 0): ReturnType<typeof renderSprite>['canvas'] {
   const look = houseLook(variant, level, 0, 0);
   const scale = level === 3 ? 0.82 : level === 2 ? 0.9 : 0.95;
-  return renderSprite(
-    Math.round(px * scale),
-    1,
-    houseHeight(look),
-    (p) => paintHouseModel(p, lookVariant(look), level),
-    false,
-    false,
-    BT.HOUSE * 97 + lookVariant(look) + (level - 1) * 389,
-    0,
-  ).canvas;
+  return paintHouseSprite(viewSprite(look, LIGHT_DAY), Math.round(px * scale)).canvas;
 }
 
 // ---- View-side House tracker (mirrors FarmDriver's shadow/picking/reshape surface) ----
@@ -249,12 +185,6 @@ interface TrackedHouse {
   reshapedAt: number;
   leveledAt: number;
   popStart: number;
-}
-
-function levelPop(age: number): number {
-  if (age < 0 || age >= 0.45) return 1;
-  const t = clamp(age / 0.45, 0, 1), c1 = 1.70158, c3 = c1 + 1;
-  return Math.max(0.05, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
 }
 
 // Tracks settled House looks, placement ghosts, level-up pop/dust animations and ground shadow
@@ -379,6 +309,13 @@ export class HouseDriver {
     return this.sites.get(bl.id)?.look ?? houseLookFor(bl, { variantCount: this.variantCount });
   }
 
+  // Window patterns can change the sprite without changing the roof or its shadow.
+  restingLook(bl: HouseSite): number {
+    if (bl.type !== BT.HOUSE) return 0;
+    this.sync();
+    return this.sites.get(bl.id)?.shapeKey ?? houseLookFor(bl, { variantCount: this.variantCount });
+  }
+
   // Placement ghost look matching the configured variant pool and road-facing rule (0 for non-houses).
   ghostLook(type: number, x: number, y: number, variant: number): number {
     if (type !== BT.HOUSE) return 0;
@@ -393,7 +330,7 @@ export class HouseDriver {
     const c = this.nowClock(clock);
     this.sync(c);
     const s = this.sites.get(bl.id);
-    return s && s.popStart >= 0 ? levelPop(c - s.popStart) : 1;
+    return s && s.popStart >= 0 && c >= s.popStart ? growth(c - s.popStart) : 1;
   }
 
   reshapedSince(version: number, visit?: (site: HouseSite) => void): boolean {
@@ -415,17 +352,17 @@ export class HouseDriver {
   }
 
   shadowShapes(bl: HouseSite, rot: number): number[][][] | null {
-    const l = this.look(bl);
+    const l = this.restingLook(bl);
     return l ? houseShadowShapes(l, rot) : null;
   }
 
   viewBoxes(bl: HouseSite, rot: number): number[][] | null {
-    const l = this.look(bl);
+    const l = this.restingLook(bl);
     return l ? houseViewBoxes(l, rot) : null;
   }
 
   top(bl: HouseSite): number | null {
-    const l = this.look(bl);
+    const l = this.restingLook(bl);
     return l ? houseTop(l) : null;
   }
 }
