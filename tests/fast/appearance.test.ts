@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BT } from '../../src/core/config.js';
+import { BT, BUILDINGS } from '../../src/core/config.js';
 import { buildingLook, lookFamily, lookLevel, lookStage, lookType, lookVariant } from '../../src/core/look.ts';
 import type { Building, Town } from '../../src/core/town.ts';
 import { BuildingAppearance } from '../../src/view/appearance.ts';
@@ -24,17 +24,21 @@ function setup(town: Town) {
 }
 
 const facade: BuildingTreatment = {
-  base: BT.HOUSE, art: 240,
+  base: BT.HOUSE,
   paint(_p, _look, drawBase) { drawBase(); },
 };
 
 test('a facade follows the same House through promotion and decline without owning its level', () => {
-  const { town, x, y, east, to } = marketStreet();
+  const { town, x, y, east, west, to } = marketStreet();
   assert.ok(use(town, 'shop', x + 9, y));
   to(5);
   const { appearance: a, bursts, houses } = setup(town);
   const { variant, born } = east, original = buildingLook(east), before = town.toSave();
   a.setTreatment(east, facade);
+  const model = lookType(a.frameLook(east));
+  assert.equal(BUILDINGS[model], undefined);
+  a.setTreatment(west, facade);
+  assert.equal(lookType(a.frameLook(west)), model, 'the treatment uses one model across sites');
   assert.deepEqual(town.toSave(), before);
   assert.equal(a.pendingShapes, false);
   assert.equal(a.ghostLook(BT.HOUSE, east.x, east.y, variant), original);
@@ -42,7 +46,7 @@ test('a facade follows the same House through promotion and decline without owni
     const base = buildingLook(east), frame = a.frameLook(east);
     assert.equal(houses.look(east), base);
     assert.equal(a.restingLook(east), base);
-    assert.deepEqual([lookType(frame), lookLevel(frame), lookVariant(frame)], [facade.art, level, variant % 6]);
+    assert.deepEqual([lookType(frame), lookLevel(frame), lookVariant(frame)], [model, level, variant % 6]);
     assert.equal(a.artFor(frame).seed(frame), a.artFor(base).seed(base));
     assert.deepEqual(spriteBounds(frame, 64, a.artFor), spriteBounds(base, 64));
     assert.equal(a.shadowShapes(east, 2), houses.shadowShapes(east, 2));
@@ -81,6 +85,9 @@ test('one ground diff includes both growths, but not a flock, dust reveal or lau
   w.version++;
   assert.deepEqual(renderer.diffGround(s, w), { x0: x, y0: y - 1, x1: x + 5, y1: y, landChanged: false, added: null });
   const shapes = a.shadowShapes(farm, 1);
+  a.setTreatment(farm, { ...facade, base: ART.SHEEP_FARM });
+  const painted = a.frameLook(farm);
+  assert.equal(a.artFor(painted).geometry.shadowShapes(painted, 1), shapes);
   farms.cue({ type: 'flock', trip: { farmId: farm.id, partnerId: west.id, itemId: 'secondhand-fiddle' } });
   a.update(1);
   assert.equal(lookStage(a.frameLook(farm)), STAGE.FLOCK_AWAY);
@@ -96,13 +103,17 @@ test('one ground diff includes both growths, but not a flock, dust reveal or lau
   delete farm.farm;
   w.version++;
   assert.deepEqual(renderer.diffGround(s, w), { x0: x + 4, y0: y - 1, x1: x + 5, y1: y, landChanged: false, added: null });
+  a.setTreatment(farm, { ...facade, base: ART.SPACE_CENTER });
   assert.equal(lookType(a.frameLook(farm)), ART.SHEEP_FARM);
   const pad = a.restingLook(farm), boxes = a.viewBoxes(farm, 2);
   assert.equal(lookType(pad), ART.SPACE_CENTER);
   town.update(2, 0);
   a.update(0);
+  const center = a.frameLook(farm);
+  assert.notEqual(lookType(center), lookType(painted));
   farms.cue({ type: 'launch', siteId: farm.id });
-  assert.notEqual(a.frameLook(farm), pad);
+  assert.equal(lookType(a.frameLook(farm)), lookType(center));
+  assert.notEqual(lookStage(a.frameLook(farm)), lookStage(pad));
   assert.equal(a.restingLook(farm), pad);
   assert.equal(a.viewBoxes(farm, 2), boxes);
   assert.equal(renderer.diffGround(s, w), null);
@@ -113,17 +124,20 @@ test('an architectural change on an ordinary building cannot leak to Undo or a l
   const { appearance: a } = setup(town);
   const shop: Building = town.world.buildingAt(x + 1, y);
   const raised: BuildingTreatment = {
-    base: BT.SHOP, art: 242,
+    base: BT.SHOP, height: () => 1,
     massing: () => [[0.1, 0.1, 0.8, 0.8, 2]],
     paint(p) { p.box(0.1, 0.1, 0, 0.8, 0.8, 2, '#975733'); },
   };
   const save = town.toSave(), version = town.world.version;
   assert.throws(() => a.setTreatment(shop, facade), /does not match/);
-  assert.throws(() => a.setTreatment(shop, { ...raised, art: BT.HOUSE }), /in use/);
+  a.setTreatment(shop, { ...facade, base: BT.SHOP });
+  const painted = a.frameLook(shop), geometry = a.artFor(painted).geometry;
+  assert.equal(geometry.top(painted), a.top(shop));
+  assert.equal(geometry.viewBoxes(painted, 3), a.viewBoxes(shop, 3));
   a.setTreatment(shop, raised);
-  assert.throws(() => a.setTreatment(shop, { ...raised, height: () => 3 }), /in use/);
   assert.equal(a.top(shop), 2);
   const frame = a.frameLook(shop);
+  assert.notEqual(lookType(frame), lookType(painted));
   assert.ok(a.artFor(frame).height(frame) >= a.top(shop));
   assert.equal(town.world.version, version);
   const edits: number[] = [];
@@ -135,8 +149,12 @@ test('an architectural change on an ordinary building cannot leak to Undo or a l
   assert.ok(a.pendingShapes, 'the ID grid is unchanged after Undo but the raised roof is gone');
   assert.equal(a.restingLook(replacement), buildingLook(shop));
   a.setTreatment(replacement, raised);
+  assert.equal(a.frameLook(replacement), frame);
   town.fromSave(save);
   a.update(0);
   assert.equal(a.pendingShapes, false);
-  assert.equal(a.frameLook(town.world.buildings.get(shop.id)), buildingLook(shop));
+  const loaded = town.world.buildings.get(shop.id);
+  assert.equal(a.frameLook(loaded), buildingLook(shop));
+  a.setTreatment(loaded, { ...raised, massing: () => [[0, 0, 1, 1, 10]] });
+  assert.throws(() => a.shadowShapes(loaded, 0), /outside camera bounds/);
 });

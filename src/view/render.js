@@ -14,6 +14,7 @@ import { DIRS } from '../core/world.js';
 import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
 import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
 import { SpriteCache, pickBucket } from './sprite-cache.ts';
+import { MAX_BUILDING_HEIGHT } from './building-geometry.ts';
 import { CanvasBackend, FrameList, GLOW } from './frame.ts';
 import { WebGLScene } from './webgl-sprites.ts';
 import { GROUND_TILE } from './webgl-layers.ts';
@@ -308,7 +309,7 @@ export class Renderer {
   // View tiles that can show in a w × h (CSS px) area drawn with view v, or null.
   rangeFor(v, w, h) {
     const n = this.N, T = v.T, m = T;
-    const zTop = LAND_Z + MAX_HEIGHT * HEIGHT_STEP + 0.2, extra = 7.5 * ZK * T;
+    const zTop = LAND_Z + MAX_HEIGHT * HEIGHT_STEP + 0.2, extra = (MAX_BUILDING_HEIGHT + 0.5) * ZK * T;
     const pts = [[-m, -m, BASE_Z], [w + m, -m, BASE_Z], [-m, h + m + extra, zTop], [w + m, h + m + extra, zTop]];
     let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
     for (const [sx, sy, z] of pts) {

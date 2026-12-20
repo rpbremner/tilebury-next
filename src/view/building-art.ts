@@ -3,7 +3,7 @@ import {
   LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, lookFacing, lookLevel, lookSize, lookStage, lookType,
   lookVariant, makeLook, spriteLight, spriteLook,
 } from '../core/look.ts';
-import { buildingGeometry } from './building-geometry.ts';
+import { buildingGeometry, MAX_BUILDING_HEIGHT } from './building-geometry.ts';
 import { ordinaryGeometry, paintModel, renderSprite } from './sprites.js';
 
 type Painter = Parameters<Parameters<typeof renderSprite>[3]>[0];
@@ -33,10 +33,10 @@ export function paintBuildingSprite(key: number, B: number, art: BuildingArt): R
 }
 
 // One immutable definition per base model and treatment, shared across sites.
-// Painters can draw over the current model or replace its paint. Only an architectural
-// change supplies local massing. Supply height for extra headroom beyond the roof.
+// Call drawBase between background and foreground details, or replace the paint.
+// Only an architectural change supplies local massing. Supply height for extra
+// headroom beyond the roof. Art and boxes must fit the existing camera envelope.
 export interface BuildingTreatment {
-  readonly art: number;
   readonly base: number;
   paint(p: Painter, baseLook: number, drawBase: () => void): void;
   height?(baseLook: number): number;
@@ -51,12 +51,22 @@ export function withArt(look: number, art: number): number {
 
 export function treatedArt(base: BuildingArt, t: BuildingTreatment): BuildingArt {
   const original = (look: number) => withArt(look, t.base);
-  const geometry = t.massing ? buildingGeometry(look => t.massing!(original(look))) : base.geometry;
+  const geometry: BuildingArt['geometry'] = t.massing ? buildingGeometry(look => {
+    const boxes = t.massing!(original(look));
+    for (const box of boxes) {
+      if (!(box[4] >= 0 && box[4] <= MAX_BUILDING_HEIGHT)) throw new RangeError('treatment massing outside camera bounds');
+    }
+    return boxes;
+  }) : {
+    viewBoxes: (look, rot) => base.geometry.viewBoxes(original(look), rot),
+    shadowShapes: (look, rot) => base.geometry.shadowShapes(original(look), rot),
+    top: look => base.geometry.top(original(look)),
+  };
   return {
     height(look) {
       const l = original(look);
-      if (t.height) return t.height(l);
-      return t.massing ? Math.max(base.height(l), geometry.top(look)) : base.height(l);
+      const h = t.height ? t.height(l) : base.height(l);
+      return Math.max(h, t.massing ? geometry.top(look) : base.height(l));
     },
     seed: look => base.seed(original(look)),
     paint(p, look) {

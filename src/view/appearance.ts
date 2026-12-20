@@ -20,39 +20,48 @@ interface Host {
 }
 
 type Footprint = Pick<Building, 'x' | 'y' | 'size'>;
+interface Applied { record: Building; definition: BuildingTreatment; art: number }
 
 // Site state lives here and in the drivers. Painters and both sprite caches only
 // see a numeric look, so two identical buildings still share one set of sprites.
 export class BuildingAppearance {
   private readonly game: Host;
-  private readonly models = new Map<number, { definition: BuildingTreatment; model: BuildingArt }>();
-  private readonly treatments = new Map<Building, BuildingTreatment>();
+  private readonly models = new Map<number, BuildingArt>();
+  private readonly modelIDs = new Map<BuildingTreatment, number>();
+  private readonly treatments = new Map<number, Applied>();
   private readonly changed = new Set<Building>();
   private buildings: Host['world']['buildings'] | null = null;
   private version = -1;
 
   constructor(game: Host) { this.game = game; }
 
-  readonly artFor = (look: number): BuildingArt => this.models.get(lookType(look))?.model ?? stockArt(look);
+  readonly artFor = (look: number): BuildingArt => this.models.get(lookType(look)) ?? stockArt(look);
 
-  // Keep art IDs immutable for the life of the caches, including speculative turns.
-  // Sites, on the other hand, must never outlive a demolition, conversion or load.
+  // Use free slots at the high end of the look's type field. No catalog IDs are
+  // reserved, and a slot is never reassigned while a cached sprite can refer to it.
+  private modelID(b: Building, t: BuildingTreatment): number {
+    const known = this.modelIDs.get(t);
+    if (known !== undefined) return known;
+    let art = 255;
+    while (art && (BUILDINGS[art] || this.models.has(art))) art--;
+    if (!art) throw new RangeError('no free building art IDs');
+    this.models.set(art, treatedArt(stockArt(buildingLook(b)), Object.freeze(t)));
+    this.modelIDs.set(t, art);
+    return art;
+  }
+
+  // Reuse one definition for every site with this treatment. Pass null to remove
+  // it. An adaptation owner reapplies it to new records after Undo or a load.
   setTreatment(b: Building, t: BuildingTreatment | null): void {
     this.syncSites();
     if (this.game.world.buildings.get(b.id) !== b) throw new Error('not a current building');
-    const prior = this.treatments.get(b);
+    const prior = this.treatments.get(b.id)?.definition;
+    if (t === prior) return;
     if (t) {
       if (t.base !== BUILDINGS[b.type].art) throw new RangeError('treatment does not match the building model');
-      const old = this.models.get(t.art);
-      if (BUILDINGS[t.art] || (old && old.definition !== t)) throw new RangeError(`building art ${t.art} is in use`);
-      if (!old) {
-        const look = buildingLook(b);
-        withArt(look, t.art); // check the model ID before accepting it
-        this.models.set(t.art, { definition: Object.freeze(t), model: treatedArt(stockArt(look), t) });
-      }
-      this.treatments.set(b, t);
-    } else this.treatments.delete(b);
-    if (t !== prior && (t?.massing || prior?.massing)) this.changed.add(b);
+      this.treatments.set(b.id, { record: b, definition: t, art: this.modelID(b, t) });
+    } else this.treatments.delete(b.id);
+    if (t?.massing || prior?.massing) this.changed.add(b);
   }
 
   private syncSites(): void {
@@ -62,10 +71,10 @@ export class BuildingAppearance {
       this.treatments.clear();
       this.changed.clear();
     } else if (world.version !== this.version && this.treatments.size) {
-      for (const [b, t] of this.treatments) {
-        if (world.buildings.get(b.id) === b && BUILDINGS[b.type].art === t.base) continue;
-        this.treatments.delete(b);
-        if (t.massing) this.changed.add(b);
+      for (const [id, { record, definition }] of this.treatments) {
+        if (world.buildings.get(id) === record && BUILDINGS[record.type].art === definition.base) continue;
+        this.treatments.delete(id);
+        if (definition.massing) this.changed.add(record);
       }
     }
     this.version = world.version;
@@ -75,18 +84,22 @@ export class BuildingAppearance {
     return type === BT.HOUSE ? this.game.houses : catalogArt(type) ? this.game.farms : null;
   }
 
-  // The farm under conversion dust can still be the old model. Never put the
-  // new building's treatment on it, or turn a transient stage into a shadow.
+  // A farm under conversion dust can still show the old model. Don't apply
+  // the new model's treatment to it or let a paint-only change move its shadow.
+  private apply(b: Building, look: number, geometry: boolean): number {
+    const site = this.treatments.get(b.id);
+    if (site?.record !== b || site.definition.base !== lookType(look) || (geometry && !site.definition.massing)) return look;
+    return withArt(look, site.art);
+  }
+
   frameLook(b: Building): number {
     const look = this.driver(b.type)?.look(b) || buildingLook(b);
-    const t = this.treatments.size && this.treatments.get(b);
-    return t && t.base === lookType(look) ? withArt(look, t.art) : look;
+    return this.treatments.size ? this.apply(b, look, false) : look;
   }
 
   restingLook(b: Building): number {
     const look = this.driver(b.type)?.restingLook(b) || buildingLook(b);
-    const t = this.treatments.size && this.treatments.get(b);
-    return t && t.massing && t.base === lookType(look) ? withArt(look, t.art) : look;
+    return this.treatments.size ? this.apply(b, look, true) : look;
   }
 
   ghostLook(type: number, x: number, y: number, variant: number): number {

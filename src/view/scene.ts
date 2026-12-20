@@ -4,6 +4,7 @@ import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, vehicleLook, viewKey } f
 import type { Building } from '../core/town.ts';
 import { rotRectX, rotRectY, rotX, rotY } from '../core/util.js';
 import type { BuildingAppearance } from './appearance.ts';
+import { MAX_BUILDING_HEIGHT } from './building-geometry.ts';
 import { DUST, FLAME, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, growth, type FrameList } from './frame.ts';
 
 const PARTICLES = { dust: DUST, soot: SOOT, smoke: SMOKE, flame: FLAME } as const;
@@ -114,7 +115,7 @@ export class Scene {
         const b = d - a, i = view.wtile(a, b), id = world.bld[i];
         if (id) {
           const bl = world.buildings.get(id)!;
-          if (bl.size === 1 && view.onScreen(a, b, 7 * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, appearance);
+          if (bl.size === 1 && view.onScreen(a, b, MAX_BUILDING_HEIGHT * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, appearance);
         }
         const dv = world.deco[i];
         if (dv && view.onScreen(a, b, v.T)) {

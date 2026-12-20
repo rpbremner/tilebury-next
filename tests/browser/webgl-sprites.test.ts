@@ -804,7 +804,7 @@ test('a selected House grows under a facade and changes roof without a map edit 
         }
         const cottage = read();
         const facade: BuildingTreatment = {
-          base: b.type, art: 240,
+          base: b.type,
           paint(p, _look, drawBase) {
             drawBase();
             p.box(0.2, 0.86, 0.08, 0.6, 0.05, 0.25, '#fb387b');
@@ -823,7 +823,7 @@ test('a selected House grows under a facade and changes roof without a map edit 
 
         // The taller model needs new shadows and a clickable roof without a town edit.
         const raised: BuildingTreatment = {
-          base: b.type, art: 241, height: () => 2, massing: () => [[0.15, 0.15, 0.7, 0.7, 2]],
+          base: b.type, height: () => 2, massing: () => [[0.15, 0.15, 0.7, 0.7, 2]],
           paint(p) { p.box(0.15, 0.15, 0, 0.7, 0.7, 2, '#6ba3d2'); },
         };
         a.setTreatment(b, raised);
