@@ -2,10 +2,9 @@
 import { HEIGHT_STEP, LAND_Z } from '../core/config.js';
 import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, vehicleLook, viewKey } from '../core/look.ts';
 import type { Building } from '../core/town.ts';
-import { clamp, rotRectX, rotRectY, rotX, rotY } from '../core/util.js';
-import { DUST, FLAME, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, type FrameList } from './frame.ts';
-import type { FarmDriver } from './farms/farm-driver.ts';
-import type { HouseDriver } from './houses/house-sprites.ts';
+import { rotRectX, rotRectY, rotX, rotY } from '../core/util.js';
+import type { BuildingAppearance } from './appearance.ts';
+import { DUST, FLAME, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, growth, type FrameList } from './frame.ts';
 
 const PARTICLES = { dust: DUST, soot: SOOT, smoke: SMOKE, flame: FLAME } as const;
 interface Car {
@@ -23,8 +22,7 @@ interface SceneView {
     clock: number;
     cars: { list: readonly Car[] };
     particles: { list: readonly Particle[] };
-    farms?: FarmDriver;
-    houses?: HouseDriver;
+    appearance?: BuildingAppearance;
   };
   N: number;
   rot: number;
@@ -47,22 +45,13 @@ class Diagonal {
   nParticles = 0;
 }
 
-function growth(age: number): number {
-  if (age >= 0.45) return 1;
-  const t = clamp(age / 0.45, 0, 1), c1 = 1.70158, c3 = c1 + 1;
-  return Math.max(0.05, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
-}
-
 function building(
   list: FrameList, bl: Building, a: number, b: number, d: number,
-  rot: number, clock: number, farms?: FarmDriver, houses?: HouseDriver,
+  rot: number, clock: number, appearance?: BuildingAppearance,
 ): void {
-  const farm = farms ? farms.look(bl) : 0;
-  const house = !farm && houses ? houses.look(bl, clock) : 0;
-  const key = viewKey(farm || house || buildingLook(bl), rot), light = bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
-  const pop = house && houses ? houses.scaleY(bl, clock) : 1;
+  const key = viewKey(appearance?.frameLook(bl) ?? buildingLook(bl), rot), light = bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
   const z = LAND_Z + bl.base * HEIGHT_STEP;
-  const scaleY = farm && farms ? farms.scaleY(bl) : pop !== 1 ? pop : growth(clock - bl.born);
+  const scaleY = appearance?.scaleY(bl) ?? growth(clock - bl.born);
   if (bl.size === 1) {
     list.sprite(key, light, a, b, z, d, 1, scaleY);
     return;
@@ -83,11 +72,11 @@ export class Scene {
   private rows: Diagonal[] = [];
 
   emit(view: SceneView, r: Range, list: FrameList): void {
-    const { game, N, v, rot } = view, { world, clock, farms, houses } = game;
+    const { game, N, v, rot } = view, { world, clock, appearance } = game;
     const cars = game.cars.list, parts = game.particles.list, rows = this.rows;
     while (rows.length < 2 * N - 1) rows.push(new Diagonal());
     for (const row of rows) row.nBuildings = row.nCars = row.nParticles = 0;
-    farms?.prepare(N, rot, r);
+    appearance?.prepare(N, rot, r);
 
     let dMin = r.a0 + r.b0, dMax = r.a1 + r.b1;
     for (const bl of world.buildings.values()) {
@@ -125,7 +114,7 @@ export class Scene {
         const b = d - a, i = view.wtile(a, b), id = world.bld[i];
         if (id) {
           const bl = world.buildings.get(id)!;
-          if (bl.size === 1 && view.onScreen(a, b, 7 * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, farms, houses);
+          if (bl.size === 1 && view.onScreen(a, b, 7 * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, appearance);
         }
         const dv = world.deco[i];
         if (dv && view.onScreen(a, b, v.T)) {
@@ -136,9 +125,9 @@ export class Scene {
       const row = rows[d];
       for (let j = 0; j < row.nBuildings; j++) {
         const bl = world.buildings.get(row.ids[j])!;
-        building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, farms, houses);
+        building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, appearance);
       }
-      farms?.emit(list, d);
+      appearance?.emit(list, d);
       for (let j = 0; j < row.nCars; j++) {
         const c = cars[row.cars[j]], a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
         const look = vehicleLook(c.kind || 'car', c.color, !!c.siren && blink, c.dir);

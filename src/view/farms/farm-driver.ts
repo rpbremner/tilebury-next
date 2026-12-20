@@ -11,22 +11,14 @@
    town. Trips run on game time, pausing and speeding up with the game as cars do. Changes,
    launches and effects run on the town's real-time clock, as dust, growth and fires do.
 
-   The game's side:
-   - main.js: `this.farms = new FarmDriver(this)` once the particles exist, and
-     `this.farms.update(dt * speed)` just after `this.town.update(dt, speed)`.
-   - scene.ts: a building's look is `farms.look(bl) || buildingLook(bl)`, and a farm building's
-     vertical scale `farms.scaleY(bl)`, both 0 or the usual growth for other buildings. Call
-     `farms.prepare(N, rot, range)` before the diagonals and `farms.emit(list, d)` after each
-     diagonal's buildings, for the effects over the farms and the sheep on the roads.
-   - render.js: multiply each street light's alpha by `farms.streetLight(a, b, rot, N)`, take a farm
-     building's shadows, top and picking boxes from shadowShapes, top and viewBoxes, and its
-     placement ghost from ghostLook. ui.js: farm thumbnails from farmTypeIcon. */
+   The shared appearance resolver uses restingLook for geometry and look for the moving picture.
+   The farm-specific cues, trips, effects and gate placement stay here. */
 import { BUILDINGS, HEIGHT_STEP, LAND_Z } from '../../core/config.js';
 import { LIGHT_DARK, LIGHT_LIT, lookSize, viewKey } from '../../core/look.ts';
 import { groundZ } from '../../core/terrain.js';
 import { clamp, rotRectX, rotRectY, rotX, rotY, unrotX, unrotY } from '../../core/util.js';
 import { DIRS } from '../../core/world.js';
-import { DUST, FLAME, GLOW, SMOKE, SOOT, type FrameList } from '../frame.ts';
+import { DUST, FLAME, GLOW, SMOKE, SOOT, growth, type FrameList } from '../frame.ts';
 import { farmArt, farmIcon, farmLook, farmShadowShapes, farmTop, farmViewBoxes } from './farm-sprites.ts';
 import {
   dealTime, exitTiles, findRoute, planTrip, roadFacing, sampleTrip, tilesBeside, tripDuration, type SheepState, type Trip,
@@ -99,13 +91,6 @@ export function catalogArt(type: number): number {
 export function farmTypeIcon(type: number, px: number, artOf = catalogArt): ReturnType<typeof farmIcon> | null {
   const art = artOf(type);
   return art ? farmIcon(art, BUILDINGS[type].size, px) : null;
-}
-
-// A new building's grow-in, as scene.ts eases it (a copy: scene.ts doesn't export it).
-function growth(age: number): number {
-  if (age >= 0.45) return 1;
-  const t = clamp(age / 0.45, 0, 1), c1 = 1.70158, c3 = c1 + 1;
-  return Math.max(0.05, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
 }
 
 const FX_KIND = { smoke: SMOKE, dust: DUST, soot: SOOT, flame: FLAME, glow: GLOW } as const;

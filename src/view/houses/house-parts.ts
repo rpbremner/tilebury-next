@@ -5,14 +5,14 @@
    of Tilebury. Non-chimney part boxes are kept strictly non-overlapping (verified in
    tests/fast/house-art.test.ts) so orderHouseParts settles every view cleanly. */
 
-import { convexHull, hash01, hashInt, rotX, rotY } from '../../core/util.js';
+import { hash01, hashInt, rotX, rotY } from '../../core/util.js';
+import { SHADOW_DX, SHADOW_DY } from '../building-geometry.ts';
 import { FACE_LEFT, FACE_RIGHT, FACE_TOP, type renderSprite } from '../sprites.js';
 
 export type Painter = Parameters<Parameters<typeof renderSprite>[3]>[0];
 export type Side = 'n' | 'e' | 's' | 'w';
 export type MassBox = [number, number, number, number, number]; // [x, y, w, d, h]
 
-const SHADOW_DX = 0.3, SHADOW_DY = -0.45;
 const WINDOW_LIGHTS = ['#ffd77a', '#ffe7a3', '#ffc65c', '#fff0c2'] as const;
 const SIDE_SALT: Readonly<Record<Side, number>> = { n: 5, e: 23, s: 11, w: 17 };
 
@@ -609,13 +609,4 @@ export function shrub(m: HouseModel, x: number, y: number, r: number, hex = '#4c
   });
 }
 
-// Helper for computing shadow hulls directly from massing boxes when needed in tests.
-export function shadowHullsFromBoxes(boxes: readonly (readonly [number, number, number, number, number])[]): number[][][] {
-  return boxes.map(([a0, b0, a1, b1, h]) => {
-    const sx = SHADOW_DX * h, sy = SHADOW_DY * h;
-    return convexHull([
-      [a0, b0], [a1, b0], [a1, b1], [a0, b1],
-      [a0 + sx, b0 + sy], [a1 + sx, b0 + sy], [a1 + sx, b1 + sy], [a0 + sx, b1 + sy],
-    ]) as number[][];
-  });
-}
+export { shadowHullsFromBoxes } from '../building-geometry.ts';
