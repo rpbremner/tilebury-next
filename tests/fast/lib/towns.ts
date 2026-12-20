@@ -1,7 +1,7 @@
 // Shared by the fast tests: a ledger of the town's money kept from its events, the rules
 // that must hold after every step, and small towns built with the town's own tools.
 import assert from 'node:assert/strict';
-import { Town, type Building, type TownEvent } from '../../../src/core/town.ts';
+import { Town, type Building, type Mode, type TownEvent } from '../../../src/core/town.ts';
 import { BUILDINGS, MAX_HEIGHT, SIM_STEP, TERRAIN, TICKS_PER_MONTH } from '../../../src/core/config.js';
 import { residentCapacity } from '../../../src/core/economy.ts';
 import { apartment, city, farm, road, shop } from '../fixtures/sheep-trade.ts';
@@ -142,6 +142,22 @@ export function findSite(town: Town, wd: number, ht: number): { x: number; y: nu
 }
 
 export const START_YEAR = 2026;
+
+// Same starting street for the growth rules, the renderer and the playable neighborhood.
+export function marketStreet(mode: Mode = 'budget') {
+  const town = new Town({ settings: { fires: false, dayNight: false } });
+  town.newCity({ name: 'Market Street', size: 'small', style: 'river', relief: 'flat', mode, seed: 16, year: START_YEAR });
+  const ledger = new Ledger(town), site = findSite(town, 13, 6), x = site.x + 1, y = site.y + 2;
+  assert.ok(use(town, 'road', x - 1, y + 1, x + 11, y + 1));
+  for (const end of [x, x + 10]) {
+    assert.ok(use(town, 'house', end, y));
+    assert.ok(use(town, 'park', end - 1, y - 1, end + 1, y - 1));
+  }
+  assert.ok(use(town, 'shop', x + 1, y));
+  const west: Building = town.world.buildingAt(x, y), east: Building = town.world.buildingAt(x + 10, y);
+  const to = (m: number) => run(town, ledger, SIM_STEP, 1, () => town.sim.tick >= m * TICKS_PER_MONTH);
+  return { town, ledger, x, y, west, east, to };
+}
 
 // The shared trade example, built with the same tools as the browser game.
 export function meadowbank(seed = city.seed) {

@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tilebury: House progression preview (3.4)</title>
+<style>
+:root {
+  --panel: rgba(19, 27, 39, 0.88);
+  --line: rgba(255, 255, 255, 0.1);
+  --text: #eef3f7;
+  --muted: #9fb0bf;
+  --accent: #6fd08c;
+  --accent-soft: rgba(111, 208, 140, 0.22);
+  --gold: #ffd650;
+  --r: 14px;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #16202c; color: var(--text);
+  font: 13.5px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased; user-select: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+#view:active { cursor: grabbing; }
+.panel {
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+  box-shadow: 0 8px 28px rgba(8, 14, 24, 0.3); backdrop-filter: blur(10px);
+}
+#controls {
+  position: fixed; top: 12px; left: 12px; width: 276px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 9px; max-height: calc(100vh - 24px); overflow-y: auto;
+}
+#controls h1 { font-size: 15px; margin: 0; letter-spacing: -0.01em; }
+#controls .sub { color: var(--muted); font-size: 11.5px; margin-top: -5px; }
+.row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.label { color: var(--muted); font-size: 11.5px; width: 100%; margin-bottom: -2px; display: flex; justify-content: space-between; }
+.seg { display: flex; background: rgba(255,255,255,0.06); border-radius: 9px; padding: 2px; gap: 2px; flex: 1; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 5px 6px; border-radius: 7px; font-size: 11.5px; white-space: nowrap; }
+.seg button.on { background: var(--accent-soft); color: #d6fbe2; font-weight: 600; }
+.seg.wrap { flex-wrap: wrap; }
+.seg.wrap button { flex: 1 1 46%; }
+.btn { border: 1px solid var(--line); background: rgba(255,255,255,0.07); padding: 6px 9px; border-radius: 9px; font-size: 12px; flex: 1; }
+.btn.primary { background: var(--accent); color: #0e1c14; border-color: transparent; font-weight: 600; }
+.btn:hover:not(:disabled) { filter: brightness(1.06); }
+.btn:disabled { opacity: 0.42; cursor: default; }
+input[type=range] { width: 100%; accent-color: var(--accent); }
+select {
+  width: 100%; font: inherit; font-size: 12px; color: var(--text);
+  background: rgba(255,255,255,0.07); border: 1px solid var(--line); border-radius: 9px; padding: 5px 8px;
+}
+select option { color: #17202b; background: #eef3f7; }
+.check { display: flex; gap: 7px; align-items: center; font-size: 12px; color: var(--muted); cursor: pointer; }
+.check input { accent-color: var(--accent); }
+#keys { color: var(--muted); font-size: 11px; line-height: 1.55; border-top: 1px solid var(--line); padding-top: 7px; }
+kbd {
+  border: 1px solid rgba(255,255,255,0.22); border-bottom-width: 2px; border-radius: 4px;
+  padding: 0 4px; font: 600 10px/1.45 ui-monospace, Consolas, monospace; color: var(--text);
+}
+
+#hud {
+  position: fixed; left: 50%; top: 12px; transform: translateX(-50%);
+  padding: 7px 14px; display: flex; gap: 14px; align-items: center; font-size: 12px; white-space: nowrap;
+}
+#hud .stat b { font-weight: 700; color: #ffffff; }
+#hud .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+.d1 { background: #9bd679; }
+.d2 { background: #58b8f0; }
+.d3 { background: #f3c44f; }
+
+#inspector {
+  position: fixed; right: 12px; top: 12px; width: 258px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+#inspector .top { display: flex; gap: 10px; align-items: center; }
+#inspector canvas { width: 64px; height: 64px; flex: none; background: rgba(255,255,255,0.04); border-radius: 10px; }
+#inspector h2 { margin: 0; font-size: 14px; }
+#inspector .kind { color: var(--muted); font-size: 11.5px; }
+#inspector .badge {
+  display: inline-block; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  background: var(--accent-soft); color: #d6fbe2; margin-top: 3px;
+}
+#inspector .desc { font-size: 12px; color: #dce6ef; }
+#inspector .kv {
+  display: grid; grid-template-columns: auto 1fr; gap: 3px 10px;
+  font-size: 11.5px; border-top: 1px solid var(--line); padding-top: 7px;
+}
+#inspector .kv span:nth-child(odd) { color: var(--muted); }
+#inspector .kv span:nth-child(even) { text-align: right; font-variant-numeric: tabular-nums; }
+#inspector .mono { font: 11px/1.4 ui-monospace, Consolas, monospace; color: #bdd0e0; }
+
+#news {
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%);
+  padding: 7px 16px; border-radius: 999px; font-size: 12px; max-width: 66%; text-align: center;
+}
+#news .when { color: var(--accent); font-weight: 600; margin-right: 8px; }
+#mobileBar {
+  display: none; position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20;
+  justify-content: space-between; pointer-events: none;
+}
+#mobileBar button {
+  pointer-events: auto; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--panel); box-shadow: 0 4px 16px rgba(0,0,0,0.28); font-size: 12px; font-weight: 600;
+}
+.closeBtn {
+  display: none; border: 0; background: rgba(255,255,255,0.08); border-radius: 7px;
+  padding: 2px 8px; font-size: 12px; color: var(--muted); margin-left: auto;
+}
+.hidden { display: none !important; }
+@media (max-width: 900px) {
+  #hud { display: none; }
+  #mobileBar { display: flex; }
+  .closeBtn { display: inline-block; }
+  #controls {
+    top: 48px; left: 10px; width: min(272px, calc(100vw - 20px));
+    max-height: calc(100vh - 104px); z-index: 15;
+  }
+  #inspector {
+    top: auto; bottom: 52px; right: 10px; left: 10px; width: auto; z-index: 15;
+  }
+  #controls.mhide, #inspector.mhide { display: none !important; }
+  #news { max-width: calc(100vw - 24px); bottom: 10px; padding: 5px 12px; font-size: 11px; }
+}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="mobileBar">
+  <button id="toggleControls">Controls</button>
+  <button id="toggleInspector">Inspector</button>
+</div>
+
+<div id="hud" class="panel">
+  <span class="stat"><i class="dot d1"></i>L1 Cottages: <b id="cL1">0</b></span>
+  <span class="stat"><i class="dot d2"></i>L2 Family Homes: <b id="cL2">0</b></span>
+  <span class="stat"><i class="dot d3"></i>L3 Townhouses: <b id="cL3">0</b></span>
+  <span class="stat">Residents: <b id="cPop">0</b></span>
+  <span class="stat">Tax/mo: <b id="cTax">$0</b></span>
+</div>
+
+<div id="controls" class="panel">
+  <div class="row" style="justify-content:space-between">
+    <h1>House progression (3.4)</h1>
+    <button class="closeBtn" id="closeControls" title="Hide controls">Done</button>
+  </div>
+  <div class="sub">Isolated artwork preview. Click any building to inspect.</div>
+
+  <div class="row">
+    <div class="seg" id="mode">
+      <button data-v="town" class="on">Neighborhood</button>
+      <button data-v="lineages">12 Lineages</button>
+      <button data-v="rotations">4-Way</button>
+    </div>
+  </div>
+
+  <div id="townControls">
+    <div class="row">
+      <div class="label"><span>Scenario</span></div>
+      <div class="seg wrap" id="preset">
+        <button data-v="mixed" class="on">Mixed town</button>
+        <button data-v="wave">Watch growth</button>
+        <button data-v="example">West vs East</button>
+        <button data-v="l1">All L1</button>
+        <button data-v="l2">All L2</button>
+        <button data-v="l3">All L3</button>
+      </div>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button class="btn primary" id="stepGrow">Grow next wave</button>
+      <button class="btn" id="resetGrow">Reset to L1</button>
+    </div>
+    <div class="row hidden" id="eastShopRow" style="margin-top:6px">
+      <button class="btn primary" id="addEastShop">Open East Shop (July)</button>
+    </div>
+    <label class="check" style="margin-top:6px"><input type="checkbox" id="autoGrow"> Auto-develop over time</label>
+  </div>
+
+  <div id="lineageControls" class="hidden">
+    <div class="row">
+      <div class="label"><span>Show lineages</span></div>
+      <div class="seg" id="lineageFilter">
+        <button data-v="all" class="on">All 12</button>
+        <button data-v="classic">0-5 Current L1</button>
+        <button data-v="expanded">6-11 New L1</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="rotControls" class="hidden">
+    <div class="row">
+      <div class="label"><span>Lineage style</span></div>
+      <select id="rotVariant"></select>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="label"><span>Rollout stage</span></div>
+    <div class="seg" id="rollout">
+      <button data-v="3.4" class="on">Step 1: 6 classic</button>
+      <button data-v="3.7">Step 2: 12 + facing</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="label"><span>Variant pool</span></div>
+    <div class="seg" id="pool">
+      <button data-v="6" class="on">Classic 6 (0-5)</button>
+      <button data-v="12">All 12 styles</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="label"><span>Time of day</span><span id="todLabel">Daylight</span></div>
+    <input type="range" id="night" min="0" max="1" step="0.01" value="0">
+  </div>
+  <div class="row">
+    <div class="seg" id="tod">
+      <button data-v="0" class="on">Day</button>
+      <button data-v="0.5">Dusk</button>
+      <button data-v="1">Night</button>
+    </div>
+  </div>
+
+  <div class="row">
+    <button class="btn" id="rotL" title="Turn left (Q)">Turn left (Q)</button>
+    <button class="btn" id="rotR" title="Turn right (E)">Turn right (E)</button>
+  </div>
+
+  <div class="row">
+    <div class="label"><span>Zoom</span><span id="zoomVal">40 px/tile</span></div>
+    <div class="seg" id="zoom">
+      <button data-v="40" class="on">Normal (40)</button>
+      <button data-v="80">Close (80)</button>
+      <button data-v="140">Closest (140)</button>
+    </div>
+  </div>
+
+  <label class="check"><input type="checkbox" id="faceRoad"> Houses face adjacent street</label>
+  <label class="check"><input type="checkbox" id="varyWin"> Vary night windows by tile</label>
+  <label class="check"><input type="checkbox" id="showGeom"> Show massing, selection &amp; shadow hulls</label>
+
+  <div id="keys">
+    <kbd>Q</kbd> <kbd>E</kbd> rotate &middot; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> set level &middot;
+    <kbd>Space</kbd> grow wave &middot; <kbd>G</kbd> lineages &middot; arrows/drag pan &middot; wheel/pinch zoom
+  </div>
+</div>
+
+<div id="inspector" class="panel mhide">
+  <div class="top">
+    <canvas id="inspIcon" width="128" height="128"></canvas>
+    <div style="flex:1; min-width:0">
+      <div style="display:flex; align-items:center; gap:6px">
+        <h2 id="inspTitle">House</h2>
+        <button class="closeBtn" id="closeInspector" title="Close inspector">&times;</button>
+      </div>
+      <div class="kind" id="inspSub">Lineage 0</div>
+      <div class="badge" id="inspBadge">Level 1 of 3 &middot; Cottage</div>
+    </div>
+  </div>
+  <div class="desc" id="inspDesc">Click any house on the map to inspect its level, selection silhouette and sprite key.</div>
+  <div class="row" id="inspLevelRow">
+    <div class="seg" id="inspLevel">
+      <button data-v="1">Level 1</button>
+      <button data-v="2">Level 2</button>
+      <button data-v="3">Level 3</button>
+    </div>
+  </div>
+  <div class="row" id="inspVarRow">
+    <button class="btn" id="prevVar">Prev style</button>
+    <button class="btn" id="nextVar">Next style</button>
+  </div>
+  <div class="kv" id="inspKv"></div>
+</div>
+
+<div id="news" class="panel"><span class="when" id="newsWhen">Preview</span><span id="newsText">Mixed neighborhood at normal gameplay zoom (40 px/tile).</span></div>
+
+<!-- BUNDLE -->
+</body>
+</html>

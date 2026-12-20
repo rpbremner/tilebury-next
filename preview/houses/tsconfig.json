@@ -1,0 +1,6 @@
+{
+  // Type checking for the house progression preview:
+  //   npx tsc --noEmit -p preview/houses
+  "extends": "../../tsconfig.json",
+  "include": ["./*.ts", "../../src"]
+}

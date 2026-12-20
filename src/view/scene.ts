@@ -5,6 +5,7 @@ import type { Building } from '../core/town.ts';
 import { clamp, rotRectX, rotRectY, rotX, rotY } from '../core/util.js';
 import { DUST, FLAME, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, type FrameList } from './frame.ts';
 import type { FarmDriver } from './farms/farm-driver.ts';
+import type { HouseDriver } from './houses/house-sprites.ts';
 
 const PARTICLES = { dust: DUST, soot: SOOT, smoke: SMOKE, flame: FLAME } as const;
 interface Car {
@@ -23,6 +24,7 @@ interface SceneView {
     cars: { list: readonly Car[] };
     particles: { list: readonly Particle[] };
     farms?: FarmDriver;
+    houses?: HouseDriver;
   };
   N: number;
   rot: number;
@@ -51,10 +53,16 @@ function growth(age: number): number {
   return Math.max(0.05, 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2));
 }
 
-function building(list: FrameList, bl: Building, a: number, b: number, d: number, rot: number, clock: number, farms?: FarmDriver): void {
+function building(
+  list: FrameList, bl: Building, a: number, b: number, d: number,
+  rot: number, clock: number, farms?: FarmDriver, houses?: HouseDriver,
+): void {
   const farm = farms ? farms.look(bl) : 0;
-  const key = viewKey(farm || buildingLook(bl), rot), light = bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
-  const z = LAND_Z + bl.base * HEIGHT_STEP, scaleY = farm && farms ? farms.scaleY(bl) : growth(clock - bl.born);
+  const house = !farm && houses ? houses.look(bl, clock) : 0;
+  const key = viewKey(farm || house || buildingLook(bl), rot), light = bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
+  const pop = house && houses ? houses.scaleY(bl, clock) : 1;
+  const z = LAND_Z + bl.base * HEIGHT_STEP;
+  const scaleY = farm && farms ? farms.scaleY(bl) : pop !== 1 ? pop : growth(clock - bl.born);
   if (bl.size === 1) {
     list.sprite(key, light, a, b, z, d, 1, scaleY);
     return;
@@ -75,7 +83,7 @@ export class Scene {
   private rows: Diagonal[] = [];
 
   emit(view: SceneView, r: Range, list: FrameList): void {
-    const { game, N, v, rot } = view, { world, clock, farms } = game;
+    const { game, N, v, rot } = view, { world, clock, farms, houses } = game;
     const cars = game.cars.list, parts = game.particles.list, rows = this.rows;
     while (rows.length < 2 * N - 1) rows.push(new Diagonal());
     for (const row of rows) row.nBuildings = row.nCars = row.nParticles = 0;
@@ -117,7 +125,7 @@ export class Scene {
         const b = d - a, i = view.wtile(a, b), id = world.bld[i];
         if (id) {
           const bl = world.buildings.get(id)!;
-          if (bl.size === 1 && view.onScreen(a, b, 7 * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, farms);
+          if (bl.size === 1 && view.onScreen(a, b, 7 * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, farms, houses);
         }
         const dv = world.deco[i];
         if (dv && view.onScreen(a, b, v.T)) {
@@ -128,7 +136,7 @@ export class Scene {
       const row = rows[d];
       for (let j = 0; j < row.nBuildings; j++) {
         const bl = world.buildings.get(row.ids[j])!;
-        building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, farms);
+        building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, farms, houses);
       }
       farms?.emit(list, d);
       for (let j = 0; j < row.nCars; j++) {
