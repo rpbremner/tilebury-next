@@ -5,10 +5,10 @@ import { figuresNow } from '../../src/core/economy.ts';
 import { afterHouseMonth, assessHouse, houseProgress, NEW_HOUSE } from '../../src/core/houses.ts';
 import { buildingLook, lookLevel, lookVariant } from '../../src/core/look.ts';
 import { checkSave, SAVE_VERSION } from '../../src/core/saves.ts';
-import { Town, type Building, type Mode } from '../../src/core/town.ts';
+import { Town, type Building } from '../../src/core/town.ts';
 import { World } from '../../src/core/world.js';
 import { december, july, june, may, top } from './fixtures/house-growth.ts';
-import { assertRules, findSite, Ledger, run, use } from './lib/towns.ts';
+import { assertRules, Ledger, marketStreet as street, run, use } from './lib/towns.ts';
 
 test('two Houses on one street: the east House needs a nearer working Shop', () => {
   const unmet = (sample: typeof may) => sample.progress.next?.checks.filter(c => !c.met).map(c => c.key);
@@ -30,22 +30,6 @@ test('two Houses on one street: the east House needs a nearer working Shop', () 
       [level, level, capacity, rate]);
   }
 });
-
-// Reproduce the example through the town's tools. No fixed happiness or staffing here.
-function street(mode: Mode = 'budget') {
-  const town = new Town({ settings: { fires: false, dayNight: false } });
-  town.newCity({ name: 'Market Street', size: 'small', style: 'river', relief: 'flat', mode, seed: 16, year: 2026 });
-  const ledger = new Ledger(town), site = findSite(town, 13, 6), x = site.x + 1, y = site.y + 2;
-  assert.ok(use(town, 'road', x - 1, y + 1, x + 11, y + 1));
-  for (const end of [x, x + 10]) {
-    assert.ok(use(town, 'house', end, y));
-    assert.ok(use(town, 'park', end - 1, y - 1, end + 1, y - 1));
-  }
-  assert.ok(use(town, 'shop', x + 1, y));
-  const west: Building = town.world.buildingAt(x, y), east: Building = town.world.buildingAt(x + 10, y);
-  const to = (m: number) => run(town, ledger, SIM_STEP, 1, () => town.sim.tick >= m * TICKS_PER_MONTH);
-  return { town, ledger, x, y, west, east, to };
-}
 
 test('the street grows in place at month close, with new rates in the forecast but not the paid bill', () => {
   for (const mode of ['budget', 'sandbox'] as const) {

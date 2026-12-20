@@ -18,6 +18,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
   - Farms: Crop, Livestock and Sheep (2×2, 3×3 or 4×4);
   - Services: Park, Town Hall (2×2), Stadium (4×4), Police Station (2×2), Fire Station (2×2).
 - **Sheep trading**: give a Sheep Farm workers and connect it to a Shop or another trading partner by road. Once the farm grows, watch the flock bring back goods. Select the farm to inspect its barn. Eventually the plot becomes something else, and you can still see its last trades.
+- **Houses that grow**: a House grows on its own from a Cottage into a Family Home and then Townhouses, with room for more residents and higher taxes, when its street is happy and has a working shop and jobs nearby. Townhouses also need a park and police and fire cover. Select a House to see its level, what the next level needs and what would help. After a year in a row of poor conditions, a House drops a level.
 - **Building cards**: point at or tap a building to see its effects, pollution output, placement tips and costs. Output is measured at the source. Select a home to see how much local exposure affects its happiness. A factory or park previews how many homes are in range. A station previews the buildings it would cover once staffed.
 - **Landscaping**: raise, lower and level the ground (nearby land slopes to meet it), plant trees, dig water, fill land and lay sand. Buildings need fairly level ground.
 - **Camera rotation**: turn the view a quarter at a time to see the city from all four sides.
@@ -126,6 +127,8 @@ src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
 src/ui/build-info.ts   Building cards, placement hints and demand bar explanations
 src/ui/inspector.ts    Local job advice and happiness factors
+src/ui/house-inspector.ts  A House's level, next-level checklist, advice and decline warning
+src/ui/house-pictures.ts   The inspector's House pictures for each level
 src/ui/farm-reports.ts  Barn and trade presentation shared with the farm preview
 src/ui/input.js        Mouse, touch and keyboard
 src/ui/audio.js        Synthesized sound effects (Web Audio) and the music player

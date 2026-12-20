@@ -1,10 +1,11 @@
 /* DOM interface: HUD, toolbar with category flyouts, data views and their legend, menu,
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
-import { BRIDGE_COST, BRIDGE_UPKEEP, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, ROAD_UPKEEP, START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
+import { BRIDGE_COST, BRIDGE_UPKEEP, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, ROAD_UPKEEP, START_FUNDS, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
 import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES } from '../core/catalog.ts';
-import { hasStaff, networkOf } from '../core/economy.ts';
+import { hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
+import { houseProgress } from '../core/houses.ts';
 import { headline } from '../core/news.ts';
 import { tradeItem } from '../core/trade-items.ts';
 import { buildingIcon } from '../view/sprites.js';
@@ -15,6 +16,8 @@ import { barn, dateOf, tradeNotice } from './farm-reports.ts';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
 import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
 import { happinessChips, localNote, networkText, taxText } from './inspector.ts';
+import { houseHelp, houseView, taxHelp } from './house-inspector.ts';
+import { housePicture, houseStyle } from './house-pictures.ts';
 import { MUSIC_TRACKS } from './audio.js';
 
 const ICONS = {
@@ -106,6 +109,19 @@ function demandHtml(group, info, tooltip) {
     (tooltip ? `<div class="tt-cost">Click to open ${group.name}.</div>` : '');
 }
 
+// A House's next level: what it needs, what would help and any risk of dropping a level.
+function houseGrowthHtml(v) {
+  const checks = v.checks.map(c => `<li class="chip ${c.met ? 'good' : 'bad'}"><span aria-hidden="true">${c.met ? '\u2713' : '\u2715'}</span> ` +
+    `<span class="vh">${c.met ? 'Has' : 'Needs'}: </span>${escapeHtml(c.label)}</li>`).join('');
+  return `<div class="growth-head"><b>${escapeHtml(v.heading)}</b>${v.months ? `<span>${escapeHtml(v.months)}</span>` : ''}</div>` +
+    (v.detail ? `<div class="growth-detail">${escapeHtml(v.detail)}</div>` : '') +
+    (v.progress === null ? '' : `<div class="meter"><i style="width:${Math.round(100 * v.progress)}%"></i></div>`) +
+    (checks ? `<ul class="growth-checks">${checks}</ul>` : '') +
+    (v.advice ? `<p class="growth-advice">${escapeHtml(v.advice)}</p>` : '') +
+    (v.keep ? `<p class="growth-advice">${escapeHtml(v.keep)}</p>` : '') +
+    (v.warning ? `<p class="growth-warn">${escapeHtml(v.warning)}</p>` : '');
+}
+
 // Ends of each data view's color scale.
 const OVERLAY_ENDS = {
   traffic: ['Quiet', 'Jammed'],
@@ -172,6 +188,10 @@ export class UI {
   growthThumb(def, stage) {
     const key = `${def.key}:${stage}`;
     return this.thumbs[key] ??= farmIcon(def.art, def.size, 112, stage).toDataURL();
+  }
+
+  houseThumb(level, style) {
+    return this.thumbs[`house:${level}:${style}`] ??= housePicture(88, level, style).toDataURL();
   }
 
   tradePicture(id) {
@@ -968,6 +988,7 @@ export class UI {
     if (!b) { panel.classList.add('hidden'); this.inspected = null; return; }
     const def = BUILDINGS[b.type], card = buildingCard(def), ruins = b.type === BT.RUINS;
     const converted = def.kind === 'outcome', farm = def.kind === 'farm' || converted;
+    const house = b.type === BT.HOUSE && !!b.house;
     const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}`
       : farm ? `${converted ? 'Formerly Sheep Farm' : 'Farms'} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
       : `${card.category} \u00b7 ${card.pollution}`;
@@ -984,6 +1005,7 @@ export class UI {
       <div class="insp-body">
         <div id="inspDoes">${escapeHtml(description)}</div>
         ${farm ? '<div id="farmDetails"></div>' : ''}
+        ${house ? '<ol class="house-levels" id="houseLevels" aria-label="Levels"></ol><section class="house-growth" id="houseGrowth" aria-label="Growth"></section>' : ''}
         <div id="inspRows"></div>
         <div id="inspFactors" class="factors"></div>
         <div class="insp-note" id="inspNote"></div>
@@ -996,7 +1018,19 @@ export class UI {
     this.$('inspDemolish').addEventListener('click', () => this.game.demolishSelected());
     this.shown.insp = null;
     this.shown.farm = null;
+    this.shown.house = null;
     this.updateInspector();
+  }
+
+  // The picture, subtitle and level steps change only when the House changes level.
+  updateHouseLevel(b, view) {
+    const style = houseStyle(b, this.game), key = `${b.id}:${b.house.level}:${style}`;
+    if (this.shown.house === key) return;
+    this.shown.house = key;
+    this.$('inspector').querySelector('.insp-thumb').src = this.houseThumb(b.house.level, style);
+    this.$('inspSub').textContent = `${buildingCard(BUILDINGS[b.type]).category} \u00b7 ${view.level}`;
+    this.$('houseLevels').innerHTML = view.steps.map(s => `<li${s.current ? ' aria-current="step"' : ''}>` +
+      `<img src="${this.houseThumb(s.level, style)}" alt="">${escapeHtml(s.name)}</li>`).join('');
   }
 
   updateInspector() {
@@ -1005,12 +1039,14 @@ export class UI {
     if (b.id === this.inspected && b.type !== this.inspectedType && b.tradeHistory && game.farms.awaitingReveal(b.id)) return;
     if (b.id !== this.inspected || b.type !== this.inspectedType) { this.showInspector(b); return; }
     const def = BUILDINGS[b.type], figures = game.sim.figures, net = networkOf(figures, b);
+    const split = activeNetworks(figures) > 1;
     if (def.kind === 'farm' || def.kind === 'outcome') this.updateFarmDetails(b, def);
     const rows = [];
-    let factors = [];
+    let factors = [], house = null;
     const bar = (v, max, cls) => `<div class="meter${cls ? ' ' + cls : ''}"><i style="width:${max ? Math.round(100 * clamp(v / max, 0, 1)) : 0}%"></i></div>`;
     if (def.kind === 'res') {
-      rows.push(['Residents', `${b.occ} / ${def.residents}`, bar(b.occ, def.residents)]);
+      const capacity = residentCapacity(b);
+      rows.push(['Residents', `${b.occ} / ${capacity}`, bar(b.occ, capacity)]);
       rows.push(['Happiness', `${Math.round(b.happy)}%`, bar(b.happy, 100)]);
     } else if (def.jobs) {
       rows.push(['Workers', `${b.occ} / ${def.jobs}`, bar(b.occ, def.jobs)]);
@@ -1029,21 +1065,30 @@ export class UI {
       const ruin = game.fires.ruinAt(b);
       rows.push(['Fire damage', `${Math.round(100 * Math.min(1, b.burn / ruin))}%`, bar(b.burn, ruin, 'bad')]);
     }
-    if (game.mode === 'budget' && (def.residents || def.jobs)) {
-      const rate = def.residents ? TAX_PER_RESIDENT : TAX_PER_WORKER;
-      rows.push(['Taxes', `${taxText(b.occ * rate)}/mo`, '']);
+    // What the monthly bill charges for this building now, in either mode. A home's rate follows its level.
+    if (def.residents || def.jobs) {
+      const home = def.kind === 'res', rate = home ? residentTaxRate(b) : TAX_PER_WORKER;
+      rows.push(['Taxes', `${taxText(b.occ * rate)}/mo${home ? ` \u00b7 ${taxText(rate)} each` : ''}`, '']);
       if (def.income) rows.push(['Operating income', `${fmtMoney(hasStaff(b, net?.fill ?? 0) ? def.income : 0)}/mo`, '']);
     }
     if (def.upkeep) rows.push(['Upkeep', `${fmtMoney(def.upkeep)}/mo`, '']);
     if (net && (def.residents || def.jobs)) rows.push(['On its roads', networkText(net), '']);
-    if (def.kind === 'res') factors = happinessChips(b, game.sim.factorsFor(b), net);
-    else if (def.needsRoad) factors.push(b.road ? ['good', 'Road access'] : ['bad', 'No road access']);
-    const note = game.fires.status(b) || localNote(b, net, activeNetworks(figures) > 1);
-    const html = JSON.stringify([rows, factors, note]);
+    if (def.kind === 'res') {
+      const f = game.sim.factorsFor(b), progress = houseProgress(game.town, b);
+      factors = happinessChips(b, f, net);
+      if (progress) {
+        house = houseView(progress, b, { split, shopsNearby: Math.round(POINTS.shop * f.shop) > 0 });
+        this.updateHouseLevel(b, house);
+      }
+    } else if (def.needsRoad) factors.push(b.road ? ['good', 'Road access'] : ['bad', 'No road access']);
+    // A House's growth advice already covers a missing road or jobs.
+    const note = game.fires.status(b) || (house?.coversNote ? '' : localNote(b, net, split));
+    const html = JSON.stringify([rows, factors, note, house]);
     if (this.shown.insp === html) return;
     this.shown.insp = html;
     this.$('inspRows').innerHTML = rows.map(([k, v, m]) => `<div class="insp-row"><span>${k}</span><b>${escapeHtml(v)}</b></div>${m}`).join('');
     this.$('inspFactors').innerHTML = factors.map(([cls, t]) => `<span class="chip ${cls}">${escapeHtml(t)}</span>`).join('');
+    if (house) this.$('houseGrowth').innerHTML = houseGrowthHtml(house);
     const noteEl = this.$('inspNote');
     noteEl.textContent = note;
     noteEl.dataset.alert = b.fire > 0 ? '1' : '';
@@ -1264,11 +1309,12 @@ export class UI {
       <p>Click a bar to open its menu. Above the line means the town wants more. Below it, the bar turns red.</p>
       <p><b>R</b> compares jobs with job seekers. Small towns get a head start. A higher bar and happier residents help homes fill up. If the bar turns red, add jobs on roads that serve homes.</p>
       <p><b>C</b> (shops and offices) and <b>I</b> (factories) compare jobs with population. These bars are guides only.</p>
-      <p><b>Budget.</b> Monthly taxes: ${taxText(TAX_PER_RESIDENT)} per resident and ${taxText(TAX_PER_WORKER)} per worker. Upkeep covers services, roads (${taxText(ROAD_UPKEEP)} per tile) and bridges (${taxText(BRIDGE_UPKEEP)} per tile).</p>
+      <p><b>Budget.</b> ${escapeHtml(taxHelp())} Upkeep covers services, roads (${taxText(ROAD_UPKEEP)} per tile) and bridges (${taxText(BRIDGE_UPKEEP)} per tile).</p>
       <h3>Tools</h3>
       <table class="keys tools">${toolRows}</table>
       <h3>How the town grows</h3>
       <p><b>Jobs.</b> People can only work on their own road network. Select a building to check its local jobs and job seekers.</p>
+      <p><b>Houses.</b> ${escapeHtml(houseHelp())}</p>
       <p><b>Farms.</b> Give a farm a road and workers to help it grow. Once grown, a Sheep Farm sends its flock out to trade. Select the farm to see the barn, or open News to find the latest trade. Eventually the farm becomes something else.</p>
       <p><b>Happiness.</b> Select a home to see what helps or hurts it. The meter takes a few moments to catch up. Nearby shopping adds up to ${POINTS.shop} points and civic pride up to ${POINTS.civic}.</p>
       <p><b>Pollution.</b> Output is measured at the source. Exposure drops with distance and adds up at each home. An exposure of 1 or more costs the maximum ${Math.abs(POINTS.poll)} happiness points.</p>

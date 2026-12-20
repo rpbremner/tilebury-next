@@ -18,6 +18,7 @@ export const HOUSE_LEVELS = {
   3: { capacity: 12, taxPerResident: 3 },
 } as const;
 export type HouseLevel = keyof typeof HOUSE_LEVELS;
+export const HOUSE_LEVEL_NAMES: Readonly<Record<HouseLevel, string>> = { 1: 'Cottage', 2: 'Family Home', 3: 'Townhouses' };
 
 export const CATEGORIES = [
   { id: 'homes', name: 'Homes', bar: 'r', color: '#6fd08c', header: 'Residents need road access to jobs.' },
@@ -136,7 +137,7 @@ const catalog = {
   [BT.HOUSE]: {
     ...base, group: 'homes', label: 'House', shortcut: '1', art: BT.HOUSE, levels: 3,
     key: 'house', name: 'House', size: 1, cost: 120, kind: 'res', residents: HOUSE_LEVELS[1].capacity, variants: 6, height: 1.0, fireRisk: 1,
-    does: 'A low-cost starter home.',
+    does: 'A low-cost starter home. It grows on its own when its street is happy and has jobs and shops.',
     build: 'Choose a street near trees or water.',
   },
   [BT.APARTMENT]: {

@@ -1,4 +1,4 @@
-import { BUILDINGS, CATEGORIES, buildingLock, type BuildingDef } from '../core/catalog.ts';
+import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, buildingLock, type BuildingDef } from '../core/catalog.ts';
 import type { Tool } from '../core/config.js';
 import { POINTS, VIEW_REACH, effectNumbers } from '../core/effects.ts';
 import { jobGap, type Demand, type TownFigures } from '../core/economy.ts';
@@ -6,9 +6,18 @@ import type { Plan } from '../core/town.ts';
 import type { World } from '../core/world.js';
 import { fmtInt, fmtMoney } from '../core/util.js';
 
+// A House starts small and grows on its own, so its card gives the range.
+function capacityText(def: BuildingDef) {
+  if (def.residents) {
+    const top = def.art === BT.HOUSE ? HOUSE_LEVELS[3].capacity : def.residents;
+    return `${fmtInt(def.residents)} residents${top > def.residents ? `, up to ${fmtInt(top)}` : ''}`;
+  }
+  return def.jobs ? `${fmtInt(def.jobs)} jobs` : '';
+}
+
 export function buildingCard(def: BuildingDef) {
   const group = CATEGORIES.find(g => g.id === def.group);
-  const capacity = def.residents ? `${fmtInt(def.residents)} residents` : def.jobs ? `${fmtInt(def.jobs)} jobs` : '';
+  const capacity = capacityText(def);
   const requirement = def.needsStaff ? 'Needs a road and staff' : group && !def.needsRoad ? 'No road needed' : '';
   const price = fmtMoney(def.cost);
   const upkeep = def.upkeep ? `${fmtMoney(def.upkeep)}/mo` : 'free to run';

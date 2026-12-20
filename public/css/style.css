@@ -463,8 +463,8 @@ kbd {
 .insp-note { margin-top: 10px; font-size: 12.5px; color: #c4d0da; }
 .insp-note:empty { display: none; }
 .insp-note[data-alert="1"] { color: var(--bad); font-weight: 600; }
-.farm-growth { display: flex; gap: 4px; list-style: none; margin: 10px 0; padding: 0; }
-.farm-growth li {
+.farm-growth, .house-levels { display: flex; gap: 4px; list-style: none; margin: 10px 0; padding: 0; }
+.farm-growth li, .house-levels li {
   flex: 1;
   min-width: 0;
   padding: 4px;
@@ -473,9 +473,20 @@ kbd {
   font-size: 12px;
   color: var(--muted);
 }
-.farm-growth img { display: block; margin: auto; width: 100%; height: 52px; object-fit: contain; }
-.farm-growth li:not([aria-current]) img { opacity: 0.55; }
-.farm-growth li[aria-current] { border-color: var(--accent); font-weight: 700; color: var(--text); }
+.farm-growth img, .house-levels img { display: block; margin: auto; width: 100%; height: 52px; object-fit: contain; }
+.farm-growth li:not([aria-current]) img, .house-levels li:not([aria-current]) img { opacity: 0.55; }
+.farm-growth li[aria-current], .house-levels li[aria-current] { border-color: var(--accent); font-weight: 700; color: var(--text); }
+.house-levels { margin-bottom: 0; }
+.house-levels img { height: 44px; }
+.house-growth { margin-top: 8px; }
+.growth-head { display: flex; align-items: baseline; gap: 6px; }
+.growth-head b { font-size: 14px; }
+.growth-head span { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.growth-detail { color: var(--muted); font-size: 12px; }
+.growth-checks { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0 0; padding: 0; list-style: none; }
+.growth-advice, .growth-warn { margin: 8px 0 0; font-size: 12.5px; color: #c4d0da; }
+.growth-warn { color: var(--bad); font-weight: 600; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .farm-conversion { border-left: 3px solid var(--ok); padding-left: 10px; margin: 10px 0; }
 .farm-conversion b { color: var(--ok); }
 .farm-barn { padding: 10px 0; margin-top: 10px; border-block: 1px solid var(--line); }
