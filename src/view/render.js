@@ -1544,7 +1544,7 @@ export class Renderer {
       top = Math.min(top, py - this.liftPx - height * v.zk);
       bottom = Math.max(bottom, py + size * v.hw);
     };
-    if (selected) include(selected.x, selected.y, selected.size, BUILDINGS[selected.type].height);
+    if (selected) include(selected.x, selected.y, selected.size, this.game.farms.top(selected) ?? BUILDINGS[selected.type].height);
     if (pv?.kind === 'road') {
       for (const [x, y] of pv.path) include(x, y, 1, 0);
     } else if (pv?.kind === 'rect') {

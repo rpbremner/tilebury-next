@@ -90,22 +90,9 @@ export interface DriverOptions {
 // The visible tiles in view coordinates, as Scene gets them.
 export interface ViewRange { readonly a0: number; readonly a1: number; readonly b0: number; readonly b1: number }
 
-const FOCUS_ART: Readonly<Record<string, number>> = {
-  crop: ART.CROP_FARM, livestock: ART.LIVESTOCK_FARM, sheep: ART.SHEEP_FARM,
-};
-const OUTCOME_ART: Readonly<Record<string, number>> = {
-  wool_mill: ART.WOOL_MILL, petting_farm: ART.PETTING_FARM, casino: ART.CASINO,
-  studio: ART.STUDIO, space_center: ART.SPACE_CENTER, lab: ART.LAB,
-};
-
-// The farm art for a building type, from the catalog: a farm's focus, or what a farm became; 0 for
-// other buildings. It doesn't read the catalog's `art`, so stand-ins there don't matter here.
 export function catalogArt(type: number): number {
-  const def: { readonly kind?: string; readonly focus?: string; readonly outcome?: string } | undefined = BUILDINGS[type];
-  if (!def) return 0;
-  if (def.kind === 'farm') return FOCUS_ART[def.focus ?? ''] ?? 0;
-  if (def.kind === 'outcome') return OUTCOME_ART[def.outcome ?? ''] ?? 0;
-  return 0;
+  const def = BUILDINGS[type];
+  return def?.kind === 'farm' || def?.kind === 'outcome' ? def.art : 0;
 }
 
 // The toolbar and inspector picture of a farm building type (as sprites.js buildingIcon), or null.
@@ -129,6 +116,7 @@ interface Site { record: FarmSite; art: number; facing: number; net: number; res
 interface Run {
   readonly farm: FarmSite; readonly partner: FarmSite; readonly facing: number;
   readonly route: readonly (readonly [number, number])[]; readonly trip: Trip;
+  readonly pace: number;
   t: number; dealt: boolean;
 }
 interface Changing { readonly site: FarmSite; readonly from: number; readonly start: number; readonly plan: Change }
@@ -184,7 +172,7 @@ export class FarmDriver {
   update(gameDt: number): void {
     const world = this.sync(), clock = this.game.town.clock;
     for (const [id, run] of this.trips) {
-      run.t += gameDt;
+      run.t += gameDt * run.pace;
       if (!run.dealt && run.t >= dealTime(run.trip)) {
         run.dealt = true;
         const [x, y] = run.trip.door;
@@ -196,6 +184,14 @@ export class FarmDriver {
   }
 
   // ---- What the scene asks ---------------------------------------------------------------------
+
+  // Only the visual reveal waits. A missing route, canceled trip or reload
+  // never prevents the player from seeing the saved item in the barn.
+  awaitingReveal(id: number): boolean {
+    this.sync();
+    const change = this.changes.get(id);
+    return this.trips.has(id) || (!!change && this.game.town.clock - change.start < CHANGE.SWAP);
+  }
 
   // A farm building's look this frame (its art, size, stage and facing), or 0 for other buildings.
   look(bl: FarmSite): number {
@@ -330,7 +326,10 @@ export class FarmDriver {
     const route = findRoute(world.n, isRoad, exitTiles(fp, this.onNet(world, s.net)), tilesBeside(partner));
     if (!route) return;
     const trip = planTrip({ farm: fp, partner, route, count: flockSize(farm.size), item: itemArtFor(cue.itemId) });
-    this.trips.set(farm.id, { farm, partner, facing: s.facing, route, trip, t: 0, dealt: false });
+    // Keep the natural pace on short trips, but get home before the next
+    // trade (16 game seconds) even when the road winds across the whole town.
+    const pace = Math.max(1, tripDuration(trip) / 14);
+    this.trips.set(farm.id, { farm, partner, facing: s.facing, route, trip, pace, t: 0, dealt: false });
   }
 
   private launch(siteId: number): void {

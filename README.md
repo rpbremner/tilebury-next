@@ -11,11 +11,13 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 ## Features
 
 - **Procedural landscapes**: river valley, lakeland, coastline or island, on flat, rolling or hilly terrain, with forests, beaches and rock outcrops, on 48×48, 64×64 or 96×96 maps. Any seed recreates the same map.
-- **Building**: roads (drag an L-shaped path; roads climb slopes on ramps and cross water as bridges) and twelve building types from 1×1 to 4×4:
+- **Building**: roads (drag an L-shaped path; roads climb slopes on ramps and cross water as bridges) and buildings from 1×1 to 4×4:
   - Homes (R): House, Apartments, High-Rise (3×3);
   - Commerce (C): Shop, Office Tower (2×2), Shopping Mall (3×3);
   - Industry (I): Factory (2×2);
+  - Farms: Crop, Livestock and Sheep (2×2, 3×3 or 4×4);
   - Services: Park, Town Hall (2×2), Stadium (4×4), Police Station (2×2), Fire Station (2×2).
+- **Sheep trading**: give a Sheep Farm workers and connect it to a Shop or another trading partner by road. Once the farm grows, watch the flock bring back goods. Select the farm to inspect its barn. Eventually the plot becomes something else, and you can still see its last trades.
 - **Building cards**: point at or tap a building to see its effects, pollution output, placement tips and costs. Output is measured at the source. Select a home to see how much local exposure affects its happiness. A factory or park previews how many homes are in range. A station previews the buildings it would cover once staffed.
 - **Landscaping**: raise, lower and level the ground (nearby land slopes to meet it), plant trees, dig water, fill land and lay sand. Buildings need fairly level ground.
 - **Camera rotation**: turn the view a quarter at a time to see the city from all four sides.
@@ -24,7 +26,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 - **Traffic**: residents drive by the quickest route to work, shops and parks, most of all in the morning and evening rush. Cars queue, give way at junctions and back up on busy roads.
 - **Crime and police**: crime rises with crowding, joblessness and unhappiness. Police stations cut it nearby and send patrol cars where it is worst.
 - **Fires**: buildings now and then catch fire, much less often near a staffed fire station. Fire engines drive out from the nearest station on the same roads; an unattended fire can spread to neighboring buildings and trees and leaves ruins behind. Fires can be switched off in the menu.
-- **News**: open **Menu → News** for the last 32 population milestones, treasury warnings and building fire reports. Choose **Show on map** to visit a reported location, even if the building is gone.
+- **News**: open **Menu → News** for the last 32 reports, including sheep trades and transformations. Choose **Show on map** to visit a reported location, even if the building is gone.
 - **Data views**: color the map by traffic, crime, police cover, fire cover or happiness.
 - **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
 - **Living city**: cars, patrol cars and fire engines with flashing lights, smoke and flames, and a day and night cycle with lit windows and street lights.
@@ -39,7 +41,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 | Move the map | Drag with the Select tool, right- or middle-drag, or `W` `A` `S` `D` / arrow keys |
 | Zoom | Mouse wheel, pinch, or `+` / `-` |
 | Turn the view | `Q` / `E`, or the turn buttons at the top right |
-| Build | Choose Homes, Commerce, Industry or Services (under Build on narrow screens), or Landscape. Pick a tool, then click or drag on the map |
+| Build | Choose Homes, Commerce, Industry, Farms or Services (under Build on narrow screens), or Landscape. Pick a tool, then click or drag on the map |
 | Build on touch screens | Tap a building to read its card. Tap it again or tap outside to close the menu. The next tap on the map builds |
 | Cancel a drag | `Esc` or right-click |
 | Tools | `R` road, `B` bulldoze, `1`–`9` house, apartments, shop, office tower, factory, park, town hall, police station, fire station, `T` trees, `L` level, `Esc` select |
@@ -78,7 +80,7 @@ Tilebury uses WebGL2 by default. If WebGL2 is unavailable, loses its context or 
 
 Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
 
-**Save upgrades:** Version 2 cities open automatically and are saved in version 3 with their news history. The storage key stays `tilebury-next.save.v2`. Only version 1 cities are set aside as `tilebury-next.save.v1.backup` instead of being converted. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
+**Save upgrades:** Version 2 and 3 cities open automatically and are saved in version 4. The storage key stays `tilebury-next.save.v2`. Only version 1 cities are set aside as `tilebury-next.save.v1.backup` instead of being converted. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
 
 ## Project layout
 
@@ -93,7 +95,9 @@ src/main.js            The browser shell and entry point: settings and saves in 
 src/storage.ts         Browser save slot, backups and protection for unreadable or newer saves
 src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
                        and the events it reports
-src/core/saves.ts      Version 3 save format, upgrade from version 2 and validation before loading
+src/core/saves.ts      Version 4 save format, upgrades from versions 2 and 3 and validation before loading
+src/core/farms.ts      Farm growth, trade receipts, transformations and launch schedule
+src/core/trade-items.ts  Trade goods and their sources
 src/core/scheduler.ts  Recurring rules that use the same closing figures before the month is paid
 src/core/news.ts       Saved town reports, dates, locations and headlines
 src/core/undo.ts       Recording and reversing the tiles, terrain and buildings changed by an edit
@@ -110,6 +114,7 @@ src/core/traffic.js    Traffic, police patrols and fire engines
 src/core/fire.js       Fires: outbreaks, spread, fire engine call-outs and ruins
 src/core/look.ts       Looks: what each drawn thing is, as one number, and the numeric keys of its sprites
 src/view/sprites.js    Procedural isometric art and icons
+src/view/farms/        Farm buildings, flock routes, item illustrations and special effects
 src/view/sprite-cache.ts  Sprite lookup and painting by numeric key and zoom bucket
 src/view/scene.ts      Back-to-front order of buildings, trees, rocks, vehicles and particles
 src/view/frame.ts      Reusable sprite, column and effect records and the canvas back end
@@ -121,12 +126,13 @@ src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
 src/ui/build-info.ts   Building cards, placement hints and demand bar explanations
 src/ui/inspector.ts    Local job advice and happiness factors
+src/ui/farm-reports.ts  Barn and trade presentation shared with the farm preview
 src/ui/input.js        Mouse, touch and keyboard
 src/ui/audio.js        Synthesized sound effects (Web Audio) and the music player
 scripts/               Build, development server and repository checks
 tests/fast/            Fast tests: the town in Node, without a browser
 tests/browser/         Characterization tests: scripted towns run in the real game
-bench/                 Performance benchmarks
+bench/                 Performance diagnostics and the separate Balance Lab
 docs/                  The development plan and the status of the work
 ```
 

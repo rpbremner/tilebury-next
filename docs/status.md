@@ -58,13 +58,15 @@ Updated at the end of every round, so that a new session can pick up the work.
     from version 2 to version 3 saves. All current buildings and songs remain available.
   - G4, WebGL2 by default after Rob's comparison. Canvas remains the automatic fallback and
     can be forced with `?renderer=canvas`. Existing `?renderer=webgl2` links still work.
+  - 3.3, nine farm choices, automatic growth, sheep trades and six transformations. The game
+    now uses the farm artwork, illustrated barn and trade notices. Version 4 keeps the receipts.
 - G5.1 added optional profiler diagnostics, not new drawing behavior. Measure the cost of
   `--diagnostics` against the same `871f38a` large WebGL2 city, off/on/on/off, before deciding
   what to change for rotation and zoom. Keep this separate from the Balance Lab runs.
 - The B3 Balance Lab is in `bench/balance.ts`. Use `--prepare` for scope only. The paired
-  Budget openings on the pre-farm build remain a separate scheduled run on `ee52f3f`.
-- Next for the core: the first playable sheep trade (3.3). Share one saved Shop receipt for a
-  Secondhand Fiddle and one temporary flock trip before splitting the work across interfaces.
+  Budget openings on the pre-farm build still need a separate window on `ee52f3f`.
+- Next: Rob plays the first farm trades and transformations. The two news channels and
+  town reactions remain separate prototypes. No new soundtrack tracks are included.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -99,17 +101,13 @@ Updated at the end of every round, so that a new session can pick up the work.
     (north -y, east +x, south +y, west -x, numbered as cars' directions are). Facing and the
     camera's rotation combine into one view, (facing + rotation) & 3, as cars' directions always
     did, so art needs nothing for facing: a sprite is painted for its view.
-  - Buildings are level 1, stage 0 and facing 0 until 3.4, 3.3 and 3.7 add those fields to the
-    records; `buildingLook` is where they go in. Levels count from 1, as the plan does.
-  - Families 4 to 7 are free for new kinds of drawn things, and the layout has two spare bits
-    before keys would reach 2^30, where V8 would stop keeping them unboxed.
-  - Report 09 section 4.11 still applies to the first round that changes a building's look in
-    place (a farm's stage or a building's level): shadows are baked into the ground image tiles,
-    which are drawn again only where the map's tiles change, so a new look under the same building
-    ID needs the snapshot that section describes.
+  - Farm growth, gate direction and effects use the stage and facing fields. Families 4 and 5
+    are animals and props. Families 6 and 7 remain free. Levels still start at 1.
+  - Shadows live in the ground tiles. `FarmDriver.reshapedSince` identifies changed plots even
+    when every footprint tile still has the same building ID. Invalidate both zoom caches.
 - **The frame list** (`src/view/frame.ts`). `render.js` adds street light glows first.
   `scene.ts` then visits each diagonal from back to front: single-tile buildings and decorations,
-  wide building slices, vehicles, then particles. The canvas back end consumes the list once.
+  wide building slices, farm effects and sheep, vehicles, then particles. The canvas back end consumes the list once.
   Keep that order, including ties. An anchored flame or puff goes in front of its building.
   - Sprite records include the view key, light, position, depth, opacity and vertical scale.
     Slices also carry inclusive half-tile columns. Snap shared edges to device pixels, but
@@ -172,15 +170,15 @@ Updated at the end of every round, so that a new session can pick up the work.
   local picture baseline recorded before F6 has to be recorded again (`npm run golden`).
 - Saves since version 2 require the stream positions in `rng`. Undo doesn't rewind the streams.
 - `town.rng.sheepTrade(tile, tradeNumber)` returns a fresh generator for that trade. Use the
-  farm's origin tile, not its building ID. No trading rules or artwork are included.
+  farm's origin tile, not its building ID.
 
 ## Building catalog and interface (F7, 3.1 and 3.2)
 
-- `src/core/catalog.ts` holds the 13 definitions, including ruins. The 12 buildable types keep
-  their IDs and economic rules. High-Rise still uses the `tower` tool and `BT.TOWER`.
+- `src/core/catalog.ts` keeps the 13 original IDs including ruins. The 27 new entries are
+  three sizes each of three farms and six outcomes. Outcomes have no tool, even in Sandbox.
 - `src/ui/build-info.ts` supplies demand explanations, building cards and placement hints.
   Commercial and industrial demand are guides, not quotas. Cards report pollution output;
-  the inspector distinguishes exposure at a home. The Farms category is hidden until populated.
+  the inspector distinguishes exposure at a home. Farms are arranged by type and size.
 
 ## Town figures (F8)
 
@@ -198,8 +196,8 @@ Updated at the end of every round, so that a new session can pick up the work.
   drawing random numbers. Reopening the budget town stays at tick 480, not 481. The changed
   digests reflect the refreshed figures and saved state, not a new screenshot baseline.
 - `src/core/saves.ts` validates the town before loading. It keeps building IDs and state,
-  fires on buildings and trees, the partial tick, random streams and a news log. F10 upgrades
-  version 2 cities to version 3 in the same slot. Farm receipts need a future format upgrade.
+  fires on buildings and trees, the partial tick, random streams and a news log. Versions 2
+  and 3 upgrade to version 4 in the same slot. The temporary flock trip is not saved.
 - `src/storage.ts` stores the city under `tilebury-next.save.v2`. On first use, the game sets
   aside `tilebury-next.save.v1` under `tilebury-next.save.v1.backup` and starts fresh rather
   than importing it. A failed backup leaves v1 intact. The original game's keys are untouched.
@@ -215,7 +213,7 @@ Updated at the end of every round, so that a new session can pick up the work.
 - A fire seals the affected history on both stacks; newer independent edits survive. Clearing
   an active fire ends that history. A fire engine already at work finishes its call even if its
   station disappears. The Budget replay now records the sealed purchase after a house fire.
-- Future trades should call `Town.sealBuilding` for both participants at settlement. Record the
+- Trades call `Town.sealBuilding` for both participants at settlement. Record the
   receipt once, before animation. Reloading or replaying an edit must not pay it out again.
 
 ## Monthly rules, news and unlocks (F10)
@@ -224,7 +222,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   rules see the same figures, milestones and sites in tile order. Return an action to run
   after the bill is paid, before the `month` event. Only `Town.endMonth` advances the calendar.
   The saved tick determines which months have already closed.
-- `Town.recordNews` stores milestones, debt warnings and building fire reports, even if a
+- `Town.recordNews` stores milestones, debt warnings, fire reports, trades and transformations, even if a
   pop-up is suppressed. Pass the closing date for monthly stories. Menu > News tracks the last
   read ID and shows the latest 32 entries. Show on map selects a building only if its ID still
   matches. Future channels can tell the same story differently without applying it twice.
@@ -233,23 +231,19 @@ Updated at the end of every round, so that a new session can pick up the work.
   `lockText` convention. `Music.unlock(id)` persists by song ID in browser settings, not
   in the town. Unlocking all buildings in Sandbox does not grant songs.
 
-## Farm interface preview (3.3, December 18, 2026)
+## Farms and trading (3.3, December 19, 2026)
 
-- Local preview only, based on `871f38a`. Run `node preview/sheep-ui/build.ts <art-worktree>`
-  with the farm art checkout (tested with `3da14a0`), then open
-  `preview/sheep-ui/out/tilebury-farms.html` from disk. `node preview/sheep-ui/check.ts`
-  exercises the standalone file in Edge. The one marked plot, short street, playback controls,
-  example trades and older reports are for trying the interface, not additions to the town.
-- Tilebury Coordination: `node preview/sheep-ui/check-sample.ts <sheep-core-worktree>`
-  checks the shared `e8747a0` Shop example independently of the artwork. With the transformation
-  checkpoint it also compares the nine cards, six notices and Meadowbank's April and August
-  records. No simulation or storage is wired into the preview.
-- For integration, read `farm.stage` and `farm.receipts`, then `tradeHistory` on the same
-  site after it changes. Use the receipt's closing month and partner, and `tradeItem(itemId)`
-  for the item text. A `news` trade and transformation can arrive together: show the final item
-  with the notice and keep both reports. The `flock` event is disposable, never a second credit.
-  Use the game's existing News menu and site ID check. The preview's direct News and Night
-  buttons are shortcuts, not a request to change the toolbar.
+- `src/core/farms.ts` plans each trade against operating sites on the farm's road network.
+  The barn reads `farm.receipts`, then `tradeHistory` on the same site after it changes.
+  Keep item IDs readable in `trade-items.ts` when tuning the catalog.
+- `FarmDriver` uses the temporary `flock` and `launch` events and the plot's changing look.
+  Long routes speed up to fit between trades. A broken route drops the trip, not the reward.
+  Show the final item with the transformation notice and retain both reports in News.
+- The Meadowbank fixture gets the Secondhand Fiddle from a Shop in April and changes into
+  a Wool Mill in August. `node preview/sheep-ui/check-sample.ts .` compares the fixture
+  and the interface examples. `preview/` is for local development, not the published site.
+- The Studio can grant a locked song by stable ID. The current three tracks are already
+  available, so a Studio does not unlock additional music in this release.
 
 ## Decisions
 
@@ -259,7 +253,7 @@ Updated at the end of every round, so that a new session can pick up the work.
 - December 18, 2026: use the current `sheep-trading-content.md` as the starting catalog.
   It has 44 items across the 12 existing building types, not the archived 241-item draft.
   Keep the text editable after play. Both creative references are in the separate Tilebury
-  Enhancement Plan folder. Neither feature is implemented yet.
+  Enhancement Plan folder. The trade items are in the game; the city reactions are not.
 - December 18, 2026: keep the three existing songs. Defer new soundtrack work until a playable
   music unlock actually needs it. The first sheep trade does not depend on new music.
 - December 17, 2026: Rob approved the tech rebuild approach in `docs/plan/tech-rebuild.md`. Old

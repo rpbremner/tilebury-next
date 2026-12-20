@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { earlier, plots, story } from './examples.ts';
-import { barn, tradeNotice } from './reports.ts';
+import { barn, tradeNotice } from '../../src/ui/farm-reports.ts';
 import { fmtMoney } from '../../src/core/util.js';
 
 if (!process.argv[2]) throw new Error('Pass the worktree containing the shared sheep example.');

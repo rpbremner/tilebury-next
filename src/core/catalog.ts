@@ -64,9 +64,14 @@ const base = {
 } as const;
 const happiness = 'Homes within {reach} tiles gain up to {closest} happiness points.';
 
-// Keep the old renderer usable with same-size stand-ins until the farm art is wired in.
-const plotArt = { 2: BT.TOWNHALL, 3: BT.MALL, 4: BT.STADIUM } as const;
-const farmNames = { crop: 'Crop', livestock: 'Livestock', sheep: 'Sheep' };
+// All sizes share their medium model ID. The look also carries the actual plot size.
+const plotArt = {
+  crop: BT.CROP_FARM_3, livestock: BT.LIVESTOCK_FARM_3, sheep: BT.SHEEP_FARM_3,
+  wool_mill: BT.WOOL_MILL_3, petting_farm: BT.PETTING_FARM_3, casino: BT.CASINO_3,
+  studio: BT.STUDIO_3, space_center: BT.SPACE_CENTER_3, lab: BT.LAB_3,
+} as const;
+export const FARM_NAMES = { crop: 'Crop', livestock: 'Livestock', sheep: 'Sheep' } as const;
+export const FARM_SIZES = { 2: 'Small', 3: 'Medium', 4: 'Large' } as const;
 const farmPurpose = {
   crop: 'Grows crops on its own over a few months and stays a farm. Adds a few jobs and no pollution.',
   livestock: 'Raises a mix of animals, grows on its own over a few months, and stays a farm. Adds a few jobs and no pollution.',
@@ -74,11 +79,11 @@ const farmPurpose = {
 };
 
 function farm(focus: FarmFocus, size: PlotSize) {
-  const name = farmNames[focus], scale = { 2: 'Small', 3: 'Medium', 4: 'Large' }[size];
+  const name = FARM_NAMES[focus], scale = FARM_SIZES[size];
   return {
     ...base, kind: 'farm', focus, group: 'farms', needsStaff: true, size,
     key: `${focus}_farm_${size}`, name: `${scale} ${name} Farm`, label: `${name} ${size}x${size}`,
-    cost: 100 * size * size, jobs: 2 * size, art: plotArt[size], variants: 1, height: 1.6, fireRisk: 1,
+    cost: 100 * size * size, jobs: 2 * size, art: plotArt[focus], variants: 1, height: 1.6, fireRisk: 1,
     does: farmPurpose[focus], build: 'Connect the plot by road to homes with workers.',
   } as const;
 }
@@ -116,7 +121,7 @@ function result(outcome: FarmOutcome, size: PlotSize) {
   return {
     ...base, ...text, kind: 'outcome', outcome, group: null, needsStaff: true, size,
     key: `${outcome}_${size}`, label: text.name, build: '', cost: 0, jobs: 2 * size,
-    income: outcome === 'casino' ? 100 : 0, art: plotArt[size], variants: 1, height: 1.6, fireRisk: 1,
+    income: outcome === 'casino' ? 100 : 0, art: plotArt[outcome], variants: 1, height: 1.6, fireRisk: 1,
   } as const;
 }
 

@@ -1,5 +1,5 @@
-import { BUILDINGS, MONTH_NAMES } from '../../src/core/config.js';
-import type { NewsItem } from '../../src/core/news.ts';
+import { BUILDINGS, MONTH_NAMES } from '../core/config.js';
+import type { NewsItem } from '../core/news.ts';
 
 // Only the facts the interface reads. The barn and the news feed have independent lifetimes.
 export type Dated = { readonly month: number; readonly year: number };

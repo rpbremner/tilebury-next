@@ -125,6 +125,10 @@ export class Sfx {
         this.noise(0.9, 0.7, 380);
         this.tone(90, 0.6, 'sawtooth', 0.12, 40);
         break;
+      case 'lab':
+        this.tone(110, 2.4, 'sine', 0.11, 97);
+        this.tone(113, 2.4, 'sine', 0.11, 101);
+        break;
     }
   }
 }

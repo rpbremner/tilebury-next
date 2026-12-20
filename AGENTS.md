@@ -33,7 +33,7 @@ never touch the original's city.
 - **Town figures (F8):** read `game.sim.figures` at `changed` or later. Use the town totals for
   demand bars and `networkOf` and `staffTarget` from `src/core/economy.ts` for local job advice.
   Do not recalculate these figures in the interface.
-- **Saves (F8, F10):** `src/core/saves.ts` validates the whole town and upgrades v2 to v3.
+- **Saves (F8, F10, farms):** `src/core/saves.ts` validates the whole town and upgrades v2 and v3 to v4.
   `src/storage.ts` owns `SaveSlot`. Keep the `tilebury-next.save.v2` key across upgrades; the
   version is inside the save. Set v1 aside as `tilebury-next.save.v1.backup`, not converted.
   Refresh without a tick. Leave `tilebury-next.settings.v1` separate.
@@ -44,6 +44,10 @@ never touch the original's city.
   `Town.endMonth` alone advances the calendar and pays the bill. `Town.recordNews` stores
   facts, not rewards: only the latest 32 reports survive. Use `buildingLock` and `lockText`
   in `src/core/catalog.ts` for availability and unlock instructions.
+- **Farms (3.3):** `src/core/farms.ts` settles trades at month close. The barn is
+  `farm.receipts`, then `tradeHistory` after a change of use. Keep saved item IDs readable.
+  `src/view/farms/farm-driver.ts` owns the temporary trip and effects, not the outcome.
+  A farm can change appearance without changing ID. Include its footprint in ground updates.
 
 ## Commands
 

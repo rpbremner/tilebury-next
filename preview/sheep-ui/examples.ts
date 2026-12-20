@@ -1,7 +1,7 @@
 // Temporary display data, not prices, timers or outcomes for the simulation.
 import { BT } from '../../src/core/catalog.ts';
 import { fmtMoney } from '../../src/core/util.js';
-import { tradeNotice, type Dated, type Receipt, type Report } from './reports.ts';
+import { tradeNotice, type Dated, type Receipt, type Report } from '../../src/ui/farm-reports.ts';
 
 export const kinds = ['crop', 'livestock', 'sheep'] as const;
 export const sizes = [2, 3, 4] as const;

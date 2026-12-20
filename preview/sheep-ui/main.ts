@@ -1,7 +1,7 @@
 import { CATEGORIES } from '../../src/core/catalog.ts';
 import { earlier, itemText, plots, sizes, stages, story, tripMs, type Plot } from './examples.ts';
 import { animateLot, illustration, mascot, reduced, showLot, swapMs, thumbnail } from './postcard.ts';
-import { barn, dateOf, type Report } from './reports.ts';
+import { barn, dateOf, type Report } from '../../src/ui/farm-reports.ts';
 
 const $ = (id: string) => document.getElementById(id)!;
 const button = (id: string) => document.querySelector<HTMLButtonElement>(`#${id}`)!;

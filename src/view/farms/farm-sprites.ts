@@ -127,8 +127,8 @@ export function farmTop(look: number): number {
 
 // The toolbar and inspector picture, as sprites.js's buildingIcon draws the other buildings: a
 // farm grown, or what it became, from the default view at the same scale.
-export function farmIcon(art: number, size: number, px: number): ReturnType<typeof renderSprite>['canvas'] {
+export function farmIcon(art: number, size: number, px: number, growthStage?: number): ReturnType<typeof renderSprite>['canvas'] {
   const a = farmArt(art), scale = [0, 0.95, 0.52, 0.36, 0.28][size];
-  const stage = a.looks.length > STAGE.GROWN ? STAGE.GROWN : 0;
+  const stage = growthStage ?? (a.looks.length > STAGE.GROWN ? STAGE.GROWN : 0);
   return renderSprite(Math.round(px * scale), size, a.height(size), (p) => a.paint(p, 0, size, stage), false, false, art * 97, 0).canvas;
 }

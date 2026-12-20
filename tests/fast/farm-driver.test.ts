@@ -83,7 +83,7 @@ test('a flock cue sends the flock to the partner and home, the lead sheep carryi
   });
   assert.ok(carried, 'the lead sheep brings the fiddle home');
   assert.equal(particles.puffs, 10, 'a puff of dust at the door at the deal');
-  assert.ok(home > 10 && home < 40, `home after ${home.toFixed(1)} s`);
+  assert.ok(home > 10 && home < 16, `home before the next trade, after ${home.toFixed(1)} s`);
   assert.equal(frame(driver).sheep.length, 0);
 });
 

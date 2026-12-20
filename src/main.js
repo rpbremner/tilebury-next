@@ -138,6 +138,7 @@ class Game {
       case 'news':
         this.markUnsaved();
         this.ui?.updateNewsCount();
+        if (e.item.kind === 'trade') this.ui?.queueTrade(e);
         break;
       case 'changed':
         this.markUnsaved();
@@ -171,6 +172,7 @@ class Game {
     r.setZoomNow(clamp(r.fitZoom() * 1.7, 22, 56));
     r.centerOn(n / 2, n / 2);
     if (this.ui) {
+      this.ui.clearFarmNotices();
       if (buildingLock(TOOL_BY_ID[this.tool].building, this.allUnlocked)) this.setTool('inspect');
       this.ui.showInspector(null);
       this.ui.onViewRotated();
@@ -473,7 +475,11 @@ class Game {
     this.particles.fireEffects(dt);
     this.particles.update(dt, dt * speed);
     this.uiTimer -= dt;
-    if (this.uiTimer <= 0) { this.uiTimer = 0.25; this.ui.update(); }
+    if (this.uiTimer <= 0) {
+      this.uiTimer = 0.25;
+      this.ui.update();
+      this.ui.revealTrade();
+    }
     this.saveTimer -= dt;
     if (this.saveTimer <= 0) {
       this.saveTimer = 20;

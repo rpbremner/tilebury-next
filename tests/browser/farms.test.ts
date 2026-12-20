@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
 import type { Town } from '../../src/core/town.ts';
+import type { FarmDriver } from '../../src/view/farms/farm-driver.ts';
 import { MUSIC_TRACKS, type Music } from '../../src/ui/audio.js';
 import { farm, flockEvent, savedFarm } from '../fast/fixtures/sheep-trade.ts';
 import { meadowbank } from '../fast/lib/towns.ts';
@@ -9,8 +10,120 @@ import { launch, openGame, SAVE_KEY, SETTINGS_KEY } from './lib/browser.ts';
 import { serveGame } from './lib/server.ts';
 
 type GameWindow = typeof window & {
-  tilebury: { town: Town; music: Music; saveGame(): boolean; setSpeed(speed: number): void };
+  tilebury: {
+    town: Town; music: Music; farms: FarmDriver; tool: string; selectedId: number;
+    saveGame(): boolean; setSpeed(speed: number): void; select(id: number): void; update(dt: number): void;
+    renderer: { webgl: unknown; centerOn(x: number, y: number): void; render(dt: number): void };
+  };
 };
+
+test('the farm palette offers nine real tools and a touch dismissal never buys the plot', async () => {
+  const site = await serveGame(), browser = await launch();
+  try {
+    const context = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 740 } });
+    const { town } = meadowbank();
+    await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [SAVE_KEY, JSON.stringify(town.toSave())]);
+    const { page, errors } = await openGame(context, site.url, 810);
+    await page.evaluate(() => (window as GameWindow).tilebury.setSpeed(0));
+    await page.clock.resume();
+    await page.locator('.cat[data-group="build"]').tap();
+    await page.getByRole('tab', { name: 'Farms' }).tap();
+    const menu = page.locator('#flyout'), farmTools = menu.getByRole('menuitemradio');
+    assert.equal(await farmTools.count(), 9);
+    await menu.getByRole('menuitemradio', { name: 'Medium Sheep Farm' }).tap();
+    assert.match(await menu.locator('.tool-card[aria-hidden="false"]').innerText(), /Medium Sheep Farm.*6 jobs.*\$900/s);
+    assert.ok(await menu.evaluate(el => el.scrollWidth === el.clientWidth));
+    const gap = await menu.evaluate(el => {
+      const top = document.getElementById('hud')!.getBoundingClientRect().bottom;
+      const bottom = el.getBoundingClientRect().top;
+      return { y: (top + bottom) / 2, height: bottom - top, target: document.elementFromPoint(180, (top + bottom) / 2)?.id };
+    });
+    assert.equal(gap.target, 'view');
+    assert.ok(gap.height >= 44, 'leave a touch target between the HUD and the farm menu');
+    await page.touchscreen.tap(180, gap.y);
+    assert.ok(await menu.isHidden());
+    assert.deepEqual(await page.evaluate(() => {
+      const g = (window as GameWindow).tilebury;
+      return [g.tool, g.town.funds, g.town.world.buildings.size];
+    }), ['sheep_farm_3', town.funds, town.world.buildings.size]);
+    await page.setViewportSize({ width: 568, height: 320 });
+    await page.locator('.cat[data-group="build"]').tap();
+    assert.ok(await menu.evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return [...el.querySelectorAll('[role="tab"], [role="menuitemradio"], .tool-card[aria-hidden="false"]')].every(item => {
+        const r = item.getBoundingClientRect();
+        return r.top >= box.top && r.bottom <= box.bottom && r.left >= box.left && r.right <= box.right;
+      });
+    }), 'all farm sizes, the card and the tabs fit together in landscape');
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+test('the real barn keeps the final trade and the notice follows the flock or transformation', async () => {
+  const site = await serveGame(), browser = await launch();
+  try {
+    const example = meadowbank();
+    example.to(4 * TICKS_PER_MONTH - 1);
+    for (const query of ['', '?renderer=canvas']) {
+      const context = await browser.newContext();
+      await context.addInitScript(([key, save]) => {
+        if (!localStorage.getItem(key)) localStorage.setItem(key, save);
+      }, [SAVE_KEY, JSON.stringify(example.town.toSave())]);
+      const { page, errors } = await openGame(context, site.url + query, 815);
+      const advance = (ticks: number) => page.evaluate(({ ticks, dt }) => {
+        const g = (window as GameWindow).tilebury;
+        g.setSpeed(1);
+        for (let i = 0; i < ticks; i++) g.update(dt);
+        g.setSpeed(0);
+        g.renderer.render(0);
+      }, { ticks, dt: SIM_STEP });
+      const gpu = await page.evaluate(plot => {
+        const g = (window as GameWindow).tilebury;
+        g.town.settings.fires = false;
+        g.renderer.centerOn(plot.x + 1.5, plot.y + 1.5);
+        g.select(plot.id);
+        g.renderer.render(0);
+        return !!g.renderer.webgl;
+      }, farm);
+      assert.equal(gpu, query === '');
+      const panel = page.locator('#inspector'), notice = page.locator('#farmNotice');
+      assert.equal(await panel.locator('[aria-current="step"]').innerText(), 'Grown');
+      await advance(1);
+      assert.equal(await notice.textContent(), '');
+      assert.match(await panel.innerText(), /Barn.*Secondhand Fiddle/s);
+      await advance(2 * TICKS_PER_MONTH - 1);
+      assert.match(await notice.innerText(), /Shop.*Secondhand Fiddle/s);
+      await advance(2 * TICKS_PER_MONTH);
+      await page.locator('#btnMenu').dispatchEvent('click');
+      await page.getByRole('button', { name: /^News/ }).dispatchEvent('click');
+      await page.getByRole('button', { name: 'Show on map' }).first().dispatchEvent('click');
+      await advance(1);
+      assert.equal(await notice.textContent(), '');
+      assert.equal(await panel.locator('.insp-title').innerText(), 'Medium Sheep Farm');
+      await advance(1);
+      assert.match(await notice.innerText(), /Wool Mill.*Last trade:/s);
+      assert.equal(await panel.locator('.farm-barn .farm-slip').count(), 3);
+      assert.doesNotMatch(await panel.innerText(), /undefined|\$0 to build/);
+      assert.deepEqual(await page.evaluate(() => {
+        const g = (window as GameWindow).tilebury;
+        return [g.selectedId, g.town.news.items.slice(-2).map(item => item.kind), g.saveGame()];
+      }), [farm.id, ['trade', 'transformation'], true]);
+      await page.close();
+      const reopened = await openGame(context, site.url + query, 816);
+      await reopened.page.evaluate(id => (window as GameWindow).tilebury.select(id), farm.id);
+      assert.match(await reopened.page.locator('#inspector').innerText(), /Wool Mill.*Last trades.*Secondhand Fiddle/s);
+      assert.equal(await reopened.page.locator('#farmNotice').textContent(), '');
+      assert.deepEqual([...errors, ...reopened.errors], []);
+      await context.close();
+    }
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
 
 test('the game reopens with the Fiddle but no trip; replaying the same Studio cannot unlock a second track', async () => {
   const site = await serveGame(), browser = await launch();

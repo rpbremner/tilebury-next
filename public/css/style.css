@@ -330,6 +330,23 @@ kbd {
 .build-tabs button[aria-selected="true"] { background: rgba(255, 255, 255, 0.18); font-weight: 700; }
 .build-tabs b { color: var(--stripe); }
 .close-build { position: absolute; top: 8px; right: 6px; }
+#flyout .farm-picker .choices {
+  display: grid;
+  grid-template-columns: max-content repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 5px;
+}
+.farm-size { font-size: 12px; line-height: 1.2; color: var(--muted); text-align: center; }
+.farm-size b { display: block; color: var(--text); font-size: 14px; }
+.farm-name { font-weight: 600; padding-right: 4px; }
+#flyout .farm-picker .tool { width: 100%; gap: 1px; padding-bottom: 4px; }
+.farm-picker .tool .thumb { height: 44px; width: 100%; }
+.farm-picker .tool[data-size="2"] .thumb { width: 74%; }
+.farm-picker .tool[data-size="3"] .thumb { width: 87%; }
+.farm-picker .tool .label { font-size: 12px; font-variant-numeric: tabular-nums; }
+.farm-picker .cards { min-width: 0; }
+.farm-picker .card-title { flex-wrap: wrap; gap: 2px 8px; }
+.farm-picker .card-title strong { flex: 0 1 auto; }
 .ov-item {
   display: flex;
   align-items: center;
@@ -446,6 +463,32 @@ kbd {
 .insp-note { margin-top: 10px; font-size: 12.5px; color: #c4d0da; }
 .insp-note:empty { display: none; }
 .insp-note[data-alert="1"] { color: var(--bad); font-weight: 600; }
+.farm-growth { display: flex; gap: 4px; list-style: none; margin: 10px 0; padding: 0; }
+.farm-growth li {
+  flex: 1;
+  min-width: 0;
+  padding: 4px;
+  border-bottom: 2px solid var(--line);
+  text-align: center;
+  font-size: 12px;
+  color: var(--muted);
+}
+.farm-growth img { display: block; margin: auto; width: 100%; height: 52px; object-fit: contain; }
+.farm-growth li:not([aria-current]) img { opacity: 0.55; }
+.farm-growth li[aria-current] { border-color: var(--accent); font-weight: 700; color: var(--text); }
+.farm-conversion { border-left: 3px solid var(--ok); padding-left: 10px; margin: 10px 0; }
+.farm-conversion b { color: var(--ok); }
+.farm-barn { padding: 10px 0; margin-top: 10px; border-block: 1px solid var(--line); }
+.farm-barn h3 { display: flex; justify-content: space-between; margin: 0; font-size: 15px; }
+.farm-slip { display: flex; align-items: center; gap: 10px; font-size: 13px; line-height: 1.35; }
+.farm-slip strong { display: block; font-size: 15px; }
+.farm-slip small, .farm-slip b, .farm-barn small { font-size: 12px; font-weight: 600; color: var(--good); }
+.farm-slip b { display: block; margin-top: 5px; }
+.farm-slip.farm-change small { color: var(--ok); }
+.farm-slip p, .farm-conversion p, .farm-barn p { margin: 3px 0 0; color: #d4dde5; }
+.farm-slip img { width: 48px; height: 48px; object-fit: contain; border-radius: 9px; background: var(--line); }
+.farm-barn .farm-slip { margin-top: 10px; align-items: flex-start; }
+.farm-barn .farm-slip + .farm-slip { padding-top: 10px; border-top: 1px solid var(--line); }
 button.danger {
   width: 100%;
   margin-top: 12px;
@@ -473,6 +516,21 @@ button.danger .icon { width: 17px; height: 17px; }
   line-height: 0;
 }
 #minimap { cursor: pointer; touch-action: none; }
+
+#farmNotice {
+  position: fixed;
+  left: calc(12px + var(--safe-left));
+  bottom: calc(152px + var(--safe-bottom));
+  width: min(355px, calc(100% - 24px - var(--safe-left) - var(--safe-right)));
+  pointer-events: none;
+  z-index: 18;
+}
+#farmNotice .farm-slip { padding: 12px; background: rgba(19, 27, 39, 0.96); }
+#farmNotice img { width: 68px; height: 68px; }
+#farmNotice strong { font-size: 17px; }
+@media (prefers-reduced-motion: no-preference) {
+  #farmNotice .farm-slip { animation: toast-in 0.25s ease-out; }
+}
 
 #toasts {
   position: fixed;
@@ -612,6 +670,10 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   .tool .label { font-size: 10px; }
   #inspector, #flyout { max-height: calc(100% - var(--panel-top) - 92px - var(--safe-bottom)); }
   #toasts { top: calc(150px + var(--safe-top)); }
+  #farmNotice { top: var(--panel-top); bottom: auto; left: calc(8px + var(--safe-left)); }
+  #farmNotice .farm-slip { padding: 8px; font-size: 12px; }
+  #farmNotice img { width: 48px; height: 48px; }
+  #farmNotice strong { font-size: 15px; }
 }
 
 @media (max-width: 640px) {
@@ -657,6 +719,17 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   .sep { margin: 0 2px; }
 }
 
+@media (max-width: 740px) and (max-height: 780px), (max-height: 540px) {
+  .farm-picker #menuHeader { display: none; }
+  #flyout .farm-picker .choices { gap: 3px; padding: 4px 0; }
+  #flyout .farm-picker .tool { height: 44px; padding-bottom: 2px; }
+  #flyout .farm-picker .thumb { height: 26px; }
+  .farm-name { font-size: 12px; }
+  .farm-size, .farm-size b { font-size: 11px; }
+  .farm-picker .tool-card { line-height: 1.25; font-size: 12px; }
+  .farm-picker .tool-card p { margin-top: 4px; }
+}
+
 /* On short screens, keep the card beside the tools rather than below the fold. */
 @media (min-width: 481px) and (max-height: 540px) {
   #minimapPanel { display: none; }
@@ -685,10 +758,21 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   .tool-card p { margin-top: 4px; }
   .build-tabs { margin: 0 32px 6px 0; }
   .build-tabs b { display: inline; }
+  .farm-picker .farm-size b { display: inline; }
+  .farm-picker .card-title { font-size: 13px; }
+  .farm-picker .card-title span, .farm-picker .card-cost { font-size: 11px; }
 }
 
 /* Fit the HUD and controls in one row above the tabbed landscape palette. */
 @media (min-width: 481px) and (max-width: 640px) and (max-height: 400px) {
+  #flyout:has(.farm-picker) { padding: 4px 8px; }
+  #flyout:has(.farm-picker) .build-tabs { margin-bottom: 3px; }
+  #flyout:has(.farm-picker) .close-build { top: 1px; }
+  #flyout .farm-picker .choices { gap: 2px; padding: 0; }
+  #flyout .farm-picker .tool { height: 40px; }
+  #flyout .farm-picker .thumb { height: 22px; }
+  #flyout .farm-picker .farm-size { white-space: nowrap; font-size: 10px; }
+  #flyout .farm-picker .farm-size b { font-size: inherit; }
   #hud { top: calc(6px + var(--safe-top)); max-width: calc(100% - 308px); gap: 4px; }
   #cityPanel, #stNet { display: none; }
   #statsPanel { display: grid; grid-template-columns: auto auto; padding: 4px 7px; gap: 2px 8px; }

@@ -2,12 +2,16 @@
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
 import { BRIDGE_COST, BRIDGE_UPKEEP, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, ROAD_UPKEEP, START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
-import { buildingLock, dispatchLimit } from '../core/catalog.ts';
-import { networkOf } from '../core/economy.ts';
+import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES } from '../core/catalog.ts';
+import { hasStaff, networkOf } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { headline } from '../core/news.ts';
+import { tradeItem } from '../core/trade-items.ts';
 import { buildingIcon } from '../view/sprites.js';
 import { farmTypeIcon } from '../view/farms/farm-driver.ts';
+import { farmIcon } from '../view/farms/farm-sprites.ts';
+import { itemArtFor, itemIcon } from '../view/farms/items.ts';
+import { barn, dateOf, tradeNotice } from './farm-reports.ts';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
 import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
 import { happinessChips, localNote, networkText, taxText } from './inspector.ts';
@@ -132,6 +136,9 @@ export class UI {
     this.mmRot = -1;
     this.mmOff = document.createElement('canvas');
     this.thumbs = {};
+    this.tradePictures = new Map();
+    this.pendingTrades = new Map();
+    this.noticeTimer = null;
     this.buildHud();
     this.buildToolbar();
     this.buildControls();
@@ -160,6 +167,16 @@ export class UI {
   thumb(type) {
     if (!this.thumbs[type]) this.thumbs[type] = (farmTypeIcon(type, 88) ?? buildingIcon(BUILDINGS[type].art, 88)).toDataURL();
     return this.thumbs[type];
+  }
+
+  growthThumb(def, stage) {
+    const key = `${def.key}:${stage}`;
+    return this.thumbs[key] ??= farmIcon(def.art, def.size, 112, stage).toDataURL();
+  }
+
+  tradePicture(id) {
+    if (!this.tradePictures.has(id)) this.tradePictures.set(id, itemIcon(itemArtFor(id), 128).toDataURL());
+    return this.tradePictures.get(id);
   }
 
   // ---- HUD ---------------------------------------------------------------
@@ -473,11 +490,32 @@ export class UI {
     const choices = panel.querySelector('.choices'), cards = panel.querySelector('.cards');
     this.cardTool = menuChoice(group.tools, game.groupTool[group.id], game.allUnlocked).id;
     this.tappedTool = null;
+    let tools = group.tools;
+    if (group.id === 'farms') {
+      panel.classList.add('farm-picker');
+      choices.innerHTML = '<span aria-hidden="true"></span>' + Object.entries(FARM_SIZES).map(([size, name]) =>
+        `<span class="farm-size" aria-hidden="true">${name} <b>${size}\u00d7${size}</b></span>`).join('');
+      tools = Object.keys(FARM_NAMES).flatMap(focus => group.tools.filter(t => BUILDINGS[t.building].focus === focus));
+    }
     let safety = false;
-    for (const t of group.tools) {
+    let row;
+    for (const t of tools) {
       const btn = this.makeToolButton(t), lock = buildingLock(t.building, game.allUnlocked);
       btn.setAttribute('role', 'menuitemradio');
       btn.setAttribute('aria-describedby', `card-${t.id}`);
+      if (group.id === 'farms') {
+        const def = BUILDINGS[t.building];
+        if (row !== def.focus) {
+          row = def.focus;
+          const label = document.createElement('span');
+          label.className = 'farm-name';
+          label.setAttribute('aria-hidden', 'true');
+          label.textContent = FARM_NAMES[row];
+          choices.appendChild(label);
+        }
+        btn.dataset.size = def.size;
+        btn.querySelector('.label').textContent = fmtMoney(def.cost);
+      }
       if (t.building && BUILDINGS[t.building].kind === 'service' && !safety) {
         btn.classList.add('safety');
         safety = true;
@@ -539,7 +577,9 @@ export class UI {
     if (!row || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
     const items = [...row.querySelectorAll('button')];
-    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1;
+    const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
+    const stride = vertical && row.closest('.farm-picker') ? Object.keys(FARM_SIZES).length : 1;
+    const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -stride : stride;
     const next = e.key === 'Home' ? items[0] : e.key === 'End' ? items.at(-1)
       : items[(items.indexOf(target) + step + items.length) % items.length];
     if (next.getAttribute('role') === 'tab') next.click();
@@ -626,7 +666,7 @@ export class UI {
   }
 
   showGroupTooltip(g, btn) {
-    const names = g.tools.map(toolName).join(', ');
+    const names = g.id === 'farms' ? 'Crop, livestock and sheep farms in three sizes.' : g.tools.map(toolName).join(', ');
     this.showTip(`<div class="tt-head"><b>${escapeHtml(g.name)}</b></div><div>${escapeHtml(names)}</div><div class="muted">${escapeHtml(g.header)}</div>`, btn);
   }
 
@@ -853,13 +893,86 @@ export class UI {
     setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); }, 2600);
   }
 
+  // The town records the trade before the trip begins. Keep only a visual
+  // notice here, never a second grant or a timer that changes a saved town.
+  queueTrade(event) {
+    const report = tradeNotice(event, tradeItem);
+    const site = this.game.world.buildings.get(report.siteId);
+    this.pendingTrades.set(site.id, { report, site });
+  }
+
+  clearFarmNotices() {
+    clearTimeout(this.noticeTimer);
+    this.noticeTimer = null;
+    this.pendingTrades.clear();
+    this.$('farmNotice').replaceChildren();
+  }
+
+  revealTrade() {
+    const game = this.game;
+    if (!this.pendingTrades.size || this.noticeTimer !== null || game.modalOpen) return;
+    for (const [id, { report, site }] of this.pendingTrades) {
+      if (game.world.buildings.get(id) !== site) { this.pendingTrades.delete(id); continue; }
+      if (game.farms.awaitingReveal(id)) continue;
+      this.pendingTrades.delete(id);
+      const def = BUILDINGS[site.type], changed = def.kind === 'outcome';
+      const box = this.$('farmNotice');
+      const image = changed ? this.thumb(site.type) : this.tradePicture(report.icon);
+      const source = changed ? 'Sheep Farm transformed' : report.source;
+      box.innerHTML = `<div class="panel farm-slip${changed ? ' farm-change' : ''}">
+        <img alt="" src="${image}">
+        <div><small>${escapeHtml(source)} \u00b7 ${dateOf(report)}</small>
+        <strong>${escapeHtml(changed ? def.name : report.title)}</strong>
+        <p>${escapeHtml(changed ? def.notice : report.note)}</p>
+        ${changed ? `<b>Last trade: ${escapeHtml(report.title)}</b>` : ''}</div></div>`;
+      if (changed && def.outcome === 'lab') game.sfx.play('lab');
+      this.noticeTimer = setTimeout(() => {
+        box.replaceChildren();
+        this.noticeTimer = null;
+      }, changed ? 8000 : 5800);
+      break;
+    }
+  }
+
+  updateFarmDetails(b, def) {
+    const stage = b.farm?.stage, count = (b.farm?.receipts ?? b.tradeHistory).length;
+    const key = `${b.id}:${b.type}:${stage}:${count}`;
+    if (this.shown.farm === key) return;
+    this.shown.farm = key;
+    const records = barn(b, tradeItem);
+    const converted = def.kind === 'outcome';
+    let html = '';
+    if (converted) {
+      html = `<div class="farm-conversion"><b>${dateOf(records[0])}</b><p>${escapeHtml(def.notice)}</p></div>`;
+    } else {
+      this.$('inspector').querySelector('.insp-thumb').src = this.growthThumb(def, stage);
+      html = '<ol class="farm-growth" aria-label="Growth">' + ['New plot', 'Growing', 'Grown'].map((name, i) =>
+        `<li${stage === i ? ' aria-current="step"' : ''}><img src="${this.growthThumb(def, i)}" alt="">${name}</li>`).join('') + '</ol>';
+    }
+    if (converted || def.focus === 'sheep') {
+      const total = count ? `${count} ${count === 1 ? 'item' : 'items'}` : 'Empty';
+      html += `<section class="farm-barn"><h3>${converted ? 'Last trades' : 'Barn'}<small>${total}</small></h3>`;
+      if (!count) html += '<p>The flock brings its finds here automatically.</p>';
+      for (const r of records) html += `<div class="farm-slip"><img src="${this.tradePicture(r.icon)}" alt="">
+        <div><small>${escapeHtml(r.source)} \u00b7 ${dateOf(r)}</small>
+        <strong>${escapeHtml(r.title)}</strong><p>${escapeHtml(r.note)}</p></div></div>`;
+      html += '</section>';
+    }
+    this.$('farmDetails').innerHTML = html;
+  }
+
   // ---- Inspector -------------------------------------------------------
 
   showInspector(b) {
     const panel = this.$('inspector');
     if (!b) { panel.classList.add('hidden'); this.inspected = null; return; }
     const def = BUILDINGS[b.type], card = buildingCard(def), ruins = b.type === BT.RUINS;
-    const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}` : `${card.category} \u00b7 ${card.pollution}`;
+    const converted = def.kind === 'outcome', farm = def.kind === 'farm' || converted;
+    const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}`
+      : farm ? `${converted ? 'Formerly Sheep Farm' : 'Farms'} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
+      : `${card.category} \u00b7 ${card.pollution}`;
+    const description = converted && def.outcome === 'studio' && this.game.music.playlist.length === MUSIC_TRACKS.length
+      ? 'All available songs are unlocked.' : card.does;
     this.inspected = b.id;
     this.inspectedType = b.type;
     panel.innerHTML = `
@@ -869,11 +982,12 @@ export class UI {
         <button type="button" class="icon-btn" id="inspClose" aria-label="Close inspector">${svgIcon('close')}</button>
       </div>
       <div class="insp-body">
-        <div id="inspDoes">${escapeHtml(card.does)}</div>
+        <div id="inspDoes">${escapeHtml(description)}</div>
+        ${farm ? '<div id="farmDetails"></div>' : ''}
         <div id="inspRows"></div>
         <div id="inspFactors" class="factors"></div>
         <div class="insp-note" id="inspNote"></div>
-        ${ruins ? '' : `<div class="insp-footer">${escapeHtml(card.build)}
+        ${ruins || converted ? '' : `<div class="insp-footer">${escapeHtml(card.build)}
           <div>${card.price} to build${def.upkeep ? '' : ` \u00b7 ${card.upkeep}`}</div></div>`}
         <button type="button" class="danger" id="inspDemolish">${svgIcon('trash')}<span>${ruins ? 'Clear ruins' : 'Demolish'}</span></button>
       </div>`;
@@ -881,14 +995,17 @@ export class UI {
     this.$('inspClose').addEventListener('click', () => this.game.select(0));
     this.$('inspDemolish').addEventListener('click', () => this.game.demolishSelected());
     this.shown.insp = null;
+    this.shown.farm = null;
     this.updateInspector();
   }
 
   updateInspector() {
     const game = this.game, b = game.selectedBuilding();
     if (!b) { this.showInspector(null); return; }
+    if (b.id === this.inspected && b.type !== this.inspectedType && b.tradeHistory && game.farms.awaitingReveal(b.id)) return;
     if (b.id !== this.inspected || b.type !== this.inspectedType) { this.showInspector(b); return; }
     const def = BUILDINGS[b.type], figures = game.sim.figures, net = networkOf(figures, b);
+    if (def.kind === 'farm' || def.kind === 'outcome') this.updateFarmDetails(b, def);
     const rows = [];
     let factors = [];
     const bar = (v, max, cls) => `<div class="meter${cls ? ' ' + cls : ''}"><i style="width:${max ? Math.round(100 * clamp(v / max, 0, 1)) : 0}%"></i></div>`;
@@ -915,6 +1032,7 @@ export class UI {
     if (game.mode === 'budget' && (def.residents || def.jobs)) {
       const rate = def.residents ? TAX_PER_RESIDENT : TAX_PER_WORKER;
       rows.push(['Taxes', `${taxText(b.occ * rate)}/mo`, '']);
+      if (def.income) rows.push(['Operating income', `${fmtMoney(hasStaff(b, net?.fill ?? 0) ? def.income : 0)}/mo`, '']);
     }
     if (def.upkeep) rows.push(['Upkeep', `${fmtMoney(def.upkeep)}/mo`, '']);
     if (net && (def.residents || def.jobs)) rows.push(['On its roads', networkText(net), '']);
@@ -968,7 +1086,7 @@ export class UI {
     const img = g.createImageData(n, n), data = img.data;
     const kindCol = {
       res: [104, 196, 92], com: [80, 150, 230], ind: [226, 190, 70], park: [60, 160, 80], civic: [236, 110, 100],
-      service: [160, 130, 230], ruins: [96, 86, 80],
+      service: [160, 130, 230], ruins: [96, 86, 80], farm: [202, 207, 108], outcome: [243, 155, 112],
     };
     for (let vb = 0; vb < n; vb++) {
       for (let va = 0; va < n; va++) {
@@ -1031,8 +1149,9 @@ export class UI {
 
   showNews(dlg) {
     const game = this.game, log = game.town.news;
+    this.clearFarmNotices();
     dlg.innerHTML = `<div class="news-header"><h2>News</h2><button type="button" data-act="close">Close</button></div>` +
-      (log.items.length ? '<ol class="news-list"></ol>' : '<p class="muted">No news yet. Check back for population milestones and fire reports.</p>');
+      (log.items.length ? '<ol class="news-list"></ol>' : '<p class="muted">No news yet. Check back for milestones, fire reports and sheep trades.</p>');
     const list = dlg.querySelector('ol');
     for (let i = log.items.length - 1; i >= 0; i--) {
       const item = log.items[i], row = document.createElement('li');
@@ -1091,6 +1210,7 @@ export class UI {
       <ul class="tips">
         <li><b>Roads first.</b> Buildings need a road alongside before anyone moves in.</li>
         <li><b>Homes need jobs</b> on the same road network. Click a demand bar to build.</li>
+        <li><b>Try a Sheep Farm.</b> Connect it to homes and a Shop, then watch what the flock brings back.</li>
         <li><b>Keep people happy</b> with parks, shops and civic buildings. Keep factories and jammed roads away from homes.</li>
         <li><b>Police and fire stations</b> keep crime down and put out fires.</li>
       </ul>
@@ -1149,6 +1269,7 @@ export class UI {
       <table class="keys tools">${toolRows}</table>
       <h3>How the town grows</h3>
       <p><b>Jobs.</b> People can only work on their own road network. Select a building to check its local jobs and job seekers.</p>
+      <p><b>Farms.</b> Give a farm a road and workers to help it grow. Once grown, a Sheep Farm sends its flock out to trade. Select the farm to see the barn, or open News to find the latest trade. Eventually the farm becomes something else.</p>
       <p><b>Happiness.</b> Select a home to see what helps or hurts it. The meter takes a few moments to catch up. Nearby shopping adds up to ${POINTS.shop} points and civic pride up to ${POINTS.civic}.</p>
       <p><b>Pollution.</b> Output is measured at the source. Exposure drops with distance and adds up at each home. An exposure of 1 or more costs the maximum ${Math.abs(POINTS.poll)} happiness points.</p>
       <p><b>Traffic.</b> Residents drive to work, shops and parks by the quickest route, busiest at the morning and evening rush. Busy roads back up, and homes on jammed streets are less happy, so give traffic more than one way through.</p>
