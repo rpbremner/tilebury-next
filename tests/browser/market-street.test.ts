@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
+import { taxText } from '../../src/ui/inspector.ts';
 import type { Town } from '../../src/core/town.ts';
 import type { Renderer } from '../../src/view/render.js';
 import { marketStreet } from '../fast/lib/towns.ts';
@@ -41,8 +42,10 @@ test('Market Street: promotion changes the selected roof in place on WebGL2 and 
           r.render(0);
           const outline: number[][] = r.silhouette(west);
           const roof = outline.reduce((a, b) => a[1] <= b[1] ? a : b);
+          const rows = document.querySelector('#inspRows')!.textContent;
           return {
             levels: [west.house.level, east.house.level],
+            rows, residents: west.occ,
             roof: roof[1], picked: r.pickBuilding(roof[0], roof[1] + 2)?.id, selected: g.selectedId,
           };
         }
@@ -64,6 +67,10 @@ test('Market Street: promotion changes the selected roof in place on WebGL2 and 
       for (const stage of [before, june, december, top]) {
         assert.equal(stage.selected, west.id);
         assert.equal(stage.picked, west.id);
+      }
+      for (const [stage, capacity, rate] of [[june, 9, 2.5], [top, 12, 3]] as const) {
+        assert.ok(stage.rows.includes(`${stage.residents} / ${capacity}`), stage.rows);
+        assert.ok(stage.rows.includes(`${taxText(stage.residents * rate)}/mo`), stage.rows);
       }
       await page.close();
       const again = await openGame(context, site.url + query, 341);

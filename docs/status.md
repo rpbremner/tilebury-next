@@ -62,13 +62,15 @@ Updated at the end of every round, so that a new session can pick up the work.
     now uses the farm artwork, illustrated barn and trade notices. Version 4 keeps the receipts.
     The landscape palette fits all nine choices and the description at 568x320 with both
     the default font and wider system fonts.
+  - 3.4, automatic House growth and the first six styles are combined locally. See
+    [Market Street](#market-street-34) for the shared base and playable neighborhood.
 - G5.1 added optional profiler diagnostics, not new drawing behavior. Measure the cost of
   `--diagnostics` against the same `871f38a` large WebGL2 city, off/on/on/off, before deciding
   what to change for rotation and zoom. Keep this separate from the Balance Lab runs.
 - The B3 Balance Lab is in `bench/balance.ts`. Use `--prepare` for scope only. The paired
   Budget openings on the pre-farm build still need a separate window on `ee52f3f`.
-- Next: Rob plays the first farm trades and transformations. The two news channels and
-  town reactions remain separate prototypes. No new soundtrack tracks are included.
+- Next: play Market Street, finish the House inspector and generalize appearance tracking
+  in G5.3. The two news channels and town reactions remain separate prototypes.
 - Fixed: the rotation-2 pictures that now and then differed from the baseline while every digest
   matched (seen in F5, one of seven browser runs, and in S, one of five: day, dusk and night, 3,000
   to 6,000 pixels, by up to 48 of 255). It wasn't the GPU anti-aliasing edges differently, as
@@ -105,8 +107,8 @@ Updated at the end of every round, so that a new session can pick up the work.
     did, so art needs nothing for facing: a sprite is painted for its view.
   - Farm growth, gate direction and effects use the stage and facing fields. Families 4 and 5
     are animals and props. Families 6 and 7 remain free. Levels still start at 1.
-  - Shadows live in the ground tiles. `FarmDriver.reshapedSince` identifies changed plots even
-    when every footprint tile still has the same building ID. Invalidate both zoom caches.
+  - Shadows live in the ground tiles. Both `FarmDriver.reshapedSince` and `HouseDriver.reshapedSince`
+    report changed plots even if their IDs stay the same. Invalidate both zoom caches.
 - **The frame list** (`src/view/frame.ts`). `render.js` adds street light glows first.
   `scene.ts` then visits each diagonal from back to front: single-tile buildings and decorations,
   wide building slices, farm effects and sheep, vehicles, then particles. The canvas back end consumes the list once.
@@ -199,7 +201,7 @@ Updated at the end of every round, so that a new session can pick up the work.
   digests reflect the refreshed figures and saved state, not a new screenshot baseline.
 - `src/core/saves.ts` validates the town before loading. It keeps building IDs and state,
   fires on buildings and trees, the partial tick, random streams and a news log. Versions 2
-  and 3 upgrade to version 4 in the same slot. The temporary flock trip is not saved.
+  through 4 upgrade to version 5 in the same slot. The temporary flock trip is not saved.
 - `src/storage.ts` stores the city under `tilebury-next.save.v2`. On first use, the game sets
   aside `tilebury-next.save.v1` under `tilebury-next.save.v1.backup` and starts fresh rather
   than importing it. A failed backup leaves v1 intact. The original game's keys are untouched.
@@ -246,6 +248,26 @@ Updated at the end of every round, so that a new session can pick up the work.
   and the interface examples. `preview/` is for local development, not the published site.
 - The Studio can grant a locked song by stable ID. The current three tracks are already
   available, so a Studio does not unlock additional music in this release.
+
+## Market Street (3.4)
+
+- `236d777` is the common growth and artwork base for G5.3 and the inspector. It includes
+  `4a6f2de` and `0aab206`. The wiring patch has already been applied and removed.
+- Progression owns `building.house.level` and its consecutive months. Use `houseProgress`
+  from `src/core/houses.ts` to explain growth without advancing it. The closing bill uses the
+  old level; the new capacity and rate enter the next forecast. Only Houses grow.
+- Art uses `HOUSE_ROLLOUT_3_4` (six classic styles, fixed facing and window seed). Pass the
+  resolved variant, not the raw saved variant, to `houseIcon`. Leave the twelve styles,
+  road-facing and varied windows for 3.7. G5.3 can unify House and farm geometry without
+  making a temporary effect or a loft facade a new saved level.
+- `marketStreet()` in `tests/fast/lib/towns.ts` builds the two-House example with real tools.
+  Run `node preview/market-street/build.ts` and open the printed path. The June close promotes
+  the west House. Add a Shop in July and the east House grows at the December close. Staff
+  both stations to see level 3. The guide pauses after promotions; the ordinary game does not.
+  Orchard Park has mixed levels and all six styles. Both openings use memory-only storage.
+- The Budget replay changed after the first promotions because occupancy, taxes and sealed
+  edits changed. The artwork changed only the running Budget particle digest. The Sandbox
+  replay and the thirteen original reference pictures are unchanged.
 
 ## Decisions
 

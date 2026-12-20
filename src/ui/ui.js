@@ -3,7 +3,7 @@
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
 import { BRIDGE_COST, BRIDGE_UPKEEP, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, ROAD_UPKEEP, START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
 import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES } from '../core/catalog.ts';
-import { hasStaff, networkOf } from '../core/economy.ts';
+import { hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { headline } from '../core/news.ts';
 import { tradeItem } from '../core/trade-items.ts';
@@ -1010,7 +1010,8 @@ export class UI {
     let factors = [];
     const bar = (v, max, cls) => `<div class="meter${cls ? ' ' + cls : ''}"><i style="width:${max ? Math.round(100 * clamp(v / max, 0, 1)) : 0}%"></i></div>`;
     if (def.kind === 'res') {
-      rows.push(['Residents', `${b.occ} / ${def.residents}`, bar(b.occ, def.residents)]);
+      const capacity = residentCapacity(b);
+      rows.push(['Residents', `${b.occ} / ${capacity}`, bar(b.occ, capacity)]);
       rows.push(['Happiness', `${Math.round(b.happy)}%`, bar(b.happy, 100)]);
     } else if (def.jobs) {
       rows.push(['Workers', `${b.occ} / ${def.jobs}`, bar(b.occ, def.jobs)]);
@@ -1030,7 +1031,7 @@ export class UI {
       rows.push(['Fire damage', `${Math.round(100 * Math.min(1, b.burn / ruin))}%`, bar(b.burn, ruin, 'bad')]);
     }
     if (game.mode === 'budget' && (def.residents || def.jobs)) {
-      const rate = def.residents ? TAX_PER_RESIDENT : TAX_PER_WORKER;
+      const rate = def.kind === 'res' ? residentTaxRate(b) : TAX_PER_WORKER;
       rows.push(['Taxes', `${taxText(b.occ * rate)}/mo`, '']);
       if (def.income) rows.push(['Operating income', `${fmtMoney(hasStaff(b, net?.fill ?? 0) ? def.income : 0)}/mo`, '']);
     }
@@ -1264,7 +1265,7 @@ export class UI {
       <p>Click a bar to open its menu. Above the line means the town wants more. Below it, the bar turns red.</p>
       <p><b>R</b> compares jobs with job seekers. Small towns get a head start. A higher bar and happier residents help homes fill up. If the bar turns red, add jobs on roads that serve homes.</p>
       <p><b>C</b> (shops and offices) and <b>I</b> (factories) compare jobs with population. These bars are guides only.</p>
-      <p><b>Budget.</b> Monthly taxes: ${taxText(TAX_PER_RESIDENT)} per resident and ${taxText(TAX_PER_WORKER)} per worker. Upkeep covers services, roads (${taxText(ROAD_UPKEEP)} per tile) and bridges (${taxText(BRIDGE_UPKEEP)} per tile).</p>
+      <p><b>Budget.</b> Monthly taxes start at ${taxText(TAX_PER_RESIDENT)} per resident and increase as Houses grow. Each worker pays ${taxText(TAX_PER_WORKER)}. Upkeep covers services, roads (${taxText(ROAD_UPKEEP)} per tile) and bridges (${taxText(BRIDGE_UPKEEP)} per tile).</p>
       <h3>Tools</h3>
       <table class="keys tools">${toolRows}</table>
       <h3>How the town grows</h3>

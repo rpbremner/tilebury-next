@@ -1,0 +1,113 @@
+<script>
+  (() => {
+    const param = new URLSearchParams(window.location.search).get("scoutTheme");
+    const theme =
+      param || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
+    document.documentElement.setAttribute("data-theme", theme);
+  })();
+</script>
+<style>
+:root {
+  color-scheme: light;
+  --cp-bg: #f7f4ef;
+  --cp-bg-elevated: #fcfbf8;
+  --cp-surface: #ffffff;
+  --cp-surface-soft: #f5f5f5;
+  --cp-border: #dedede;
+  --cp-border-strong: #919191;
+  --cp-text: #242424;
+  --cp-text-muted: #5c5c5c;
+  --cp-text-soft: #6f6f6f;
+  --cp-accent: #b11f4b;
+  --cp-accent-hover: #9a1a41;
+  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-accent-fg: #ffffff;
+  --cp-success: #16a34a;
+  --cp-danger: #dc2626;
+  --cp-warning: #f59e0b;
+  --cp-link: #0078d4;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
+  --cp-overlay: rgba(255, 255, 255, 0.8);
+  --cp-panel: rgba(255, 255, 255, 0.86);
+  --cp-panel-strong: rgba(255, 255, 255, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.55);
+  --cp-highlight: rgba(177, 31, 75, 0.12);
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --cp-bg: #3d3b3a;
+  --cp-bg-elevated: #343231;
+  --cp-surface: #292929;
+  --cp-surface-soft: #2e2e2e;
+  --cp-border: #474747;
+  --cp-border-strong: #5f5f5f;
+  --cp-text: #dedede;
+  --cp-text-muted: #919191;
+  --cp-text-soft: #b0b0b0;
+  --cp-accent: #fd8ea1;
+  --cp-accent-hover: #fb7b91;
+  --cp-accent-soft: rgba(253, 142, 161, 0.14);
+  --cp-accent-fg: #1a1a1a;
+  --cp-success: #4ade80;
+  --cp-danger: #f87171;
+  --cp-warning: #fbbf24;
+  --cp-link: #4da6ff;
+  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
+  --cp-overlay: rgba(41, 41, 41, 0.88);
+  --cp-panel: rgba(41, 41, 41, 0.72);
+  --cp-panel-strong: rgba(41, 41, 41, 0.96);
+  --cp-sheen: rgba(255, 255, 255, 0.04);
+  --cp-highlight: rgba(253, 142, 161, 0.12);
+}
+#walk {
+  position: fixed; left: calc(12px + var(--safe-left)); top: var(--panel-top);
+  width: min(284px, 100vw - 24px - var(--safe-left) - var(--safe-right));
+  max-height: calc(100% - var(--panel-top) - 108px - var(--safe-bottom)); overflow: auto;
+  background: var(--cp-panel-strong); color: var(--cp-text); border: 1px solid var(--cp-border);
+  box-shadow: var(--cp-shadow); border-radius: 16px;
+  font: 14px/1.4 "Segoe UI", Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
+}
+#walk summary { cursor: pointer; padding: 12px 16px; font-weight: 700; }
+#walk summary::marker, #walk small { color: var(--cp-accent); }
+#walk small { float: right; font-weight: 600; }
+#walk .content { padding: 0 16px 12px; }
+#walk p { margin: 12px 0; }
+#walk .group { display: flex; gap: 8px; }
+#walk .group > * { flex: 1; }
+#walk button, #walk .level {
+  background: var(--cp-surface); border: 1px solid var(--cp-border); padding: 8px 4px;
+  border-radius: 10px; text-align: center; font-size: 13px; font-weight: 600;
+}
+#walk button { width: 100%; min-height: 36px; }
+#walk button:hover, #walk button:focus-visible { color: var(--cp-accent); border-color: var(--cp-accent); }
+#walk img { display: block; margin: auto; width: 68px; height: 52px; object-fit: contain; }
+#walk .level span { display: block; font-weight: 400; color: var(--cp-text-muted); font-variant-numeric: tabular-nums; }
+#walk #action { color: var(--cp-accent-fg); background: var(--cp-accent); border: none; margin-bottom: 8px; font-size: 14px; }
+#walk #action:hover { background: var(--cp-accent-hover); }
+#walk #switch { border: none; background: transparent; color: var(--cp-accent); margin: 4px 0; }
+#walk footer { font-size: 12px; color: var(--cp-text-muted); text-align: center; }
+body.flyout-open #walk, #menu:not(.hidden) ~ #walk, #modal:not(.hidden) ~ #walk,
+#inspector:not(.hidden) ~ #walk, #walk[hidden] { display: none; }
+@media (max-width: 860px), (max-height: 560px) {
+  #walk { left: 50%; transform: translateX(-50%); width: min(420px, 100% - 16px); }
+  #walk summary { padding: 8px 12px; }
+  #walk .content { padding: 0 12px 8px; }
+  #walk p { margin: 8px 0; font-size: 13px; }
+  #walk img { display: none; }
+  #walk #switch { margin: 0; }
+}
+</style>
+<details id="walk" open>
+  <summary><small id="townDate"></small><span id="place"></span></summary>
+  <div class="content">
+    <div class="group" id="levels"></div>
+    <p id="guideText" role="status"></p>
+    <button id="action" type="button"></button>
+    <div class="group">
+      <button id="find" type="button">Recenter</button>
+      <button id="restart" type="button">Restart</button>
+    </div>
+    <button id="switch" type="button"></button>
+    <footer>Temporary town. Reload to start over.</footer>
+  </div>
+</details>

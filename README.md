@@ -76,11 +76,13 @@ Then open http://127.0.0.1:8000/. The page reloads itself when a file changes. `
 
 Tilebury uses WebGL2 by default. If WebGL2 is unavailable, loses its context or runs out of texture space, Canvas draws the complete frame instead. To use Canvas from the start, open [the Canvas version](https://tilebury.robbremner.com/?renderer=canvas) or add `?renderer=canvas` to the local address.
 
+**Try automatic House growth locally:** run `node preview/market-street/build.ts` and open `preview/market-street/out/tilebury-market-street.html` in a browser. Choose **Play June** and compare the houses at opposite ends of the street. Try a Shop at the east end, then police and fire stations. **Explore Orchard Park** opens a larger Sandbox town with all six House styles. These towns use the real game but keep saves in memory. Reload to restart.
+
 `npm test` runs the fast tests, which run the town in Node without a browser (about a second), and `npm run test:browser` the characterization tests in the real game (about 2 minutes).
 
 Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
 
-**Save upgrades:** Version 2 and 3 cities open automatically and are saved in version 4. The storage key stays `tilebury-next.save.v2`. Only version 1 cities are set aside as `tilebury-next.save.v1.backup` instead of being converted. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
+**Save upgrades:** Version 2, 3 and 4 cities open automatically and are saved in version 5. Existing Houses start at level 1. The storage key stays `tilebury-next.save.v2`. Only version 1 cities are set aside as `tilebury-next.save.v1.backup` instead of being converted. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
 
 ## Project layout
 
@@ -95,7 +97,8 @@ src/main.js            The browser shell and entry point: settings and saves in 
 src/storage.ts         Browser save slot, backups and protection for unreadable or newer saves
 src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
                        and the events it reports
-src/core/saves.ts      Version 4 save format, upgrades from versions 2 and 3 and validation before loading
+src/core/saves.ts      Version 5 save format, upgrades from versions 2 through 4 and validation before loading
+src/core/houses.ts     House growth, decline and the next level's neighborhood requirements
 src/core/farms.ts      Farm growth, trade receipts, transformations and launch schedule
 src/core/trade-items.ts  Trade goods and their sources
 src/core/scheduler.ts  Recurring rules that use the same closing figures before the month is paid
@@ -115,6 +118,7 @@ src/core/fire.js       Fires: outbreaks, spread, fire engine call-outs and ruins
 src/core/look.ts       Looks: what each drawn thing is, as one number, and the numeric keys of its sprites
 src/view/sprites.js    Procedural isometric art and icons
 src/view/farms/        Farm buildings, flock routes, item illustrations and special effects
+src/view/houses/       House models, level-aware sprite dimensions, picking and shadows
 src/view/sprite-cache.ts  Sprite lookup and painting by numeric key and zoom bucket
 src/view/scene.ts      Back-to-front order of buildings, trees, rocks, vehicles and particles
 src/view/frame.ts      Reusable sprite, column and effect records and the canvas back end
@@ -136,6 +140,6 @@ bench/                 Performance diagnostics and the separate Balance Lab
 docs/                  The development plan and the status of the work
 ```
 
-Building costs, capacities, sizes and upkeep are in `src/core/catalog.ts`. Tool costs, starting funds, taxes, road and bridge upkeep and game speed are in `src/core/config.js`. Traffic and fire settings are at the top of `src/core/traffic.js` and `src/core/fire.js`; the crime and happiness weights are in `Sim.step` in `src/core/sim.js`; the music's song list and the pause between songs are at the top of `src/ui/audio.js`.
+Building costs, capacities, sizes, upkeep and House tax rates by level are in `src/core/catalog.ts`. Tool costs, starting funds, worker taxes, road and bridge upkeep and game speed are in `src/core/config.js`. Traffic and fire settings are at the top of `src/core/traffic.js` and `src/core/fire.js`; the crime and happiness weights are in `Sim.step` in `src/core/sim.js`; the music's song list and the pause between songs are at the top of `src/ui/audio.js`.
 
 The music files are as mastered, about as loud as Spotify plays music; that is 100% on the music slider, and the default is 50%. The sound effects start at 75%. Safari on iPhone ignores the volume of audio elements, so there the music plays at 100% and the menu leaves out its slider.

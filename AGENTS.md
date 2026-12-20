@@ -33,7 +33,7 @@ never touch the original's city.
 - **Town figures (F8):** read `game.sim.figures` at `changed` or later. Use the town totals for
   demand bars and `networkOf` and `staffTarget` from `src/core/economy.ts` for local job advice.
   Do not recalculate these figures in the interface.
-- **Saves (F8, F10, farms):** `src/core/saves.ts` validates the whole town and upgrades v2 and v3 to v4.
+- **Saves:** `src/core/saves.ts` validates the whole town and upgrades versions 2 through 4 to 5.
   `src/storage.ts` owns `SaveSlot`. Keep the `tilebury-next.save.v2` key across upgrades; the
   version is inside the save. Set v1 aside as `tilebury-next.save.v1.backup`, not converted.
   Refresh without a tick. Leave `tilebury-next.settings.v1` separate.
@@ -48,6 +48,9 @@ never touch the original's city.
   `farm.receipts`, then `tradeHistory` after a change of use. Keep saved item IDs readable.
   `src/view/farms/farm-driver.ts` owns the temporary trip and effects, not the outcome.
   A farm can change appearance without changing ID. Include its footprint in ground updates.
+- **Houses (3.4):** `building.house.level` is the saved level (1 to 3). Use `houseProgress`
+  for the live checklist and `residentCapacity` and `residentTaxRate` for placed homes.
+  Keep level, variant and farm stage separate. See the [shared example](docs/status.md#market-street-34).
 
 ## Commands
 
