@@ -478,7 +478,7 @@ kbd {
 .farm-growth li[aria-current], .house-levels li[aria-current] { border-color: var(--accent); font-weight: 700; color: var(--text); }
 .house-levels { margin-bottom: 0; }
 .house-levels img { height: 44px; }
-.house-growth { margin-top: 8px; }
+.house-growth { margin-top: 8px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .growth-head { display: flex; align-items: baseline; gap: 6px; }
 .growth-head b { font-size: 14px; }
 .growth-head span { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -750,6 +750,7 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #toolbar .tool .icon { height: 23px; margin-bottom: 2px; }
   #inspector, #flyout { max-height: calc(100% - var(--panel-top) - 72px - var(--safe-bottom)); }
   #inspector { top: auto; bottom: calc(72px + var(--safe-bottom)); }
+  .house-levels img { height: 26px; }
   #flyout:not(.list) { width: 740px; padding: 9px 12px; font-size: 12px; }
   #buildPanel {
     display: grid;
