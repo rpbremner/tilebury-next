@@ -44,6 +44,7 @@ export interface Entry {
   text: string;
   facts?: Fact[];
   how?: string;
+  keep?: string;
   quote?: string;
   links?: GuideLink[];
 }
@@ -101,7 +102,7 @@ function cityRecords(town: Town) {
   const goods = new Set<string>(), outcomes = new Set<string>();
   const remember = (type: number) => {
     const def = BUILDINGS[type];
-    if (def.kind === 'outcome') outcomes.add(def.outcome);
+    if (def?.kind === 'outcome') outcomes.add(def.outcome);
   };
   const sites: Iterable<Building> = town.world.buildings.values();
   for (const b of sites) {
@@ -110,7 +111,7 @@ function cityRecords(town: Town) {
   }
   for (const item of town.news.items) {
     if (item.kind === 'trade') goods.add(item.receipt.itemId);
-    else if (item.kind === 'transformation') remember(item.buildingType);
+    else if ('buildingType' in item) remember(item.buildingType);
   }
   return { goods, outcomes };
 }
@@ -135,25 +136,29 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
       if (d.kind !== 'farm' && d.kind !== 'outcome') continue;
       const c = buildingCard(d);
       const scale = FARM_SIZES[d.size as keyof typeof FARM_SIZES];
-      const price = d.group && tools.has(t) ? ` \u00b7 ${c.price}` : '';
-      sizes.push([`${scale} ${c.size}`, counted(fmtInt(d.jobs), d.jobs, NOUNS.job) + price]);
+      const values = [counted(fmtInt(d.jobs), d.jobs, NOUNS.job)];
+      if (d.group && tools.has(t)) values.push(c.price);
+      sizes.push([`${scale} ${c.size}`, values.join(' \u00b7 ')]);
     }
     const art = { building: def.key }, aliases = types.map(t => BUILDINGS[t].key);
     if (def.kind === 'outcome') {
       const known = seen.has(def.outcome);
       if (def.income && town.mode === 'budget') sizes.push([CITY_STATISTICS.finances.operating, `${fmtMoney(def.income)}/mo`]);
+      const descriptions: Readonly<Record<string, string>> = OUTCOME_TEXT;
+      const links: GuideLink[] = [{ topic: 'farms' }, { category: 'goods' }];
+      if (def.outcome === 'studio') links.push({ category: 'songs' });
       outcomes.push({
         id: def.outcome, aliases, name: card.name, art, sub: status.notBuilt,
         status: known ? status.seen : status.notSeen, state: known ? undefined : 'unknown',
-        text: OUTCOME_TEXT[def.outcome], facts: sizes, how: HOW_TO_GET.outcome,
-        quote: known ? def.notice : undefined,
-        links: [{ topic: 'farms' }, { category: 'goods' }, ...(def.outcome === 'studio' ? [{ category: 'songs' } as const] : [])],
+        text: known ? card.does : descriptions[def.outcome] ?? HOW_TO_GET.outcome,
+        facts: sizes, how: HOW_TO_GET.outcome, quote: known ? def.notice : undefined, links,
       });
       continue;
     }
     const farm = def.kind === 'farm', ruins = def.kind === 'ruins';
     const name = farm ? card.name.replace(`${FARM_SIZES[def.size as keyof typeof FARM_SIZES]} `, '') : card.name;
     const group = farm ? facts.farmsMenu : card.category ?? groups.buildings.notBuilt;
+    // Unlimited funds aren't an unlock grant.
     const lock = tool && buildingLock(type, false);
     const info: Fact[] = [];
     if (tool) info.push([label.menu, card.category!]);
@@ -169,11 +174,12 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
     const effect = def.kind === 'service' ? def.cover : def.effects?.map;
     if (effect) links.push({ category: 'effects', entry: effect });
     if (ruins) links.push({ topic: 'safety' });
+    const sub = def.needsRoad && !def.needsStaff ? [card.facts, 'Needs a road'].filter(Boolean).join(' \u00b7 ') : card.facts;
     buildings.push({
-      id: def.key, aliases, name, art, group, sub: farm ? facts.farmSizes : card.facts,
+      id: def.key, aliases, name, art, group, sub: farm ? undefined : sub,
       state: lock ? 'locked' : undefined, status: lock ? status.locked : tool ? status.unlocked : status.notBuilt,
       text: [card.does, card.build, card.pollution].filter(Boolean).join(' '), facts: info, links,
-      how: lock || (tool ? fillGuide(HOW_TO_GET.building, { menu: card.category })
+      how: lock || (tool ? fillGuide(HOW_TO_GET.building, { ...facts, menu: card.category })
         : ruins ? HOW_TO_GET.ruins : farm && def.focus === 'sheep' ? facts.sheepSource : status.notBuilt),
     });
   }
@@ -190,9 +196,7 @@ function toolPages(facts: GuideFacts, options: CatalogOptions) {
       ? fillGuide(groups.tools.landscape, facts) : menuName(t.group);
     const info: Fact[] = [[label.menu, group]];
     if (t.key) info.push([label.key, t.key, 'key']);
-    const cost = options.toolCostText?.(t) ?? (t.id === 'road'
-      ? `${fmtMoney(ROAD_COST)} per tile, ${fmtMoney(BRIDGE_COST)} on water, plus any groundwork`
-      : t.cost ? `${fmtMoney(t.cost)} per ${['raise', 'lower', 'level'].includes(t.id) ? 'step' : 'tile'}` : '');
+    const cost = options.toolCostText?.(t) ?? toolPrice(t);
     if (cost) info.push([label.price, cost]);
     entries.push({
       id: t.id, name: toolName(t), group, art: { icon: t.icon ?? 'cursor' },
@@ -213,6 +217,13 @@ function toolPages(facts: GuideFacts, options: CatalogOptions) {
   return entries;
 }
 
+function toolPrice(t: Tool) {
+  if (t.id === 'road') return `${fmtMoney(ROAD_COST)} per tile, ${fmtMoney(BRIDGE_COST)} on water, plus any groundwork`;
+  if (!t.cost) return '';
+  const unit = ['raise', 'lower', 'level'].includes(t.id) ? 'step of ground moved' : 'tile';
+  return `${fmtMoney(t.cost)} per ${unit}` + (t.id === 'water' ? ', plus any groundwork' : '');
+}
+
 // Read the rules, not the progress of one particular House. They must also be
 // available before the player has built one.
 function requirements(rule: NonNullable<HouseProgress['keep']>, keep: boolean) {
@@ -230,7 +241,7 @@ function requirements(rule: NonNullable<HouseProgress['keep']>, keep: boolean) {
     }
   };
   const run = `${fmtInt(rule.months)} months in a row`, needs = list.format(rule.checks.map(condition));
-  return keep ? `Keep ${needs}. Missing any of these for ${run} costs a level.`
+  return keep ? `The House needs ${needs}. Missing any of these for ${run} costs a level.`
     : `${run} with ${needs}. Only a few Houses grow each month, longest run first, with jobs for the newcomers.`;
 }
 
@@ -247,7 +258,7 @@ function levelPages(budget: boolean) {
     return {
       id: `house-${level}`, name: levelName(level), art: { level }, group: groups.levels.house,
       text: !budget && /tax/i.test(description) ? '' : description, facts: info,
-      how: grow && keep ? `${label.toReach}: ${requirements(grow, false)} ${label.toKeep}: ${requirements(keep, true)}` : '',
+      how: grow ? requirements(grow, false) : undefined, keep: keep ? requirements(keep, true) : undefined,
       links: [{ topic: 'homes' }, buildingLink(BT.HOUSE)],
     };
   });
@@ -263,18 +274,20 @@ function goodsPages(town: Town, found: Set<string>): Entry[] {
   const reached = POP_MILESTONES[town.milestone - 1] ?? 0;
   return TRADE_ITEMS.filter(item => !item.retired || found.has(item.id)).map(item => {
     const { id, name, partnerType } = item;
-    const from = BUILDINGS[partnerType].name, known = found.has(id);
+    const partner = BUILDINGS[partnerType], from = partner.name, known = found.has(id);
     const available = (population: number) => offers(population).get(partnerType)?.some(o => o.id === id);
     const later = !item.retired && !available(reached);
-    const minimum = later && POP_MILESTONES.find(available);
+    const minimum = item.stage === 'Grown' && POP_MILESTONES.find(available);
     const condition = minimum ? `Reach ${counted(fmtInt(minimum), minimum, NOUNS.resident)}.` : HOW_TO_GET.goodLater;
     const lock = later ? lockText(condition, false) : '';
+    const access = partner.kind === 'park' ? '' : partner.kind === 'res' ? ' with residents' : ' with workers';
+    const route = `Connect the farm by road to the ${from}${access}.`;
     return {
       id, name, art: { item: id }, group: from, facts: [[label.from, from]],
       state: lock ? 'locked' : known ? undefined : 'unknown',
       status: lock ? status.locked : known ? status.found : status.notFound,
-      text: 'The flock keeps this in the barn. What it brings home can influence what the farm becomes.',
-      how: item.retired ? 'No longer traded.' : [lock, HOW_TO_GET.good, `Connect the farm and the ${from} by road.`].filter(Boolean).join(' '),
+      text: `A ${item.lean} find for the barn. What the flock brings home can influence what the farm becomes.`,
+      how: item.retired ? 'No longer traded.' : [lock || (minimum ? condition : ''), HOW_TO_GET.good, route].filter(Boolean).join(' '),
       quote: known ? item.note : undefined,
       links: [buildingLink(partnerType), { topic: 'farms' }, { category: 'outcomes' }],
     };

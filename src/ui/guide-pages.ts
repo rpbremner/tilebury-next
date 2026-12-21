@@ -5,7 +5,7 @@ import { fmtInt } from '../core/util.js';
 import { demandInfo } from './build-info.ts';
 import { encyclopedia, guideFacts, type CatalogOptions, type Chapter, type Entry, type Picture } from './guide-catalog.ts';
 import {
-  CITY_STATISTICS, ENCYCLOPEDIA_LABELS as label, GUIDE_UI as words, HELP_GROUPS, HELP_TOPICS, NOUNS,
+  CITY_STATISTICS, ENCYCLOPEDIA_LABELS as label, ENCYCLOPEDIA_STATUS as status, GUIDE_UI as words, HELP_GROUPS, HELP_TOPICS, NOUNS,
   counted, fillGuide, keyParts, type GuideKeyRow, type GuideLink, type GuideSection, type StatsTabId,
 } from './guide-copy.ts';
 import { LEVELS, houseHelp, levelName } from './house-inspector.ts';
@@ -28,6 +28,7 @@ export interface GuidePage {
   art: Picture;
   state?: Entry['state'];
   status?: string;
+  keywords?: readonly string[];
   lines: string[];
   render: () => string;
 }
@@ -41,7 +42,7 @@ const keys = (text: string) => keyParts(text).map(p => p.key ? `<kbd>${h(p.text)
 
 function keyRows(rows: readonly GuideKeyRow[]) {
   return `<ul class="guide-keys">${rows.map(row =>
-    `<li><span>${keys(row.action)}</span><span>${keys(row.how)}</span></li>`).join('')}</ul>`;
+    `<li><span>${keys(row.action)}</span> <span>${keys(row.how)}</span></li>`).join('')}</ul>`;
 }
 
 function grouped<T>(items: T[], group: (item: T) => string, render: (item: T) => string, style: string) {
@@ -57,10 +58,10 @@ function grouped<T>(items: T[], group: (item: T) => string, render: (item: T) =>
 
 // Search the actual copy, including key caps, resolved numbers and expandable rules.
 // An inert template keeps extracting the text independent of the visible scroll panes.
-function sectionText(html: string) {
+function sectionLines(html: string) {
   const template = document.createElement('template');
   template.innerHTML = html;
-  return template.content.textContent?.trim() ?? '';
+  return [...template.content.querySelectorAll('summary, h4, p, li')].map(el => el.textContent!.trim());
 }
 
 const normalize = (s: string) => s.toLowerCase().replaceAll('\u2019', "'").replaceAll('\u00d7', 'x');
@@ -125,7 +126,7 @@ export function guidePages(ui: UI, options: GuideOptions) {
   function slot(section: Extract<GuideSection, { kind: 'slot' }>) {
     switch (section.slot) {
       case 'demand-bars': return `<ul class="guide-demand">${CATEGORIES.map(g => {
-        if (!('bar' in g)) return '';
+        if (!('bar' in g) || !g.bar) return '';
         const { meaning } = demandInfo(g.bar, town.sim.figures);
         return `<li style="--stripe:${h(g.color)}"><b>${h(g.bar.toUpperCase())}</b> ` +
           `<span><strong>${h(g.name)}</strong> ${h(meaning)}</span></li>`;
@@ -142,12 +143,11 @@ export function guidePages(ui: UI, options: GuideOptions) {
         // The inspector's long summary includes tax rates. Use the same checklists
         // as the Encyclopedia instead in a town that doesn't collect taxes.
         return chapters.find(c => c.id === 'levels')!.entries.filter(e => 'level' in e.art)
-          .map(e => `<p><b>${h(e.name)}.</b> ${h(e.how || e.text)}</p>`).join(' ');
+          .map(e => `<p><b>${h(e.name)}.</b> ${h(e.how || e.text)} ${h(e.keep ?? '')}</p>`).join(' ');
     }
   }
 
   function sectionHtml(s: GuideSection) {
-    if (s.kind === 'text' && town.mode !== 'budget' && /\{tax(?:Worker|Resident)\}/.test(s.text)) return '';
     const heading = s.heading ? `<h4>${h(fill(s.heading))}</h4> ` : '';
     const body = s.kind === 'text' ? `<p>${keys(fill(s.text))}</p>` : s.kind === 'keys' ? keyRows(s.rows) : slot(s);
     return s.kind === 'slot' && s.more
@@ -162,7 +162,13 @@ export function guidePages(ui: UI, options: GuideOptions) {
         `<span class="guide-card-name">${h(e.name)}</span>` +
         `<span class="guide-card-sub">${h(e.status ?? e.sub ?? '')}</span></button>`;
     }, 'guide-grid');
-    return `${title(c.title)}<p class="guide-intro">${h(c.intro)}</p>${grid || `<p class="guide-empty">${h(words.empty)}</p>`}`;
+    const next = c.id === 'songs' && c.entries.find(e => e.state === 'next');
+    const progress = ['goods', 'songs', 'outcomes'].includes(c.id) ? `<b>${h(c.count)}.</b> ` : '';
+    const tip = next ? `<details class="guide-more"><summary>${h(status.next)}: ${h(next.name)}</summary>` +
+      `<p>${h(next.how)}</p></details>` : '';
+    return `${title(c.title)}<p class="guide-intro">${progress}${h(c.intro)}</p>${tip}` +
+      (grid || `<p class="guide-empty">${h(words.empty)}</p>`) +
+      (c.id === 'buildings' ? seeAlso([{ category: 'outcomes' }]) : '');
   }
 
   function entryHtml(e: Entry) {
@@ -174,21 +180,25 @@ export function guidePages(ui: UI, options: GuideOptions) {
       return `<div><dt>${h(name)}</dt><dd>${text}</dd></div>`;
     }).join('');
     const locked = e.state === 'next' || e.state === 'locked';
+    const how = e.keep ? label.toReach : label.howToGet;
     return `<div class="guide-entry"${state(e)}><div class="guide-entry-head">${art(e.art, true)}<div>` +
-      `${title(e.name)}${e.sub ? `<p class="guide-sub">${h(e.sub)}</p>` : ''}${badge}</div></div>` +
+      `${title(e.name)}${e.sub && e.status ? `<p class="guide-sub">${h(e.sub)}</p>` : ''}${badge}</div></div>` +
       (e.text ? `<p>${h(e.text)}</p>` : '') +
       (rows ? `<dl class="guide-facts">${rows}</dl>` : '') +
-      (e.how ? `<p class="guide-how"${locked ? ' data-tone="ok"' : ''}><b>${h(label.howToGet)}.</b> ${h(e.how)}</p>` : '') +
+      (e.how ? `<p class="guide-how"${locked ? ' data-tone="ok"' : ''}><b>${h(how)}.</b> ${h(e.how)}</p>` : '') +
+      (e.keep ? `<p class="guide-how"><b>${h(label.toKeep)}.</b> ${h(e.keep)}</p>` : '') +
       (e.quote ? `<blockquote class="guide-quote">${h(e.quote)}</blockquote>` : '') +
       `</div>${seeAlso(e.links)}`;
   }
 
   for (const t of HELP_TOPICS) {
     const key = keyOf({ topic: t.id }), name = fill(t.title);
-    const sections = t.sections.map(sectionHtml);
+    // Keep the mode comparison, not a monthly tax bill, in Sandbox.
+    const sections = t.sections.filter(s => town.mode === 'budget' || t.id !== 'money'
+      || (s.kind === 'text' && s.text.includes('{startFunds}'))).map(sectionHtml);
     pages.set(key, {
       key, index: key, title: name, tab: 'help', group: words.help, art: { icon: t.icon },
-      lines: [fill(t.summary), ...sections.map(sectionText), ...t.keywords],
+      lines: [fill(t.summary), ...sections.flatMap(sectionLines)], keywords: t.keywords,
       render: () => title(name) + sections.join('') + seeAlso(t.links),
     });
   }
@@ -196,12 +206,12 @@ export function guidePages(ui: UI, options: GuideOptions) {
     const index = keyOf({ category: c.id });
     pages.set(index, {
       key: index, index, tab: 'encyclopedia', title: c.title, group: words.categories, art: c.art,
-      lines: [c.intro, ...c.keywords], render: () => chapterHtml(c),
+      lines: [c.intro], keywords: c.keywords, render: () => chapterHtml(c),
     });
     for (const e of c.entries) {
       const key = keyOf({ category: c.id, entry: e.id });
       for (const entry of e.aliases ?? []) aliases.set(keyOf({ category: c.id, entry }), key);
-      const lines = [e.text, e.how, e.group, e.sub, e.quote, ...(e.facts ?? []).map(([k, v]) => `${k}: ${v}`)];
+      const lines = [e.text, e.how, e.keep, e.group, e.sub, e.quote, ...(e.facts ?? []).map(([k, v]) => `${k}: ${v}`)];
       pages.set(key, {
         key, index, tab: 'encyclopedia', title: e.name, group: c.title, art: e.art, status: e.status, state: e.state,
         lines: lines.filter((s): s is string => !!s), render: () => entryHtml(e),
@@ -224,19 +234,24 @@ export function guidePages(ui: UI, options: GuideOptions) {
   }
 
   const index = Array.from(pages.values(), page => ({
-    page, name: normalize(page.title), text: normalize([page.title, page.group, page.status, ...page.lines].join(' ')),
+    page, name: normalize(page.title),
+    text: normalize([page.title, page.group, page.status, ...page.lines, ...(page.keywords ?? [])].join(' ')),
   }));
   function search(query: string) {
     const phrase = normalize(query.trim()), terms = phrase.split(/\s+/);
     const rank = (name: string) => name === phrase ? 0 : name.startsWith(phrase) ? 1 : name.includes(phrase) ? 2 : 3;
-    const hits = index.filter(i => terms.every(term => i.text.includes(term))).sort((a, b) => rank(a.name) - rank(b.name));
+    // "Locked" shouldn't return every unlocked building in town.
+    const hits = index.filter(i => terms.every(term => term === 'locked' ? /\blocked\b/.test(i.text) : i.text.includes(term)))
+      .sort((a, b) => rank(a.name) - rank(b.name));
     const results = grouped(hits, i => i.page.group, ({ page: p }) => {
-      const line = p.lines.find(s => terms.some(term => normalize(s).includes(term))) ?? p.lines[0];
+      const line = p.lines.find(s => normalize(s).includes(phrase)) ??
+        p.lines.find(s => terms.some(term => normalize(s).includes(term))) ?? p.lines[0];
       return `<button type="button" class="guide-result" data-go="${h(p.key)}"${state(p)}>${art(p.art)}` +
         `<span><b>${marked(p.title, terms)}</b>${p.status ? `<small>${marked(p.status, terms)}</small>` : ''}` +
         (line ? `<p>${marked(line, terms)}</p>` : '') + '</span></button>';
     }, 'guide-results');
-    const empty = `<p class="guide-empty"><b>${h(fillGuide(words.noResults, { query }))}</b>${h(words.noResultsHint)}</p>`;
+    const message = fillGuide(words.noResults, { query });
+    const empty = `<p class="guide-empty"><b>${h(message.replace(/(\S{20})/gu, '$1\u200b'))}</b>${h(words.noResultsHint)}</p>`;
     return {
       html: title(words.results) + (results || empty),
       announcement: `${words.results}: ${counted(fmtInt(hits.length), hits.length, NOUNS.entry)}`,

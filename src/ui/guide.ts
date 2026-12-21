@@ -7,7 +7,7 @@ const hooks = new WeakMap<UI, GuideOptions>();
 
 export function addGuideMenu(ui: UI, options: GuideOptions = {}) {
   hooks.set(ui, options);
-  ui.addMenuItem('help', words.help, () => openHelp(ui));
+  ui.addMenuItem('help', words.help, () => openHelp(ui)).setAttribute('aria-keyshortcuts', 'h ?');
   ui.addMenuItem('layers', words.encyclopedia, () => openGuide(ui, 'encyclopedia'));
 }
 
@@ -184,7 +184,7 @@ function mount(ui: UI, dlg: HTMLElement, start: GuideTab, options: GuideOptions)
     } else return;
     e.preventDefault();
     e.stopPropagation();
-  };
+  }
   header.addEventListener('keydown', keydown);
   panel.addEventListener('keydown', keydown);
   show(here);
