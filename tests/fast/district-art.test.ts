@@ -14,6 +14,8 @@ import {
   DISTRICT_ART, DISTRICT_KEYS, STAGE, districtBuildingArt, districtIcon, districtLook, districtPlumes, districtSprite, frontFacing,
   type DistrictKey,
 } from '../../src/view/districts/index.ts';
+import { EXAMPLE_TYPES, buildDistrictTown, drawDistrictSheet, drawDistrictTown } from '../../src/view/districts/example.ts';
+import { SLICE, SPRITE } from '../../src/view/frame.ts';
 
 // The catalog's keys and footprints for the expansion's art.
 const ROSTER: Readonly<Record<DistrictKey, number>> = {
@@ -79,6 +81,7 @@ class Recorder {
   fillRect(x: number, y: number, w: number, h: number): void { this.ops++; this.box(x, y, x + w, y + h); this.fills.push(String(this.fillStyle)); }
   strokeRect(x: number, y: number, w: number, h: number): void { this.ops++; this.box(x, y, x + w, y + h); }
   clearRect(): void {}
+  fillText(): void { this.ops++; }
   drawImage(): void { this.ops++; }
   createRadialGradient(): Gradient { return new Gradient(); }
   createLinearGradient(): Gradient { return new Gradient(); }
@@ -268,3 +271,33 @@ test('plumes and fronts turn with the facing as the painter turns the model', ()
   }
   assert.ok(DISTRICT_KEYS.some((k) => DISTRICT_ART[k].plumes.some((q) => q.kind === 'smoke')), 'a smokestack to hand to the particles');
 });
+
+// ---- The working example -------------------------------------------------------------------------
+
+test('the working example draws district buildings beside a real town through the real scene, every rotation, day and night', (t) => withCanvas(() => {
+  t.mock.method(Math, 'random', () => { throw new Error('district art drew a random number'); });
+  const ex = buildDistrictTown();
+  const save = ex.town.toSave(), version = ex.town.world.version, ours = new Set(Object.values(EXAMPLE_TYPES));
+  assert.ok(ex.sites.length >= 12 && new Set(ex.sites.map((s) => DISTRICT_ART[s.key].family)).size === 4, 'every family, in several sizes');
+  for (let rot = 0; rot < 4; rot++) {
+    for (const night of [0, 1]) {
+      const list = drawDistrictTown(new Canvas().ctx as unknown as CanvasRenderingContext2D, ex, { width: 1400, height: 1000, rot, night });
+      const seen = new Set<number>();
+      for (let i = 0; i < list.count; i++) {
+        if ((list.kind[i] === SPRITE || list.kind[i] === SLICE) && lookFamily(list.key[i]) === LOOK_BUILDING) seen.add(lookType(list.key[i]));
+      }
+      for (const site of ex.sites) assert.ok(seen.has(site.record.type), `rot ${rot} night ${night}: ${site.key} is drawn`);
+      assert.ok([...seen].some((type) => !ours.has(type)), 'the ordinary town is drawn with it');
+    }
+  }
+  // Picking, the selection outline and shadows come from the district massing, turned to face the road.
+  for (const site of ex.sites) {
+    const art = DISTRICT_ART[site.key];
+    assert.equal(lookFacing(site.look), lookFacing(ex.appearance.restingLook(site.record)));
+    for (let rot = 0; rot < 4; rot++) assert.equal(ex.appearance.viewBoxes(site.record, rot).length, art.massing(site.record.variant, lookStage(site.look)).length);
+    assert.ok(ex.appearance.top(site.record) > 0 && ex.appearance.top(site.record) <= art.height + 1e-9);
+  }
+  assert.ok(drawDistrictSheet(new Canvas().ctx as unknown as CanvasRenderingContext2D, { bucket: 32 }) > 1500);
+  assert.equal(ex.town.world.version, version);
+  assert.deepEqual(ex.town.toSave(), save, 'drawing never changes the town');
+}));

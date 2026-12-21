@@ -31,8 +31,10 @@
    Nothing here reads a name from sprites.js or building-art.ts at the top level, so sprites.js
    may import this module.
 
-   WORKING EXAMPLE: example.ts draws every asset (drawDistrictSheet) and a district beside an
-   ordinary town through the real Scene, SpriteCache and CanvasBackend (drawDistrictTown). */
+   WORKING EXAMPLE: example.ts (not imported by the game) draws every asset (drawDistrictSheet)
+   and district buildings beside an ordinary town through the real Scene, SpriteCache and
+   CanvasBackend (buildDistrictTown, drawDistrictTown). Its DistrictAppearance shows the one
+   change stockArt needs: district looks go to districtBuildingArt. */
 import { LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, lookFamily, lookStage, lookType, lookVariant, makeLook } from '../../core/look.ts';
 import { rotX, rotY } from '../../core/util.js';
 import type { BuildingArt } from '../building-art.ts';
