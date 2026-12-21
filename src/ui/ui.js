@@ -20,6 +20,7 @@ import { housePicture, houseStyle } from './house-pictures.ts';
 import { MUSIC_TRACKS } from './audio.js';
 import { escapeHtml, toolName } from './markup.ts';
 import { addGuideMenu, openHelp } from './guide.ts';
+import { HELP_TOPICS, WELCOME, fillGuide, keyParts } from './guide-copy.ts';
 import { addNewsMenu, openNews, updateNewsCount } from './news-panel.ts';
 import { buildSongList, buildSongPicker, updateSongControls } from './song-list.ts';
 
@@ -479,6 +480,7 @@ export class UI {
       tab.type = 'button';
       tab.id = `tab-${g.id}`;
       tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-label', g.name);
       tab.setAttribute('aria-selected', String(g.id === group.id));
       tab.setAttribute('aria-controls', 'buildPanel');
       tab.tabIndex = g.id === group.id ? 0 : -1;
@@ -691,7 +693,9 @@ export class UI {
   }
 
   showGroupTooltip(g, btn) {
-    const names = g.id === 'farms' ? 'Crop, livestock and sheep farms in three sizes.' : g.tools.map(toolName).join(', ');
+    const names = g.id === 'farms'
+      ? Array.from(new Set(g.tools.map(t => FARM_NAMES[BUILDINGS[t.building].focus]))).join(', ') + ' \u00b7 ' + Object.values(FARM_SIZES).join(', ')
+      : g.tools.map(toolName).join(', ');
     this.showTip(`<div class="tt-head"><b>${escapeHtml(g.name)}</b></div><div>${escapeHtml(names)}</div><div class="muted">${escapeHtml(g.header)}</div>`, btn);
   }
 
@@ -979,7 +983,7 @@ export class UI {
     const converted = def.kind === 'outcome', farm = def.kind === 'farm' || converted;
     const house = b.type === BT.HOUSE && !!b.house;
     const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}`
-      : farm ? `${converted ? 'Formerly Sheep Farm' : 'Farms'} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
+      : farm ? `${converted ? 'Formerly Sheep Farm' : GROUPS.farms.name} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
       : `${card.category} \u00b7 ${card.pollution}`;
     const description = converted && def.outcome === 'studio' && this.game.music.playlist.length === MUSIC_TRACKS.length
       ? 'All available songs are unlocked.' : card.does;
@@ -1198,54 +1202,71 @@ export class UI {
 
   /**
    * Mount into the empty dialog and optionally return its initial focus target.
-   * Without one, keep the usual primary button or first button focus.
+   * Without one, focus the top of the dialog, not a button below the fold.
    * @param {string} kind
    * @param {(dialog: HTMLElement) => HTMLElement | null | void} mount
    * @param {HTMLElement | null} [returnFocus]
    */
   openContentDialog(kind, mount, returnFocus = null) {
+    const modal = this.$('modal');
+    let trigger = document.activeElement;
+    if (modal.contains(trigger)) trigger = this.dialogReturnFocus;
+    if (this.$('flyout').contains(trigger)) trigger = this.anchor;
+    if (kind === 'news' || kind === 'newcity' || this.$('menu').contains(trigger)) trigger = this.$('btnMenu');
+    this.dialogReturnFocus = returnFocus ?? (trigger === document.body ? null : trigger);
     this.closePopups();
-    const modal = this.$('modal'), dlg = this.$('dialog');
     this.game.modalOpen = true;
     this.game.cancelDrag();
-    this.dialogReturnFocus = returnFocus;
-    dlg.replaceChildren();
+    this.game.input?.keys.clear();
+    // A new root also retires panel-specific listeners, scroll state, classes and ARIA.
+    const dlg = document.createElement('div');
+    dlg.id = 'dialog';
+    dlg.className = 'dialog panel';
+    dlg.setAttribute('role', 'dialog');
+    dlg.setAttribute('aria-modal', 'true');
+    dlg.tabIndex = -1;
     dlg.dataset.kind = kind;
+    modal.replaceChildren(dlg);
     const initial = mount(dlg);
+    const heading = dlg.querySelector('h2');
+    if (heading && !dlg.hasAttribute('aria-label') && !dlg.hasAttribute('aria-labelledby')) {
+      heading.id ||= 'dialogTitle';
+      dlg.setAttribute('aria-labelledby', heading.id);
+    }
+    if (!this.modalBackground) {
+      this.modalBackground = [...document.body.children].filter(el => el !== modal && !el.inert && !el.matches('script, noscript'));
+      for (const el of this.modalBackground) el.inert = true;
+    }
     modal.classList.remove('hidden');
     dlg.querySelectorAll('[data-act="close"]').forEach(b => b.addEventListener('click', () => this.closeModal()));
-    if (initial instanceof HTMLElement && dlg.contains(initial)) {
-      dlg.scrollTop = 0;
-      initial.focus();
-      if (document.activeElement === initial) return;
-    }
-    const focusable = dlg.querySelector('.primary') || dlg.querySelector('button');
-    if (focusable) focusable.focus();
+    dlg.scrollTop = 0;
+    if (initial instanceof HTMLElement && dlg.contains(initial)) initial.focus({ preventScroll: true });
+    if (!initial || document.activeElement !== initial) dlg.focus({ preventScroll: true });
   }
 
   closeModal() {
     const modal = this.$('modal');
-    const target = this.dialogReturnFocus ?? (this.$('dialog').dataset.kind === 'news' ? this.$('btnMenu') : null);
+    const target = this.dialogReturnFocus;
     this.dialogReturnFocus = null;
     modal.classList.add('hidden');
+    if (this.modalBackground) for (const el of this.modalBackground) el.inert = false;
+    this.modalBackground = null;
     this.game.modalOpen = false;
     if (target instanceof HTMLElement && target.isConnected && !modal.contains(target)) target.focus({ preventScroll: true });
     if (this.game.settings.sound) this.game.sfx.ensure();
   }
 
   welcomeHtml() {
+    // Keep the short opening sentence of each First steps tip. The Guide has the rest.
+    const tips = HELP_TOPICS.find(t => t.id === WELCOME.tips).sections.filter(s => s.kind === 'text')
+      .map(s => `<li><b>${escapeHtml(s.heading)}.</b> ${escapeHtml(s.text.split(/(?<=\.) /, 1)[0])}</li>`).join('');
+    const footer = keyParts(WELCOME.footer).map(p => p.key ? `<kbd>${escapeHtml(p.text)}</kbd>` : escapeHtml(p.text)).join('');
     return `
-      <h2>Welcome to ${GAME_TITLE}</h2>
-      <p>A tiny city-building sandbox. Shape the hills, lay roads and fill your town with homes, shops and workplaces.</p>
-      <ul class="tips">
-        <li><b>Roads first.</b> Buildings need a road alongside before anyone moves in.</li>
-        <li><b>Homes need jobs</b> on the same road network. Click a demand bar to build.</li>
-        <li><b>Try a Sheep Farm.</b> Connect it to homes and a Shop, then watch what the flock brings back.</li>
-        <li><b>Keep people happy</b> with parks, shops and civic buildings. Keep factories and jammed roads away from homes.</li>
-        <li><b>Police and fire stations</b> keep crime down and put out fires.</li>
-      </ul>
-      <p class="muted">Drag with the Select tool or the right mouse button to move around, scroll or pinch to zoom, and press <kbd>Q</kbd> <kbd>E</kbd> to turn the view. Press <kbd>H</kbd> for all controls.</p>
-      <div class="actions"><button type="button" class="primary" data-act="close">Start building</button></div>`;
+      <h2>${escapeHtml(fillGuide(WELCOME.title, { gameTitle: GAME_TITLE }))}</h2>
+      <p>${escapeHtml(WELCOME.lead)}</p>
+      <ul class="tips">${tips}</ul>
+      <p class="muted">${footer}</p>
+      <div class="actions"><button type="button" class="primary" data-act="close">${escapeHtml(WELCOME.start)}</button></div>`;
   }
 
   // At startup, when the saved city couldn't be opened: it is kept, and this town isn't saved over it.

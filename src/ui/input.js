@@ -72,6 +72,7 @@ export class Input {
   }
 
   onMove(e) {
+    if (this.game.modalOpen) return;
     const p = this.pos(e);
     if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, p);
     if (this.mode === 'pinch') {
@@ -99,6 +100,7 @@ export class Input {
   onUp(e) {
     const p = this.pos(e);
     this.pointers.delete(e.pointerId);
+    if (this.game.modalOpen) { this.mode = null; return; }
     if (this.mode === 'pinch') {
       this.mode = this.pointers.size ? 'ignore' : null;
       return;
@@ -124,13 +126,13 @@ export class Input {
   }
 
   onKeyDown(e) {
+    if (e.defaultPrevented) return;
     const t = e.target, tag = (t && t.tagName) || '';
     const game = this.game, key = e.key, lower = key.toLowerCase();
     if (game.modalOpen) {
       if (key === 'Escape') game.ui.closeModal();
       return;
     }
-    if (e.defaultPrevented) return;
     // Shortcuts work everywhere except while typing. Space still toggles a focused menu switch, and
     // the arrow, Home, End and Page keys still move a focused volume slider.
     const type = tag === 'INPUT' ? t.type : '';
