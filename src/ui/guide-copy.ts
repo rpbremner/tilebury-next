@@ -738,7 +738,7 @@ export const DATA_VIEW_TEXT: Readonly<Record<DataViewId, string>> = {
   crime: 'Colors buildings and roads by the crime around them.',
   police: 'Colors the land by police cover from staffed stations.',
   fire: 'Colors the land by fire cover from staffed stations.',
-  happy: 'Colors homes by how happy their residents are.',
+  happy: 'Colors the homes themselves. Red marks low happiness and blue marks the happiest homes. Select a home to see what affects it.',
   smoke: 'Shows the smoke over the land from every Factory, even one with no workers, and from each Cement Works while it works. Each home shows the smoke it gets, and darker red means more.',
 };
 

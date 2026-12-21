@@ -137,7 +137,7 @@ export const OVERLAY_ENDS = {
   crime: ['Safe', 'High crime'],
   police: ['No cover', 'Full cover'],
   fire: ['No cover', 'Full cover'],
-  happy: ['Unhappy', 'Happy'],
+  happy: ['0% Unhappy', '100% Happy'],
   smoke: ['No smoke', 'Heavy smoke'],
 };
 
@@ -916,7 +916,8 @@ export class UI {
     lg.classList.toggle('hidden', !on);
     if (on) {
       const ends = OVERLAY_ENDS[id] || ['Low', 'High'];
-      lg.innerHTML = `<b>${escapeHtml(o.name)}</b><i class="lg-bar" style="background:${overlayGradient(id)}"></i>` +
+      const title = id === 'happy' ? 'Happiness by home' : o.name;
+      lg.innerHTML = `<b>${escapeHtml(title)}</b><i class="lg-bar" style="background:${overlayGradient(id)}"></i>` +
         `<span class="lg-ends"><span>${ends[0]}</span><span>${ends[1]}</span></span>`;
     }
     this.refreshFlyout();

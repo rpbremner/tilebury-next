@@ -46,7 +46,10 @@ export function streetDelays(seed: number, tile: number) {
     const roll = hash01(tile, tag, seed);
     return roll < 2 / 3 ? earliest + Math.floor(roll * 1.5 * span) : Infinity;
   }
-  return { complaints: wait(0x464f524d, 6, 14), lofts: wait(0x4c4f4654, 12, 19) };
+  // Retire the earliest appointments instead of bunching them up on a new
+  // opening day. Later dates, completed visits and the artists' draw stay put.
+  const counter = wait(0x464f524d, 6, 14);
+  return { complaints: counter < 10 ? Infinity : counter, lofts: wait(0x4c4f4654, 12, 19) };
 }
 
 export function working(b: Building, figures: TownFigures): boolean {

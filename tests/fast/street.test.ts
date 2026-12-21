@@ -99,7 +99,9 @@ test('overlapping plumes cannot award two lofts or two months of Culture to the 
 test('one factory can get either, both or neither story; no fresh roll on load', () => {
   const { town } = factoryRow('sandbox');
   const start = town.toSave();
-  for (const [seed, complaints, lofts] of [[0, 0, 1], [3, 1, 0], [13, 0, 0], [243, 1, 1]]) {
+  // Seed 3's early complaint no longer opens. Seed 6 still gets a later
+  // counter without artists; seed 4 keeps its artists without an early line.
+  for (const [seed, complaints, lofts] of [[0, 0, 1], [3, 0, 0], [4, 0, 1], [6, 1, 0], [13, 0, 0], [243, 1, 1]]) {
     town.fromSave({ ...start, world: { ...start.world, seed } });
     advance(town, 9 * TICKS_PER_MONTH);
     town.fromSave(town.toSave());
