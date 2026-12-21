@@ -5,6 +5,7 @@
 import { clamp, smoothstep } from './core/util.js';
 import { BUILDINGS, GAME_TITLE, OVERLAYS, SPEEDS, TOOL_BY_ID } from './core/config.js';
 import { buildingLock } from './core/catalog.ts';
+import { headline } from './core/news.ts';
 import { Town } from './core/town.ts';
 import { Renderer } from './view/render.js';
 import { Particles } from './view/particles.js';
@@ -14,6 +15,7 @@ import { StreetDriver } from './view/street/driver.ts';
 import { HOUSE_ROLLOUT_3_4, HouseDriver } from './view/houses/house-sprites.ts';
 import { MUSIC_TRACKS, Music, Sfx, volumeGain } from './ui/audio.js';
 import { Input } from './ui/input.js';
+import { hasPlace, reportedSite } from './ui/news-report.ts';
 import { UI } from './ui/ui.js';
 import { SETTINGS_KEY, SaveSlot } from './storage.ts';
 
@@ -122,8 +124,12 @@ class Game {
 
   // What the town reports, shown and played at once.
   onTownEvent(e) {
+    // Some reports are immediately echoed as plain toasts. The dock now
+    // announces them; keep the alarm sounds and all other tool/game alerts.
+    const report = this.lastReport;
+    this.lastReport = e.type === 'news' ? e.item : null;
     switch (e.type) {
-      case 'toast': if (this.ui) this.ui.toast(e.text, e.kind); break;
+      case 'toast': if (this.ui && (!report || e.text !== headline(report, this.cityName))) this.ui.toast(e.text, e.kind); break;
       case 'sound': this.sfx.play(e.name); break;
       case 'burst': this.particles.burst(e.building, e.count, e.kind); break;
       case 'burstTile': this.particles.burstTile(e.x, e.y, e.count); break;
@@ -144,7 +150,7 @@ class Game {
       }
       case 'news':
         this.markUnsaved();
-        this.ui?.updateNewsCount();
+        this.ui?.news.update();
         if (e.item.kind === 'trade') this.ui?.queueTrade(e);
         break;
       case 'changed':
@@ -258,6 +264,8 @@ class Game {
       r.setZoomNow(40);
       r.centerOn(this.world.n / 2, this.world.n / 2);
     }
+    this.ui?.clearFarmNotices();
+    this.ui?.news.update();
     return opened;
   }
 
@@ -357,8 +365,9 @@ class Game {
   }
 
   escape() {
-    if (this.ui.closePopups()) return;
+    if (this.ui.closePopups(false)) return;
     if (this.drag) { this.cancelDrag(); return; }
+    if (this.ui.news.escape()) return;
     if (this.selectedId) { this.select(0); return; }
     this.setTool('inspect');
   }
@@ -437,17 +446,22 @@ class Game {
 
   // ---- Selection -----------------------------------------------------------
 
-  jumpToNews({ x, y, siteId }) {
-    const b = this.world.buildingAt(x, y);
-    const sameSite = b && b.id === siteId;
+  jumpToNews(spot) {
+    // City Statistics shares the site check, but isn't a report in the log.
+    if (this.modalOpen || !hasPlace(this.world, spot)) return;
+    if ('id' in spot && !this.town.news.items.includes(spot)) return;
+    const b = reportedSite(this.world, spot);
+    this.input.keys.clear();
     this.setHover(null, null);
     this.setTool('inspect');
+    this.select(b ? b.id : 0);
+    const x = b ? b.x + b.size / 2 : spot.x + 0.5, y = b ? b.y + b.size / 2 : spot.y + 0.5;
+    if ('id' in spot) return this.ui.news.camera.visit(x, y);
+    this.ui.news.leave();
     const r = this.renderer;
     r.zoomFocus = null;
-    if (sameSite) r.centerOn(b.x + b.size / 2, b.y + b.size / 2);
-    else r.centerOn(x + 0.5, y + 0.5);
+    r.centerOn(x, y);
     r.clampCamera();
-    this.select(sameSite ? b.id : 0);
   }
 
   clickAt(screen, w) {
@@ -475,6 +489,7 @@ class Game {
 
   update(dt) {
     this.input.update(dt);
+    this.ui.news.camera.advance(dt);
     this.music.update(dt);
     const speed = this.modalOpen ? 0 : SPEEDS[this.speedIndex];
     this.town.update(dt, speed);

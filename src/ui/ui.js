@@ -27,7 +27,7 @@ import { addGuideMenu, openHelp } from './guide.ts';
 import { CITY_STATISTICS, HELP_TOPICS, WELCOME, fillGuide, keyParts } from './guide-copy.ts';
 import { openCityStatistics } from './city-statistics.ts';
 import { happinessTone } from './statistics-markup.ts';
-import { addNewsMenu, openNews, updateNewsCount } from './news-panel.ts';
+import { mountNews } from './news-panel.ts';
 import { buildSongList, buildSongPicker, updateSongControls } from './song-list.ts';
 
 const ICONS = {
@@ -166,6 +166,7 @@ export class UI {
     this.buildToolbar();
     this.buildControls();
     this.buildMenu();
+    this.news = mountNews(this, svgIcon);
     this.setupMinimap();
     this.applySettings();
     this.onOverlayChanged();
@@ -183,6 +184,7 @@ export class UI {
     const layout = () => {
       const bottom = Math.max(this.$('hud').getBoundingClientRect().bottom, this.$('controls').getBoundingClientRect().bottom);
       document.body.style.setProperty('--panel-top', `${Math.ceil(bottom) + 6}px`);
+      this.news.camera.layout();
       if (this.flyout) this.positionFlyout();
     };
     // The HUD can wrap onto a second line as the city grows.
@@ -287,6 +289,7 @@ export class UI {
 
   update() {
     const game = this.game, s = game.sim.figures;
+    this.news.update();
     this.cityHistory.sample();
     if (this.statisticsMap && (this.statisticsMap.world !== game.world || this.statisticsMap.version !== game.world.version)) {
       this.statisticsMap = null;
@@ -693,17 +696,19 @@ export class UI {
     }
   }
 
-  // Closes any open flyout or menu; true if something was open.
-  closePopups() {
+  // Input consumes a touch or pen gesture that dismisses a panel, before
+  // it can place or demolish anything. A modal instead keeps News inert.
+  closePopups(includeNews = true) {
     let closed = this.closeFlyout();
     if (!this.$('menu').classList.contains('hidden')) { this.toggleMenu(false); closed = true; }
     this.hideTooltip();
-    return closed;
+    return closed || (includeNews && this.news.escape());
   }
 
   onDocumentPointer(e) {
     this.lastPointer = e.pointerType;
     const t = e.target, menu = this.$('menu');
+    if (t === this.$('view') || t === this.$('minimap')) this.news.camera.stop();
     if (!menu.classList.contains('hidden') && !menu.contains(t) && !this.$('btnMenu').contains(t)) this.toggleMenu(false);
     if (this.flyout && !this.$('flyout').contains(t) && !t.closest('.cat')) this.closeFlyout();
   }
@@ -739,6 +744,7 @@ export class UI {
   onToolChanged() {
     this.statisticsMap = null;
     const game = this.game, tool = TOOL_BY_ID[game.tool];
+    if (game.tool !== 'inspect') this.news.leave();
     for (const [id, btn] of this.toolButtons) {
       const on = id === game.tool;
       btn.classList.toggle('active', on);
@@ -860,7 +866,6 @@ export class UI {
 
   buildMenu() {
     const menu = this.$('menu');
-    addNewsMenu(this);
     this.addMenuItem('plus', 'New city\u2026', () => this.openModal('newcity'));
     this.addMenuItem('save', 'Save now', () => this.game.saveNow());
     this.addMenuItem('camera', 'Screenshot', () => this.game.screenshot());
@@ -906,10 +911,7 @@ export class UI {
   toggleMenu(force) {
     const menu = this.$('menu');
     const open = force === undefined ? menu.classList.contains('hidden') : force;
-    if (open) {
-      this.closeFlyout();
-      this.updateNewsCount();
-    }
+    if (open) this.closeFlyout();
     menu.classList.toggle('hidden', !open);
     this.$('btnMenu').setAttribute('aria-expanded', open ? 'true' : 'false');
   }
@@ -954,15 +956,23 @@ export class UI {
   }
 
   clearFarmNotices() {
+    this.pendingTrades.clear();
+    this.showingRelease = false;
+    this.dismissTradeNotice();
+  }
+
+  // Opening News can dismiss the ordinary slip, never a pending trip or
+  // the Studio's announcement (the report doesn't know which song it earned).
+  dismissTradeNotice() {
+    if (this.showingRelease) return;
     clearTimeout(this.noticeTimer);
     this.noticeTimer = null;
-    this.pendingTrades.clear();
     this.$('farmNotice').replaceChildren();
   }
 
   revealTrade() {
     const game = this.game;
-    if (!this.pendingTrades.size || this.noticeTimer !== null || game.modalOpen) return;
+    if (!this.pendingTrades.size || this.noticeTimer !== null || game.modalOpen || this.news.coversNotice()) return;
     for (const [id, { report, site, song }] of this.pendingTrades) {
       if (game.world.buildings.get(id) !== site) { this.pendingTrades.delete(id); continue; }
       if (game.farms.awaitingReveal(id)) continue;
@@ -979,9 +989,11 @@ export class UI {
         ${song ? `<b>Unlocked: ${escapeHtml(song.name)} \u00b7 ${escapeHtml(song.genre)}</b>` : ''}
         ${changed ? `<b>Last trade: ${escapeHtml(report.title)}</b>` : ''}</div></div>`;
       if (changed && def.outcome === 'lab') game.sfx.play('lab');
+      this.showingRelease = !!song;
       this.noticeTimer = setTimeout(() => {
         box.replaceChildren();
         this.noticeTimer = null;
+        this.showingRelease = false;
       }, changed ? 8000 : 5800);
       break;
     }
@@ -1019,7 +1031,12 @@ export class UI {
   showInspector(b) {
     this.statisticsMap = null;
     const panel = this.$('inspector');
-    if (!b) { panel.classList.add('hidden'); this.inspected = null; return; }
+    if (!b) {
+      panel.classList.add('hidden');
+      this.inspected = null;
+      this.news.camera.layout();
+      return;
+    }
     const def = BUILDINGS[b.type], card = buildingCard(def), ruins = b.type === BT.RUINS;
     const converted = def.kind === 'outcome', farm = def.kind === 'farm' || converted;
     const house = b.type === BT.HOUSE && !!b.house;
@@ -1048,6 +1065,7 @@ export class UI {
         <button type="button" class="danger" id="inspDemolish">${svgIcon('trash')}<span>${ruins ? 'Clear ruins' : 'Demolish'}</span></button>
       </div>`;
     panel.classList.remove('hidden');
+    this.news.inspectorOpened();
     this.$('inspClose').addEventListener('click', () => this.game.select(0));
     this.$('inspDemolish').addEventListener('click', () => this.game.demolishSelected());
     this.shown.insp = null;
@@ -1229,10 +1247,6 @@ export class UI {
 
   // ---- Dialogs -----------------------------------------------------------
 
-  updateNewsCount() {
-    updateNewsCount(this);
-  }
-
   /** @param {import('./guide-copy.ts').StatsTabId} tab @param {HTMLElement | null} [returnFocus] */
   openCityStatistics(tab, returnFocus = null) {
     openCityStatistics(this, tab, returnFocus, svgIcon);
@@ -1248,7 +1262,6 @@ export class UI {
 
   openModal(kind) {
     if (kind === 'help') return openHelp(this);
-    if (kind === 'news') return openNews(this);
     this.openContentDialog(kind, dlg => {
       if (kind === 'welcome') dlg.innerHTML = this.welcomeHtml();
       else if (kind === 'kept') dlg.innerHTML = this.keptHtml();
@@ -1271,9 +1284,9 @@ export class UI {
     let trigger = document.activeElement;
     if (modal.contains(trigger)) trigger = this.dialogReturnFocus;
     if (this.$('flyout').contains(trigger)) trigger = this.anchor;
-    if (kind === 'news' || kind === 'newcity' || this.$('menu').contains(trigger)) trigger = this.$('btnMenu');
+    if (kind === 'newcity' || this.$('menu').contains(trigger)) trigger = this.$('btnMenu');
     this.dialogReturnFocus = returnFocus ?? (trigger === document.body ? null : trigger);
-    this.closePopups();
+    this.closePopups(false);
     this.game.modalOpen = true;
     this.game.cancelDrag();
     this.game.input?.keys.clear();

@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/guide.css">
   <link rel="stylesheet" href="css/city-statistics.css">
+  <link rel="stylesheet" href="css/broadcast.css">
 </head>
 <body>
   <canvas id="view" aria-label="City map"></canvas>
@@ -50,6 +51,40 @@
   <div id="tooltip" class="hidden" role="tooltip"></div>
   <div id="cursorLabel" class="hidden"></div>
   <aside id="inspector" class="panel hidden" aria-live="polite"></aside>
+  <section id="newsDock" class="news-dock" data-stage="pill" data-channel="3">
+    <div class="news-bar panel">
+      <div class="news-channels" role="radiogroup">
+        <button type="button" class="news-ch" role="radio" data-channel="3"></button>
+        <button type="button" class="news-ch" role="radio" data-channel="6"></button>
+      </div>
+      <button type="button" class="news-open" aria-expanded="false" aria-controls="newsCard">
+        <span></span><span class="news-unread" aria-live="polite"></span>
+      </button>
+      <button type="button" class="news-return" hidden><span></span></button>
+    </div>
+    <article class="news-card panel" id="newsCard" aria-labelledby="newsStation">
+      <header class="news-head">
+        <p class="news-station" id="newsStation"><b></b><small></small></p>
+        <button type="button" class="news-feed-toggle" aria-expanded="false" aria-controls="newsFeed"></button>
+        <button type="button" class="icon-btn news-close"></button>
+      </header>
+      <div class="news-story" aria-live="polite" tabindex="0">
+        <h3 class="news-headline" id="newsHeadline"></h3>
+        <p class="news-desk"></p>
+        <small class="muted" hidden></small>
+      </div>
+      <footer class="news-foot">
+        <div class="news-step">
+          <button type="button" class="icon-btn"></button>
+          <span class="news-pos"></span>
+          <button type="button" class="icon-btn"></button>
+        </div>
+        <button type="button" class="news-jump" aria-describedby="newsHeadline" aria-keyshortcuts="j"></button>
+      </footer>
+      <ol class="news-feed" id="newsFeed"></ol>
+      <p class="news-empty"></p>
+    </article>
+  </section>
   <div id="legend" class="panel hidden"></div>
   <div id="minimapPanel" class="panel"><canvas id="minimap" aria-label="Minimap: click to jump"></canvas></div>
   <div id="farmNotice" role="status" aria-atomic="true"></div>
