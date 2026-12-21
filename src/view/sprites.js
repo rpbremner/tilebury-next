@@ -1079,7 +1079,9 @@ const TREE_LAYOUTS = {
   4: [[[0.27, 0.27], [0.73, 0.3], [0.3, 0.72], [0.72, 0.72]], [[0.5, 0.22], [0.22, 0.5], [0.78, 0.52], [0.5, 0.8]]],
 };
 
-export function drawTreeCluster(p, deco) {
+// The trees of a tile's tree cluster (a tree deco value), back to front: [x, y, kind, scale, salt]
+// in the tile's own coordinates.
+export function treeCluster(deco) {
   const { count, species, layout } = decodeTreeDeco(deco);
   const pts = TREE_LAYOUTS[count][layout].map(([x, y], i) => {
     const jx = (hash01(deco, i, 101) - 0.5) * 0.1, jy = (hash01(deco, i, 202) - 0.5) * 0.1;
@@ -1089,6 +1091,11 @@ export function drawTreeCluster(p, deco) {
     return [x + jx, y + jy, kind, s, deco * 10 + i];
   });
   pts.sort((a, b) => (a[0] + a[1]) - (b[0] + b[1]));
+  return pts;
+}
+
+export function drawTreeCluster(p, deco) {
+  const pts = treeCluster(deco);
   for (const t of pts) p.shadowDisc(t[0], t[1], t[2] === 0 ? 0.13 * t[3] : 0.16 * t[3], 0.75 * t[3]);
   for (const t of pts) p.tree(t[0], t[1], t[2], t[3], t[4]);
 }

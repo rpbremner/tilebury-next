@@ -273,6 +273,7 @@ export const SPORTS_FIELD = defineDistrict({
 
 const TRAIL = [2.0, 3.97, 2.0, 3.3, 1.25, 2.85, 0.95, 2.0, 1.35, 1.15, 2.35, 0.85, 3.15, 1.45, 3.1, 2.5, 2.0, 3.3];
 const POND = { x: 2.15, y: 1.95, r: 0.42 };
+const SHELTER = [0.45, 3.0, 0.62, 0.46] as const;
 
 function nearTrail(x: number, y: number, d: number): boolean {
   for (let k = 0; k + 3 < TRAIL.length; k += 2) {
@@ -281,6 +282,16 @@ function nearTrail(x: number, y: number, d: number): boolean {
     if (Math.hypot(x - (x0 + (x1 - x0) * t), y - (y0 + (y1 - y0) * t)) < d) return true;
   }
   return false;
+}
+
+// Whether a tree can stand at (x, y) in the woods: clear of the trail, the pond, the shelter, the
+// trailhead, the rocks and the lamp, and of the topiary while the gardener is at it (the event).
+export function woodlandRoom(x: number, y: number, gardener: boolean): boolean {
+  const [sx, sy, sw, sd] = SHELTER;
+  return !nearTrail(x, y, 0.2) && Math.hypot(x - POND.x, y - POND.y) > POND.r + 0.17
+    && !(x > sx - 0.15 && x < sx + sw + 0.15 && y > sy - 0.15 && y < sy + sd + 0.15) && !(x > 1.55 && x < 2.6 && y > 3.3)
+    && !(gardener && x > 2.65 && y > 2.85) && Math.hypot(x - 0.7, y - 1.55) > 0.2 && Math.hypot(x - 2.75, y - 0.55) > 0.2
+    && Math.hypot(x - 3.5, y - 2.9) > 0.22 && Math.hypot(x - 1.32, y - 2.45) > 0.16;
 }
 
 // A topiary factory: a hedge clipped into a sawtooth shed with a hedge chimney.
@@ -321,7 +332,7 @@ function woodlandPark(m: DistrictModel, v: number, st: Stage): void {
   bench(m, 1.72, 3.42, false);
   lampPost(m, 1.32, 2.45, 0.3);
   // The picnic shelter.
-  const [sx, sy, sw, sd] = [0.45, 3.0, 0.62, 0.46];
+  const [sx, sy, sw, sd] = SHELTER;
   m.add(sx - 0.03, sy - 0.03, 0, sx + sw + 0.03, sy + sd + 0.03, 0.5, (p) => {
     p.flat(sx, sy, 0.006, sw, sd, p.col('#c9bfa8'));
     for (const [tx, ty] of [[sx + 0.16, sy + 0.23], [sx + 0.46, sy + 0.23]]) {
@@ -359,14 +370,10 @@ function woodlandPark(m: DistrictModel, v: number, st: Stage): void {
   }
   // The woods: seeded trees clear of the trail, the pond, the shelter, the trailhead and the edges.
   const gardener = st.event;
-  const clear = (x: number, y: number) => !nearTrail(x, y, 0.2) && Math.hypot(x - POND.x, y - POND.y) > POND.r + 0.17
-    && !(x > sx - 0.15 && x < sx + sw + 0.15 && y > sy - 0.15 && y < sy + sd + 0.15) && !(x > 1.55 && x < 2.6 && y > 3.3)
-    && !(gardener && x > 2.65 && y > 2.85) && Math.hypot(x - 0.7, y - 1.55) > 0.2 && Math.hypot(x - 2.75, y - 0.55) > 0.2
-    && Math.hypot(x - 3.5, y - 2.9) > 0.22 && Math.hypot(x - 1.32, y - 2.45) > 0.16;
   const trees: [number, number, number, number][] = [];
   for (let k = 0; trees.length < 34 && k < 900; k++) {
     const x = 0.14 + hash01(k, 1, 77 + v) * 3.72, y = 0.14 + hash01(k, 2, 77 + v) * 3.72;
-    if (!clear(x, y) || trees.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 0.27)) continue;
+    if (!woodlandRoom(x, y, gardener) || trees.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 0.27)) continue;
     const kind = [0, 0, 1, 1, 1, 3, 2][hashInt(k, 3, 9 + v) % 7], s = 0.8 + hash01(k, 4, 5) * 0.32;
     trees.push([x, y, kind, s]);
   }

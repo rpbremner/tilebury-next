@@ -5,6 +5,7 @@ import { buildingLook, lookFacing, lookFamily, lookLevel, lookStage, lookType, l
 import { Town, type Building } from '../../src/core/town.ts';
 import { BuildingAppearance } from '../../src/view/appearance.ts';
 import type { BuildingTreatment } from '../../src/view/building-art.ts';
+import { withArt } from '../../src/view/building-art.ts';
 import { frontFacing, STAGE as DISTRICT_STAGE } from '../../src/view/districts/index.ts';
 import { withStage } from '../../src/view/districts/driver.ts';
 import { FarmDriver } from '../../src/view/farms/farm-driver.ts';
@@ -58,11 +59,14 @@ test('District Row: the real tools, ghosts, placed models and reopened town agre
     assert.ok(town.commit(drag));
     const b = w.buildingAt(x, y);
     // The ghost's model, turned the same way. With no operation quoted yet, a site that needs
-    // staff stays closed until it has some.
-    const placed = withStage(ghost, 'jobs' in def ? DISTRICT_STAGE.CLOSED : DISTRICT_STAGE.OPEN);
-    assert.equal(appearance.frameLook(b), placed);
-    assert.equal(appearance.restingLook(b), placed);
-    looks.set(b.id, placed);
+    // staff stays closed until it has some. The woods keep the trees planted here, in a grove
+    // model of their own.
+    const placed = withStage(ghost, 'jobs' in def ? DISTRICT_STAGE.CLOSED : DISTRICT_STAGE.OPEN), frame = appearance.frameLook(b);
+    assert.equal(withArt(frame, lookType(placed)), placed);
+    if (type === BT.WOODLAND_PARK) assert.ok(lookType(frame) > 64, 'a grove of the kept trees');
+    else assert.equal(frame, placed);
+    assert.equal(appearance.restingLook(b), frame);
+    looks.set(b.id, frame);
   }
   const shop = w.buildingAt(28, 23), version = w.version;
   appearance.beginGround();

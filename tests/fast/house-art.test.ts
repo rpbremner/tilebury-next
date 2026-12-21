@@ -8,13 +8,15 @@ import {
 } from '../../src/core/look.ts';
 import { paintModel, spriteLayout } from '../../src/view/sprites.js';
 import { HouseModel, orderHouseParts, type HousePart } from '../../src/view/houses/house-parts.ts';
+import { Town } from '../../src/core/town.ts';
+import { Errands } from '../../src/view/street/routes.ts';
 import {
   CLASSIC_HOUSE_VARIANTS, HOUSE_PALETTES, HOUSE_ROLLOUT_3_4, HOUSE_ROLLOUT_3_7,
   HOUSE_SPRITE_HEIGHTS, HOUSE_VARIANTS, HouseDriver,
   buildHouseModel, houseHeight, houseLook, houseMassing, houseRoadFacing,
   houseShadowShapes, houseTop, houseViewBoxes, ownsHouseLook, paintHouseModel, type HouseSite,
 } from '../../src/view/houses/house-sprites.ts';
-import { marketStreet, use } from './lib/towns.ts';
+import { findSite, marketStreet, use } from './lib/towns.ts';
 
 function isChimneyPart(p: HousePart): boolean {
   const w = p.x1 - p.x0, d = p.y1 - p.y0;
@@ -288,4 +290,26 @@ test('houseRoadFacing turns the front door toward an adjacent street', () => {
   assert.equal(houseRoadFacing(5, 5, () => false), 0);                  // no road -> south default
   // A corner House faces north rather than west, as the street's doors do (lofts' artists).
   assert.equal(houseRoadFacing(5, 5, (x, y) => (x === 5 && y === 4) || (x === 4 && y === 5)), 2);
+});
+
+test('a House beside a disconnected stub faces the street of its own road network, as its ghost and artists do', () => {
+  const town = new Town({ settings: { fires: false, dayNight: false } });
+  town.newCity({ name: 'Stub Street', size: 'small', style: 'island', relief: 'flat', mode: 'sandbox', seed: 243, year: 2031 });
+  const { x, y } = findSite(town, 9, 5), hx = x + 4, hy = y + 2, w = town.world;
+  assert.ok(use(town, 'road', x, hy - 1, x + 8, hy - 1));  // the street, north of the lot
+  assert.ok(use(town, 'road', hx, hy + 1));                 // a stub to the south, joined to nothing
+  const houses = new HouseDriver({ get world() { return town.world; }, get clock() { return town.clock; }, sim: town.sim }, HOUSE_ROLLOUT_3_7);
+  const ghost = houses.ghostLook(BT.HOUSE, hx, hy, 3);
+  assert.ok(use(town, 'house', hx, hy));
+  const home = w.buildingAt(hx, hy), faced = (look: number) => (lookFacing(look) + 2) & 3;
+  assert.equal(home.comp, town.sim.comp![w.idx(hx, hy - 1)], 'the town puts it on the street, not the stub');
+  assert.equal(faced(houses.look(home)), 0, 'its front faces north, to the street');
+  assert.equal(lookFacing(ghost), lookFacing(houses.look(home)), 'as the ghost showed');
+  assert.ok(new Errands(town).walk(home)!.points[0][1] < hy, 'its artists leave by the same door');
+  // Joining the stub to the street makes both its own: the south side comes first again.
+  assert.ok(use(town, 'road', hx + 1, hy + 1, hx + 5, hy + 1) && use(town, 'road', hx + 5, hy, hx + 5, hy - 1));
+  assert.equal(faced(houses.look(home)), 2);
+  assert.ok(new Errands(town).walk(home)!.points[0][1] > hy + 0.5);
+  // A host without the town's networks keeps the first street in the doors' order.
+  assert.equal(faced(new HouseDriver({ get world() { return town.world; } }, HOUSE_ROLLOUT_3_7).look(home)), 2);
 });

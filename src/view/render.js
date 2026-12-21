@@ -77,6 +77,16 @@ const GROUND_CHUNK = 32;  // view tiles per side of a block of cached ground out
 const GROUND_BUDGET = 2;  // ground images per frame before deferring optional work
 const OVERLAY_BUDGET = 4; // data-view tiles brought up to date per frame
 const NIGHT_FULL = Math.round(NIGHT_MIX * 64) / 64;  // night tint at full night, as render() rounds it
+// Homes marked on the map (see drawHighlights): those a building about to be placed would reach,
+// those it would reach for the first time, and those a City Statistics map link lists. At most
+// HIGHLIGHT_CAP are marked.
+export const MARK = { REACHED: 1, FIRST: 2, LISTED: 3 };
+export const HIGHLIGHT_CAP = 400;
+const HIGHLIGHT_STYLES = [null,
+  { fill: 'rgba(80,180,255,0.26)', stroke: 'rgba(130,210,255,0.95)', width: 2.2 },
+  { fill: 'rgba(255,255,255,0.36)', stroke: 'rgba(255,255,255,1)', width: 3 },
+  { fill: 'rgba(255,255,255,0.3)', stroke: 'rgba(255,255,255,0.95)', width: 2.6 },
+];
 
 export class Renderer {
   constructor(canvas, game) {
@@ -109,6 +119,10 @@ export class Renderer {
     this.landOrder = null;        // shape slots of the land being drawn, sorted by key
     this.staticCache = null;
     this.overlayTiles = null;     // image tiles of the data view's tint (see drawOverlay)
+    this.highlightTiles = null;   // image tiles of the homes marked on the map (see drawHighlights)
+    // The marked homes: building IDs and their MARK, what they came from, and a stamp that
+    // changes with them.
+    this.marks = { n: 0, listed: 0, ids: new Int32Array(HIGHLIGHT_CAP), kinds: new Uint8Array(HIGHLIGHT_CAP), effect: null, stats: null, stamp: 0 };
     this.ground = null;           // image tiles of the ground at the current zoom (see drawGround)
     this.groundPrev = null;       // tiles at the zoom before, shown scaled until the new ones are drawn
     this.groundSnap = null;       // the map as the tiles show it, to find what a change touched
@@ -375,6 +389,7 @@ export class Renderer {
       this.syncGround();
       if (night > 0.05) this.drawStreetLights(night);
     }
+    this.syncMarks();
     this.drawObjects(r, night);
     // Nothing is consumed until the entire GL frame is ready. Canvas can
     // therefore replay the same list, even after a loss during submission.
@@ -394,7 +409,10 @@ export class Renderer {
     this.drawSky(night, gpu);
     if (r) {
       this.drawGround(r, gpu);
-      if (!this.hideOverlays) this.drawOverlay(gpu);
+      if (!this.hideOverlays) {
+        this.drawOverlay(gpu);
+        this.drawHighlights(gpu);
+      }
       if (gpu) gpu.objects = gpu.end;
       else {
         this.setScreen();
@@ -1576,6 +1594,134 @@ export class Renderer {
     t.version = game.world.version;
     t.maps = sim.maps;
     t.built = now;
+  }
+
+  // ---- Marked homes ------------------------------------------------------------------------
+
+  // Brings the marked homes up to date with the interface: the homes a building about to be placed
+  // would reach (game.ui.placementEffect), marking those it would reach first, and the homes a
+  // City Statistics map link lists (game.ui.statisticsMap). The interface makes a new placement
+  // reach on every move of the pointer, usually for the same homes: the marks change, and their
+  // tiles are drawn again, only when the homes do. Nothing is allocated unless a map link opens.
+  syncMarks() {
+    const ui = this.game.ui, world = this.game.world, m = this.marks;
+    const effect = ui?.placementEffect ?? null;
+    let stats = ui?.statisticsMap ?? null;
+    if (stats && (stats.world !== world || stats.version !== world.version)) stats = null;
+    if (effect === m.effect && stats === m.stats) return;
+    let changed = stats !== m.stats, n = 0;
+    if (changed) {
+      if (stats) {
+        for (const id of stats.homeIds) {
+          if (n === HIGHLIGHT_CAP) break;
+          m.ids[n] = id;
+          m.kinds[n++] = MARK.LISTED;
+        }
+      }
+      m.listed = n;
+    } else n = m.listed;
+    if (effect) {
+      const homes = effect.homeIds, firsts = effect.firstIds;
+      for (let k = 0; k < homes.length && n < HIGHLIGHT_CAP; k++, n++) {
+        const id = homes[k], kind = firsts.length && firsts.includes(id) ? MARK.FIRST : MARK.REACHED;
+        if (n >= m.n || m.ids[n] !== id || m.kinds[n] !== kind) changed = true;
+        m.ids[n] = id;
+        m.kinds[n] = kind;
+      }
+    }
+    if (n !== m.n) changed = true;
+    m.n = n;
+    m.effect = effect;
+    m.stats = stats;
+    if (changed) m.stamp++;
+  }
+
+  // Marks the homes under the city, as the data views tint it: an outline round each footprint
+  // and a wash inside it, kept in image tiles that are drawn again only when the marks or the map
+  // change. Picking and the selection are untouched, and the dusk tint goes over the marks.
+  drawHighlights(gpu) {
+    const m = this.marks, world = this.game.world;
+    let c = this.highlightTiles;
+    if (!m.n) {
+      if (c) { this.freeTiles(c); this.highlightTiles = null; }
+      return;
+    }
+    const T = this.rasterZoom;
+    if (!c || c.world !== world || c.rot !== this.rot || c.dpr !== this.dpr ||
+        (c.T !== T && (this.webgl || this.zoom === this.targetZoom || Math.abs(Math.log2(T / c.T)) > 0.25))) {
+      if (c) this.freeTiles(c);
+      c = this.highlightTiles = this.newTileSet(world, T, false);
+    }
+    const vis = this.tilesInView(c, true), ctx = this.ctx;
+    for (const t of vis) {
+      t.used = this.frameNo;
+      if (!t.looks[0] || t.stamp !== m.stamp || t.version !== world.version) this.renderHighlightTile(c, t);
+    }
+    if (!gpu) ctx.setTransform(1, 0, 0, 1, 0, 0);
+    for (const t of vis) {
+      const img = t.looks[0][0];
+      if (!img) continue;
+      const q = this.tileRect(c, t);
+      if (gpu) gpu.tile(t.looks[0], 0, q, 1);
+      else ctx.drawImage(img, q.x, q.y, q.w, q.h);
+    }
+    if ((this.frameNo & 15) === 0) this.evictTiles(c, vis, null);
+  }
+
+  // Draws the marks in tile t of set c: one outline for each kind of mark.
+  renderHighlightTile(c, t) {
+    const css = GROUND_TILE / c.dpr, T = c.T, m = this.marks, world = this.game.world;
+    const keep = [this.ctx, this.v, this.w, this.h, this.liftPx];
+    const v = { T, hw: T / 2, hq: T / 4, zk: ZK * T, ox: -t.i * css, oy: -t.j * css };
+    this.v = v;
+    this.w = this.h = css;
+    this.liftPx = (MAX_HEIGHT * HEIGHT_STEP + LAND_Z) * v.zk;
+    const r = this.rangeFor(v, css, css), paths = [null, null, null, null];
+    let img = null;
+    if (r) {
+      for (let k = 0; k < m.n; k++) {
+        const b = world.buildings.get(m.ids[k]);
+        if (!b) continue;
+        const va = this.bva(b), vb = this.bvb(b), s = b.size;
+        if (va + s <= r.a0 || va > r.a1 || vb + s <= r.b0 || vb > r.b1) continue;
+        this.footprintPath(b, paths[m.kinds[k]] ||= new Path2D());
+      }
+      if (paths[MARK.REACHED] || paths[MARK.FIRST] || paths[MARK.LISTED]) {
+        img = this.tileCanvas();
+        const g = this.ctx = img.getContext('2d');
+        this.setIso(0);
+        g.lineJoin = 'round';
+        for (let kind = 1; kind < paths.length; kind++) {
+          const p = paths[kind], style = HIGHLIGHT_STYLES[kind];
+          if (!p) continue;
+          g.fillStyle = style.fill;
+          g.fill(p);
+          g.lineWidth = style.width / T;
+          g.strokeStyle = style.stroke;
+          g.stroke(p);
+        }
+      }
+    }
+    [this.ctx, this.v, this.w, this.h, this.liftPx] = keep;
+    if (t.looks[0]) this.freeLook(t.looks[0]);
+    t.looks[0] = [img];
+    t.stamp = m.stamp;
+    t.version = world.version;
+  }
+
+  // Adds the outline of building b's footprint on the ground to path p (iso transform at z = 0):
+  // along its north edge, down the east, back along the south and up the west.
+  footprintPath(b, p) {
+    const s = b.size, N = this.N, h = this.game.world.h;
+    for (let k = 0; k < 4 * s; k++) {
+      const side = (k / s) | 0, i = k % s;
+      const x = side === 0 ? b.x + i : side === 1 ? b.x + s : side === 2 ? b.x + s - i : b.x;
+      const y = side === 0 ? b.y : side === 1 ? b.y + i : side === 2 ? b.y + s : b.y + s - i;
+      const z = K2 * (LAND_Z + h[y * (N + 1) + x] * HEIGHT_STEP + 0.01);
+      const a = rotX(this.rot, N, x, y) - z, bb = rotY(this.rot, N, x, y) - z;
+      if (k === 0) p.moveTo(a, bb); else p.lineTo(a, bb);
+    }
+    p.closePath();
   }
 
   // ---- Objects ---------------------------------------------------------------
