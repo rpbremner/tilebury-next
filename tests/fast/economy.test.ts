@@ -15,7 +15,7 @@ import { assertRules, budgetTown, buildTown, run, twoNetworkTown, use } from './
 // Rerun with UPDATE_FIXTURES=1 to record the sample again after a deliberate change to the economy.
 const FIXTURE = new URL('fixtures/two-networks.json', import.meta.url);
 
-const now = (town: Town) => figuresNow(town.world.buildings, town.sim.compCount, town.sim.stats.roads, town.sim.stats.bridges);
+const now = (town: Town) => figuresNow(town.world.buildings, town.sim.compCount, town.sim.stats.roads, town.sim.stats.bridges, town);
 
 // The market part of the figures: all but the workers and the bill.
 function market(f: TownFigures) {

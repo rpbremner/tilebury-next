@@ -13,6 +13,9 @@ import { clamp } from './util.js';
 import { BT, HOUSE_LEVELS, type BuildingDef, type HouseLevel } from './catalog.ts';
 import { BRIDGE_UPKEEP, BUILDINGS, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER } from './config.js';
 import type { FarmState } from './farms.ts';
+import { baseIndustryIncome, quoteIndustry } from './industry.ts';
+import type { Operations } from './operations.ts';
+import type { Town } from './town.ts';
 
 // Share of residents who look for work.
 export const LABOR_SHARE = 0.55;
@@ -96,7 +99,7 @@ export interface TownFigures {
   readonly labor: number;      // residents who look for work, on every road network
   readonly jobs: number;       // job slots at workplaces with a road that aren't burning, of every kind
   readonly comJobs: number;    // of those, in commerce: shops, office towers and malls
-  readonly indJobs: number;    // of those, in industry: factories
+  readonly indJobs: number;    // of those, in industry
   readonly workers: number;    // people at work, with any still leaving a workplace that lost its road or caught fire
   readonly unemp: number;      // share of the labor that no job on its own road network can take
   readonly food: FoodBalance;
@@ -205,11 +208,15 @@ export function townFigures(market: Market, workers: number, staffed: Float64Arr
   });
 }
 
-// The figures for the town as it stands, without advancing time: the market as the next tick will
-// sample it, the workers at work now, and the bill from both.
-export function figuresNow(buildings: ReadonlyMap<number, MarketBuilding>, networks: number, roads: number, bridges: number): TownFigures {
-  const market = sampleMarket(buildings.values(), networks);
-  const staffed = new Float64Array(networks);
+// Use the tick's original market after hiring, or sample now for a paused forecast.
+// Supply the town for real lots. Location-free market examples can earn the base
+// return, but cannot establish a farm link, hillside, edge exit or waterfront.
+export function figuresNow(
+  buildings: ReadonlyMap<number, MarketBuilding>, networks: number | Market, roads: number, bridges: number,
+  town?: Town, sites: Operations = new Map(),
+): TownFigures {
+  const market = typeof networks === 'number' ? sampleMarket(buildings.values(), networks) : networks;
+  const staffed = new Float64Array(market.fill.length);
   let workers = 0, operatingIncome = 0, local = 0;
   for (const b of buildings.values()) {
     const def = BUILDINGS[b.type];
@@ -218,6 +225,12 @@ export function figuresNow(buildings: ReadonlyMap<number, MarketBuilding>, netwo
     if (b.comp >= 0) staffed[b.comp] += b.occ;
     if (b.farm) local += farmFood(b, market.fill[b.comp]);
     if (def.kind === 'outcome' && def.income && hasStaff(b, market.fill[b.comp])) operatingIncome += def.income;
+    if (!town && def.kind === 'ind') operatingIncome += baseIndustryIncome(b, market.fill[b.comp]);
+  }
+  sites.clear();
+  if (town) {
+    operatingIncome += quoteIndustry(town, market.fill, sites);
+    // Service quotes join this same statement before the one combined bill.
   }
   return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome), local);
 }
