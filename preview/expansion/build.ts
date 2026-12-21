@@ -15,6 +15,7 @@ import { factoryRow, millStreet } from '../../tests/fast/fixtures/factory-row.ts
 import { parkStreet } from '../../tests/fast/fixtures/park-street.ts';
 import { firstVisit } from '../../tests/fast/fixtures/street-stories.ts';
 import { Ledger, run } from '../../tests/fast/lib/towns.ts';
+import { farmCountry } from './fields.ts';
 
 // Build the saves here, not in the browser. No fixture code in the game.
 function openings() {
@@ -34,6 +35,7 @@ function openings() {
   run(mill, new Ledger(mill), SIM_STEP, 1, () => mill.sim.tick === 19);
   assert.ok(mill.street.riot && riotHome(mill));
   return [
+    farmCountry(),
     { id: 'alder-bend', label: bend.name, traffic: true, compact: { u: -0.65, v: 12.3, rot: 3, zoom: 34 },
       save: { ...bend.toSave(), camera: { u: -0.6, v: 10.7, zoom: 48, rot: 0 } } },
     { id: 'town-hall', label: 'Town Hall', traffic: true,

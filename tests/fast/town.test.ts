@@ -7,8 +7,32 @@ import assert from 'node:assert/strict';
 import { Town, type TownEvent } from '../../src/core/town.ts';
 import type { RandomState } from '../../src/core/rng.ts';
 import { figuresNow } from '../../src/core/economy.ts';
-import { TICKS_PER_MONTH } from '../../src/core/config.js';
+import { BT, MAP_SIZES, TICKS_PER_MONTH } from '../../src/core/config.js';
 import { Ledger, START_YEAR, assertRules, budgetTown, buildTown, findSite, run, use } from './lib/towns.ts';
+
+test('larger river maps keep room for working farms past the old edge, including after reload', () => {
+  for (const size of ['wide', 'vast'] as const) {
+    const town = new Town({ settings: { fires: false, dayNight: false } });
+    town.newCity({ name: 'Low Bank', size, seed: 243, style: 'river', relief: 'flat', mode: 'budget', year: START_YEAR });
+    const w = town.world, n = w.n, ledger = new Ledger(town);
+    assert.equal(n, MAP_SIZES[size]);
+    assert.ok(n > MAP_SIZES.large && 2 * n * n <= 65536);
+    const y = n - 6;
+    let x = n - 4;
+    while (x > 0 && (w.canPlace(BT.CROP_FARM_4, x, y) || w.isWater(x, y + 4) || w.isWater(x, y + 5))) x--;
+    assert.ok(x > 0 && use(town, 'road', x, y + 4));
+    assert.ok(use(town, 'crop_farm_4', x, y));
+    assert.ok(use(town, 'apartment', x, y + 5));
+    for (let tick = 0; tick < 12 * TICKS_PER_MONTH; tick++) town.update(0.5, 1);
+    assert.equal(town.sim.figures.food.local, 320);
+    assertRules(town, ledger, size);
+    const copy = new Town({ settings: town.settings }), saved = town.toSave();
+    copy.fromSave(JSON.parse(JSON.stringify(saved)));
+    assert.equal(copy.world.buildingAt(x + 3, y + 3).id, w.buildingAt(x, y).id);
+    assert.deepEqual(copy.toSave(), saved);
+    assert.equal(copy.sim.figures.food.local, 320);
+  }
+});
 
 // Builds a Budget town and runs it from January until it is a few ticks into the next year.
 function crossDecember(): { town: Town; ledger: Ledger } {

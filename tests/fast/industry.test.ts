@@ -263,7 +263,9 @@ test('a paused v5 Factory quotes without collecting; the next tick closes exactl
   assert.deepEqual(copy.toSave(), before);
   assert.equal(ledger.events.length, 0);
   assert.equal(operating(sim.figures), 24);
-  assert.deepEqual(figuresNow(copy.world.buildings, sim.compCount, sim.stats.roads, sim.stats.bridges), sim.figures);
+  const unlocated = figuresNow(copy.world.buildings, sim.compCount, sim.stats.roads, sim.stats.bridges);
+  assert.equal(unlocated.retailGap, null);
+  assert.deepEqual({ ...unlocated, retailGap: { homes: 1, residents: 360 } }, sim.figures);
   sim.step();
   assert.equal(sim.operations.get(factory.id)?.income, 29);
   assert.equal(operating(sim.figures), 29);

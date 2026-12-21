@@ -73,7 +73,7 @@ test('Budget earns Village in play; the title and its tools survive a population
     if (t.building && t.building <= BT.CANNERY) assert.equal(buildingLock(t.building, town), '', t.id);
   }
   to(2);
-  assert.equal(town.reached, 500);
+  assert.equal(town.reached, 250);
   assert.equal(town.title.name, 'Village');
   assert.equal(town.nextTitle?.residents, 1000);
   assert.ok(town.commit(drag) && town.undo() && town.redo() && town.undo());
@@ -331,7 +331,7 @@ test('the cards agree with the influence of each building on a neighboring House
     const sim = town.sim, x = 20 + def.size, y = 20 + (def.size >> 1);
     if (type === BT.SHIPYARD) assert.ok(use(town, 'water', 20, 19, 23, 19));
     w.addRoad(19, 20);
-    if (type === BT.CEMENT_WORKS) w.addBuilding(BT.APARTMENT, 18, 20, 0, 52);
+    if (type === BT.CEMENT_WORKS || def.effects?.map === 'shop') w.addBuilding(BT.APARTMENT, 18, 20, 0, 52);
     w.addRoad(x + 1, y);
     const home = w.addBuilding(BT.HOUSE, x, y, 0, 0);
     const plan = town.plan({ tool: def.key, sx: 20, sy: 20, ex: 20, ey: 20 }, true);

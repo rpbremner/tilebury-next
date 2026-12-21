@@ -86,7 +86,7 @@ export const BRIDGE_COST = 40;
 export const TERRAFORM_COST = 20;    // per corner step of ground moved
 export const START_FUNDS = 30000;
 export const TAX_PER_RESIDENT = HOUSE_LEVELS[1].taxPerResident;
-export const TAX_PER_WORKER = 1.5;
+export const TAX_PER_WORKER = 1.25;
 export const ROAD_UPKEEP = 0.5;
 export const BRIDGE_UPKEEP = 2;
 export const SIM_STEP = 0.5;         // game seconds per simulation tick
@@ -99,7 +99,9 @@ export const POP_MILESTONES = [50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000
 // Cars come in this many colors (CAR_COLORS in src/view/sprites.js); each car picks one at random.
 export const CAR_COLOR_COUNT = 8;
 
-export const MAP_SIZES = { small: 48, medium: 64, large: 96 };
+// Saved maps keep their original edge length. Two ground triangles per tile
+// must still fit the renderer's 16-bit triangle index.
+export const MAP_SIZES = { small: 48, medium: 64, large: 96, wide: 128, vast: 160 };
 export const LANDSCAPES = {
   river: 'River valley',
   lakes: 'Lakeland',

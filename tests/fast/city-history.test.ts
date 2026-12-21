@@ -12,7 +12,7 @@ import { factoryRow } from './fixtures/factory-row.ts';
 import { city } from './fixtures/sheep-trade.ts';
 import { budgetTown, marketStreet, twoNetworkTown, use } from './lib/towns.ts';
 
-test('Residents keeps actual shopping and civic points separate from working retail and local jobs', () => {
+test('Residents counts only working shops while keeping civic points separate from local jobs', () => {
   const { town, home, neighbor } = twoNetworkTown();
   const homes = readResidents(town).homes;
   assert.ok(homes.find(h => h.id === home.id)?.shortOfJobs);
@@ -25,7 +25,8 @@ test('Residents keeps actual shopping and civic points separate from working ret
   house.crime = 0.35;
   town.afterChange();
   const before = town.toSave(), report = readResidents(town), h = report.homes[0];
-  assert.ok(report.effects!.shops > 0 && report.effects!.civic > 0 && report.effects!.smoke < 0);
+  assert.equal(report.effects!.shops, 0, 'the nearby Office is not retail');
+  assert.ok(report.effects!.civic > 0 && report.effects!.smoke < 0);
   assert.equal(report.effects!.roads, POINTS.noRoad + POINTS.jobless);
   assert.equal(report.effects!.jobs, 0);
   assert.deepEqual([h.shop, h.shortOfJobs, h.highCrime, h.noFireCover, h.burning, h.jamShare],

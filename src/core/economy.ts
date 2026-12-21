@@ -82,7 +82,7 @@ export function foodBalance(pop: number, local: number): FoodBalance {
 // Demand for homes (r), agriculture (a), commerce (c) and industry (i), each from -1 to 1.
 //   r = (jobs - labor + 24) / (20 + 0.3 labor)
 //   a = (pop - local food) / max(pop, one small harvest), neutral in an empty town
-//   c = (0.25 pop - commerce jobs + 8) / (12 + 0.1 pop)
+//   c = (0.25 pop - commerce jobs + 8) / (12 + 0.1 pop), raised by unmet shopping access
 //   i = (0.3 pop - industry jobs + 8) / (12 + 0.1 pop)
 export interface Demand {
   readonly r: number;
@@ -114,6 +114,7 @@ export interface TownFigures extends Bill {
   readonly labor: number;      // residents who look for work, on every road network
   readonly jobs: number;       // job slots at workplaces with a road that aren't burning, of every kind
   readonly comJobs: number;    // of those, in commerce: shops, office towers and malls
+  readonly retailGap: Readonly<{ homes: number; residents: number }> | null; // null for location-free samples
   readonly indJobs: number;    // of those, in industry
   readonly workers: number;    // people at work, with any still leaving a workplace that lost its road or caught fire
   readonly unemp: number;      // share of the labor that no job on its own road network can take
@@ -229,7 +230,8 @@ export function withTaxRate(f: TownFigures, rate: TaxRate): TownFigures {
 
 // The figures from a market, its workers (staffed: those at each network's workplaces) and its
 // bill. Frozen, so that a reader can keep them.
-export function townFigures(market: Market, workers: number, staffed: Float64Array, bill: Bill, local: number): TownFigures {
+export function townFigures(market: Market, workers: number, staffed: Float64Array, bill: Bill, local: number,
+                            retailGap: TownFigures['retailGap'] = null): TownFigures {
   const networks: NetworkFigures[] = [];
   for (let c = 0; c < market.fill.length; c++) {
     networks.push(Object.freeze({
@@ -237,11 +239,15 @@ export function townFigures(market: Market, workers: number, staffed: Float64Arr
       workers: staffed[c], fill: market.fill[c], jobless: market.jobless[c],
     }));
   }
-  const { pop, demand: { r, c, i } } = market;
+  const { pop, demand: { r, i } } = market;
+  // An Office can fill the job target, not a neighborhood's need for shops.
+  // Keep a surplus visible when every resident already has a working store.
+  const c = retailGap?.residents && pop ? Math.max(market.demand.c, retailGap.residents / pop) : market.demand.c;
   const a = pop ? clamp((pop - local) / Math.max(pop, farmCapacity(BUILDINGS[BT.CROP_FARM_2])), -1, 1) : 0;
   return Object.freeze({
     pop: market.pop, cap: market.cap, labor: market.labor, jobs: market.jobs, comJobs: market.comJobs,
-    indJobs: market.indJobs, workers, unemp: market.unemp, food: foodBalance(pop, local), demand: Object.freeze({ r, a, c, i }),
+    indJobs: market.indJobs, workers, unemp: market.unemp, food: foodBalance(pop, local), retailGap,
+    demand: Object.freeze({ r, a, c, i }),
     ...bill, networks: Object.freeze(networks),
   });
 }
@@ -255,12 +261,19 @@ export function figuresNow(
 ): TownFigures {
   const market = typeof networks === 'number' ? sampleMarket(buildings.values(), networks) : networks;
   const staffed = new Float64Array(market.fill.length);
-  let workers = 0, operatingIncome = 0, local = 0;
+  let workers = 0, operatingIncome = 0, local = 0, homes = 0, residents = 0;
   let rate: TaxRate | undefined;
   sites.clear();
   for (const b of buildings.values()) {
     const def = BUILDINGS[b.type];
-    if (def.kind === 'res' || !def.jobs) continue;
+    if (def.kind === 'res') {
+      if (town?.sim.maps && b.occ && b.id !== undefined && !town.sim.hasShopping(town.world.buildings.get(b.id))) {
+        homes++;
+        residents += b.occ;
+      }
+      continue;
+    }
+    if (!def.jobs) continue;
     workers += b.occ;
     if (b.comp >= 0) staffed[b.comp] += b.occ;
     if (town && b.type === BT.TOWNHALL && b.id !== undefined) {
@@ -277,7 +290,8 @@ export function figuresNow(
     operatingIncome += quoteServices(town, market.fill, sites);
     operatingIncome += quoteMatches(town, market.fill, sites);
   }
-  return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome, rate), local);
+  return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome, rate),
+    local, town?.sim.maps ? Object.freeze({ homes, residents }) : null);
 }
 
 // The job market of a building's own road network, or null when it has no road.

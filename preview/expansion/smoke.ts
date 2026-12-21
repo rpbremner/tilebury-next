@@ -13,6 +13,7 @@ import { launch, watch } from '../../tests/browser/lib/browser.ts';
 import { alderBend } from '../../tests/fast/fixtures/alder-bend.ts';
 import { factoryRow, millStreet } from '../../tests/fast/fixtures/factory-row.ts';
 import { parkStreet } from '../../tests/fast/fixtures/park-street.ts';
+import { farmCountry } from './fields.ts';
 
 const dist = join(import.meta.dirname, 'dist');
 const file = pathToFileURL(join(dist, 'tilebury-expansion.html')).href;
@@ -28,7 +29,8 @@ function withTraffic(save: SavedTown) {
   return town.toSave();
 }
 
-const bend = alderBend(), { townHall, stadium, visit } = parkStreet();
+const fields = farmCountry(), bend = alderBend(), { townHall, stadium, visit } = parkStreet();
+const { camera, ...fieldTown } = fields.save; // The shell stores the camera separately from the town.
 const { town, to } = factoryRow();
 to(14);
 const row = town.toSave();
@@ -36,6 +38,7 @@ to(34);
 const mill = millStreet();
 for (let i = 0; i < 19; i++) mill.update(SIM_STEP, 1);
 const starts: { label: string; expected: SavedTown; site?: number; sprite?: number }[] = [
+  { label: fields.label, expected: fieldTown, site: BT.LIVESTOCK_FARM_3 },
   { label: bend.name, expected: withTraffic(bend.toSave()), site: BT.FARMERS_MARKET },
   { label: 'Town Hall', expected: withTraffic(townHall), site: BT.TOWNHALL },
   { label: 'Stadium at night', expected: withTraffic(stadium), site: BT.STADIUM },
@@ -87,7 +90,7 @@ try {
     await page.goto(file + (phone ? '?renderer=canvas' : ''));
     console.log(browser.version(), await page.evaluate(() => (window as any).tilebury.renderer.webgl ? 'WebGL2' : 'Canvas'));
     for (const { label, expected, site, sprite } of starts) {
-      if (label !== bend.name) {
+      if (label !== fields.label) {
         await press('Menu');
         await press('Choose a start…');
         if (site === BT.TOWNHALL) await shot('starts');
@@ -113,7 +116,7 @@ try {
       assert.deepEqual(state.playlist, [0, 1, 2]);
       assert.equal(state.unlocked, false);
       console.log(viewport.width, label, expected.tick, state.pop, state.hud, expected.funds);
-      const name = new URL(page.url()).hash.slice(1) || 'alder-bend';
+      const name = new URL(page.url()).hash.slice(1) || fields.id;
       await shot(name);
       if (site) {
         // A visible lot is only useful if the player can actually select it.

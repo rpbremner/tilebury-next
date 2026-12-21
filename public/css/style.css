@@ -136,6 +136,15 @@ kbd {
 /* As wide as the figure beside it was before the title came, so the HUD keeps to one row. */
 #nextTitle { font-size: 0.84em; font-weight: 600; }
 #nextTitle:empty { display: none; }
+#stCulture { line-height: 1.15; }
+#stCulture .icon, #stCulture small:first-child, #popCulture, #popCulture .icon { color: #ddbcff; }
+#stCulture small:first-child { display: block; font-size: 11px; }
+#nextArt { margin-left: 2px; color: var(--muted); }
+#popCulture { display: none; }
+@media (min-width: 861px) and (max-width: 1310px) {
+  #statsPanel { gap: 10px; padding-inline: 9px; }
+  .stat { gap: 4px; font-size: 13px; }
+}
 
 #rciPanel { display: flex; align-items: center; padding: 4px; }
 .rci {
@@ -228,15 +237,6 @@ kbd {
 .menu-song .song .icon { width: 15px; height: 15px; color: var(--muted); }
 .menu-song .song-name { text-align: center; line-height: 1.25; }
 .menu-song.off { opacity: 0.45; }
-#songList { font-size: 13px; }
-#songList summary { padding: 8px 10px; cursor: pointer; color: var(--accent); }
-#songList summary:focus-visible { outline: 2px solid var(--accent); }
-#songHint { margin: 0 10px 6px; color: var(--muted); }
-#songList button { width: 100%; padding: 6px 10px; }
-#songList small { display: block; color: var(--muted); font-size: 12px; }
-#songList button:disabled { cursor: default; }
-#songList button[aria-current="true"] { color: var(--accent); background: var(--accent-soft); }
-#songList button[aria-current="true"] .icon { color: inherit; }
 .menu-volume { display: flex; align-items: center; gap: 8px; padding: 0 10px 6px 12px; }
 .menu-volume .icon { width: 16px; height: 16px; color: var(--muted); }
 .menu-volume input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); color-scheme: dark; cursor: pointer; }
@@ -750,6 +750,7 @@ button.danger .icon { width: 17px; height: 17px; }
 .seg button { display: flex; flex-direction: column; align-items: center; padding: 8px 6px; }
 .seg button small { font-weight: 400; font-size: 11px; opacity: 0.7; }
 .seg button.on { border-color: var(--accent); background: var(--accent-soft); }
+.seg[data-field="size"] { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); }
 .seed { display: flex; gap: 6px; }
 .seed input { flex: 1; min-width: 0; }
 .seed .icon-btn { border: 1px solid rgba(255, 255, 255, 0.16); width: 40px; height: auto; }
@@ -764,6 +765,9 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
 /* ---- Small screens ---- */
 
 @media (max-width: 1150px) {
+  #stCulture { display: none; }
+  #popCulture { display: flex; align-items: center; gap: 3px; grid-column: 1 / -1; font-size: 10px; }
+  #popCulture .icon { width: 11px; height: 11px; }
   /* Keep the minimap clear of the centered toolbar, and the legend clear of the flyouts. */
   #minimapPanel { bottom: calc(96px + var(--safe-bottom)); }
   #legend { bottom: calc(184px + var(--safe-bottom)); }
@@ -807,7 +811,8 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #cityPanel { display: none; }
   .icon-btn { width: 33px; height: 33px; }
   #stNet { display: none; }
-  #statsPanel { gap: 8px; padding: 5px 8px; }
+  #hud { width: calc(100% - 16px - var(--safe-left) - var(--safe-right)); display: grid; grid-template-columns: 1fr auto; }
+  #statsPanel { display: grid; grid-template-columns: 46% 1fr; gap: 0 4px; padding: 3px 6px; }
   .stat { font-size: 12px; gap: 4px; }
   .stat .icon { width: 15px; height: 15px; }
   #toolbar { gap: 4px; padding: 4px; }
@@ -834,7 +839,7 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #flyout .service-picker .tool .label { font-size: 10px; letter-spacing: -0.01em; }
   .rci { min-width: 24px; }
   #rciPanel { padding: 2px; }
-  #statsPanel { gap: 4px; padding: 5px 4px; }
+  #statsPanel { padding-inline: 4px; }
   .stat { gap: 3px; }
   #controls { gap: 0; }
   .sep { margin: 0 2px; }
@@ -842,6 +847,7 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
 
 @media (max-width: 740px) and (max-height: 780px), (max-height: 540px) {
   .farm-picker #menuHeader { display: none; }
+  #buildPanel[data-group="commerce"] .bar-meaning { display: none; }
   #flyout .farm-picker .choices { gap: 3px; padding: 4px 0; }
   #flyout .farm-picker .tool { height: 44px; padding-bottom: 2px; }
   #flyout .farm-picker .thumb { height: 26px; }
@@ -912,7 +918,10 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #flyout .farm-picker .farm-size b { display: block; font-size: inherit; }
   #hud { top: calc(6px + var(--safe-top)); max-width: calc(100% - 308px); gap: 4px; }
   #cityPanel, #stNet { display: none; }
-  #statsPanel { display: grid; grid-template-columns: auto auto; padding: 4px; gap: 2px 4px; }
+  #statsPanel { display: grid; grid-template-columns: 40% 1fr; width: calc(100vw - 414px); padding: 4px; gap: 2px 4px; }
+  #stPop .population > div, #nextTitle { display: none; }
+  #buildPanel[data-group="commerce"] .bar-numbers { display: none; }
+  #flyout:has([data-group="commerce"]) { padding-block: 5px; }
   .stat { font-size: 12px; gap: 3px; }
   .stat .icon { width: 14px; height: 14px; }
   #controls { gap: 0; }
@@ -921,6 +930,22 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #rciPanel { order: -1; padding: 2px; }
   .rci { min-width: 24px; }
   .rci .bar { height: 20px; }
+}
+
+/* Keep the town totals and the four bars side by side as the numbers grow. */
+@media (max-width: 480px), (min-width: 481px) and (max-width: 640px) and (max-height: 400px) {
+  #statsPanel { min-width: 0; }
+  #statsPanel .stat { min-width: 0; }
+  #stJobs span { white-space: normal; line-height: 1.2; }
+  #stFunds span, #townTitle, #popCulture b { overflow: hidden; text-overflow: ellipsis; }
+  #stPop .population { min-width: 0; }
+}
+@media (max-width: 340px) {
+  #nextTitle { display: none; }
+}
+@media (min-width: 481px) and (max-width: 554px) and (max-height: 400px) {
+  #statsPanel { width: 100%; }
+  .flyout-open #rciPanel { display: none; }
 }
 
 /* Touch: room for a fingertip on the services picker, a little less on a phone on its side. */

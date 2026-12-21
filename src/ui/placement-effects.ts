@@ -16,7 +16,10 @@ export function impactHint(impact: PlacementImpact | null, type?: number): strin
   const { effect, jobs, connected, residents, homeIds, firstIds, buildings } = impact;
   const lines: string[] = [];
   if (jobs) lines.push(`${counted(fmtInt(jobs), jobs, NOUNS.job)} ${connected ? 'on these roads' : 'with a road alongside'}.`);
-  if (!effect) return lines.join(' ');
+  if (!effect) {
+    if (type === BT.OFFICE) lines.push('No shopping. Nearby Houses still need a working Shop or Mall to grow.');
+    return lines.join('\n');
+  }
   const homes = homeIds.length, first = firstIds.length;
   const reach = `${counted(fmtInt(homes), homes, NOUNS.home)} (${counted(fmtInt(residents), residents, NOUNS.resident)})`;
   if (effect === 'fire' || effect === 'police') {
@@ -28,7 +31,8 @@ export function impactHint(impact: PlacementImpact | null, type?: number): strin
     lines.push(when + (homes ? `More smoke for ${reach}, ${fmtInt(first)} smoke-free today.` : 'No homes get more smoke.'));
   } else {
     const bonus = { park: 'park', shop: 'shopping', civic: 'civic pride' }[effect];
-    lines.push(homes ? `A bigger ${bonus} bonus for ${reach}, ${fmtInt(first)} without it today.` : `No homes gain a ${bonus} bonus.`);
+    const when = effect === 'shop' ? 'Once staffed: ' : '';
+    lines.push(when + (homes ? `A bigger ${bonus} bonus for ${reach}, ${fmtInt(first)} without it today.` : `No homes gain a ${bonus} bonus.`));
   }
   return lines.join('\n');
 }

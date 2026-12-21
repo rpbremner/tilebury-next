@@ -51,9 +51,8 @@ export function serviceLocks(town: Town) {
   };
 }
 
-// Read once per report or month, never per frame. Use the House check for
-// working retail and coverage. The inspector's shopping *points* come from a
-// broader map, including offices. Don't silently change either rule here.
+// Read once per report or month, never per frame. House growth, Commerce
+// and the inspector all take shopping access from the same working stores.
 export function readResidents(town: Town, history?: ReadonlyMap<number, StreetHistory>) {
   const { world, sim } = town, fires = town.settings.fires;
   const coverage = sim.houseCoverage(world.buildings.values(), sim.figures);

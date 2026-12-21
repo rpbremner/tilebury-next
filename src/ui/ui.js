@@ -2,7 +2,7 @@
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
 import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
-import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES, titleRequirement } from '../core/catalog.ts';
+import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES, nextArtwork, titleRequirement } from '../core/catalog.ts';
 import { farmCapacity, farmFood, networkOf, residentCapacity } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { observeCity } from '../core/city-history.ts';
@@ -32,7 +32,7 @@ import { openCityStatistics } from './city-statistics.ts';
 import { statisticsMarks } from './resident-page.ts';
 import { happinessTone } from './statistics-markup.ts';
 import { mountNews } from './news-panel.ts';
-import { buildSongList, buildSongPicker, updateSongControls } from './song-list.ts';
+import { buildSongPicker, updateSongControls } from './song-picker.ts';
 
 const ICONS = {
   cursor: '<path class="f" d="M5 3.5 18.5 11l-6 1.6 3.2 6.3-2.6 1.3-3.2-6.4L5 17.5z"/>',
@@ -51,6 +51,7 @@ const ICONS = {
   rotl: '<path d="M11 4a8 8 0 1 0 8 8"/><path d="m16 15 3-3 3 3"/>',
   rotr: '<path d="M13 4a8 8 0 1 1-8 8"/><path d="m2 15 3-3 3 3"/>',
   people: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.6 2.7-6.2 6-6.2s6 2.6 6 6.2"/><path d="M16 5a3.2 3.2 0 0 1 0 6M18 14.2c2 .9 3 3 3 5.8"/>',
+  palette: '<path d="M12 3a9 9 0 1 0 0 18c2 0 2.7-1.8 1.6-3.2-1.7-2.1-.4-4.3 2.2-4.3H18c2 0 3-1.4 3-3C21 6.2 16.8 3 12 3Z"/><circle class="f" cx="7" cy="12" r="1.4"/><circle class="f" cx="10.5" cy="7.8" r="1.4"/><circle class="f" cx="16" cy="8.3" r="1.4"/>',
   jobs: '<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5V7M3 12.5h18"/>',
   happy: '<circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.6 2.4 2.4 4 2.4s3-.8 4-2.4"/><circle class="f" cx="9" cy="9.5" r="1.1"/><circle class="f" cx="15" cy="9.5" r="1.1"/>',
   money: '<circle cx="12" cy="12" r="9"/><path d="M15 8.6c-.6-.9-1.7-1.5-3-1.5-1.8 0-3 1-3 2.3 0 3.2 6 1.8 6 5 0 1.4-1.3 2.4-3 2.4-1.5 0-2.6-.6-3.2-1.6M12 5.2v13.6"/>',
@@ -112,7 +113,7 @@ function demandHtml(group, info, tooltip) {
     `<button type="button" class="advice-link" data-open="${id}">${GROUPS[id].name}</button>`).join(' ') : '';
   return `<div class="bar-head"><b>${tooltip ? group.bar.toUpperCase() + ' &nbsp;' : ''}${escapeHtml(group.name)}</b><strong>${escapeHtml(info.state)}</strong></div>` +
     `<div class="bar-numbers">${escapeHtml(info.numbers)}</div><div class="bar-meaning">${escapeHtml(info.meaning)}</div>` +
-    (info.advice ? `<div class="bar-advice">${escapeHtml(info.advice)}</div>` : '') +
+    (info.advice && (group.bar !== 'c' || tooltip) ? `<div class="bar-advice">${escapeHtml(info.advice)}</div>` : '') +
     (shortcuts ? `<div class="job-links" role="group" aria-label="Add jobs">${shortcuts}</div>` : '') +
     (info.split ? `<div class="bar-split">${escapeHtml(info.split)}</div>` : '');
 }
@@ -224,7 +225,10 @@ export class UI {
   buildHud() {
     // The city name panel is hidden on phones; keep the title with Population.
     this.$('stPop').innerHTML = '<div class="population"><div><small id="townTitle"></small></div>' +
-      '<span></span><small class="muted" id="nextTitle"></small></div>';
+      '<span></span><small class="muted" id="nextTitle"></small>' +
+      `<small id="popCulture">${svgIcon('palette')}<b></b></small></div>`;
+    this.$('stFunds').insertAdjacentHTML('beforebegin',
+      '<div class="stat" id="stCulture"><div><small>Culture</small><span></span><small id="nextArt"></small></div></div>');
     const set = (id, iconName, tab) => {
       const stat = this.$(id);
       stat.insertAdjacentHTML('afterbegin', svgIcon(iconName));
@@ -242,6 +246,7 @@ export class UI {
     set('stPop', 'people', 'population');
     set('stJobs', 'jobs', 'jobs');
     set('stHappy', 'happy', 'residents');
+    set('stCulture', 'palette', 'population');
     set('stFunds', 'money', 'finances');
     for (const g of BAR_GROUPS) {
       const btn = document.createElement('button'), letter = g.bar.toUpperCase();
@@ -306,7 +311,17 @@ export class UI {
       this.$('nextTitle').title = requirement;
       shown.rank = next ? `${title}. Next: ${requirement}` : title;
     }
-    this.statLabel('stPop', this.$('stPop').title, `${shown.pop}, ${shown.rank}`);
+    if (shown.culture !== town.culture) {
+      const value = fmtInt(town.culture), next = nextArtwork(town.culture);
+      const hint = next ? `Next: ${next.name} at ${fmtInt(next.requiredCulture)}` : 'All Public Art unlocked';
+      const stat = this.$('stCulture'), compact = this.$('popCulture');
+      stat.title = compact.title = `Culture: ${value}. ${hint}. Earned by occupied artist lofts.`;
+      stat.querySelector('span').textContent = value;
+      compact.querySelector('b').textContent = value;
+      this.$('nextArt').textContent = next ? `\u2192${fmtInt(next.requiredCulture)}` : '';
+      this.statLabel('stCulture', 'Culture', `${value}. ${hint}`);
+    }
+    this.statLabel('stPop', this.$('stPop').title, `${shown.pop}, ${shown.rank}. Culture: ${fmtInt(town.culture)}`);
     if (!changed) return;
     // A different city or a change of Sandbox settings can invalidate a
     // remembered tool, even if the player is using another group right now.
@@ -972,10 +987,7 @@ export class UI {
       l.querySelector('input').addEventListener('change', (e) => this.game.setSetting(key, e.target.checked));
       menu.appendChild(l);
       if (volume) menu.appendChild(this.buildVolume(volume, key, key === 'sound' ? 'Sound effects volume' : 'Music volume'));
-      if (key === 'music') {
-        menu.appendChild(buildSongPicker(this.game.music, svgIcon));
-        menu.appendChild(buildSongList(this.game.music));
-      }
+      if (key === 'music') menu.appendChild(buildSongPicker(this.game.music, svgIcon));
     }
   }
 
@@ -998,7 +1010,7 @@ export class UI {
   }
 
   onMusicChanged() {
-    updateSongControls(this, svgIcon);
+    updateSongControls(this);
   }
 
   toggleMenu(force) {
@@ -1233,7 +1245,7 @@ export class UI {
       if (progress) {
         house = houseView(progress, b, {
           split, jobsShort: net ? jobShortfall(net) : 0,
-          shopsNearby: Math.round(POINTS.shop * f.shop) > 0, parkNearby: Math.round(POINTS.park * f.park) > 0,
+          shopsNearby: game.sim.hasRetailSite(b), parkNearby: Math.round(POINTS.park * f.park) > 0,
           temporaryDip: visitChange(game.town, b) < 0,
         }, game.mode);
         this.updateHouseLevel(b, house);
@@ -1291,7 +1303,7 @@ export class UI {
     const img = g.createImageData(n, n), data = img.data;
     const kindCol = {
       res: [104, 196, 92], com: [80, 150, 230], ind: [226, 190, 70], park: [60, 160, 80], civic: [236, 110, 100],
-      service: [160, 130, 230], ruins: [96, 86, 80], farm: [202, 207, 108], outcome: [243, 155, 112],
+      service: [160, 130, 230], ruins: [96, 86, 80], farm: hexRgb(GROUPS.farms.color), outcome: [243, 155, 112],
     };
     for (let vb = 0; vb < n; vb++) {
       for (let va = 0; va < n; va++) {
@@ -1469,12 +1481,13 @@ export class UI {
     const seg = (field, options, value) => `<div class="seg" data-field="${field}">` +
       options.map(([v, label, sub]) => `<button type="button" data-value="${v}" class="${v === value ? 'on' : ''}">${label}${sub ? `<small>${sub}</small>` : ''}</button>`).join('') + '</div>';
     const g = this.game;
+    const sizes = Object.entries(MAP_SIZES).map(([key, n]) => [key, key[0].toUpperCase() + key.slice(1), `${n}\u00d7${n}`]);
     return `
       <h2>New city</h2>
       <label class="field"><span>City name</span><input id="ncName" maxlength="24" value="${escapeHtml(g.cityName)}" autocomplete="off"></label>
       <div class="field"><span>Landscape</span>${seg('style', Object.entries(LANDSCAPES).map(([k, v]) => [k, v]), g.world.style)}</div>
       <div class="field"><span>Terrain</span>${seg('relief', Object.entries(RELIEF).map(([k, v]) => [k, v]), RELIEF[g.world.relief] ? g.world.relief : 'rolling')}</div>
-      <div class="field"><span>Map size</span>${seg('size', [['small', 'Small', '48\u00d748'], ['medium', 'Medium', '64\u00d764'], ['large', 'Large', '96\u00d796']], Object.keys(MAP_SIZES).find(k => MAP_SIZES[k] === g.world.n) || 'medium')}</div>
+      <div class="field"><span>Map size</span>${seg('size', sizes, Object.keys(MAP_SIZES).find(k => MAP_SIZES[k] === g.world.n) || 'medium')}</div>
       <div class="field"><span>Mode</span>${seg('mode', [['sandbox', 'Sandbox', 'Unlimited money'], ['budget', 'Budget', `Start with ${fmtMoney(START_FUNDS)}`]], g.mode)}</div>
       <label class="field"><span>Seed</span><span class="seed"><input id="ncSeed" inputmode="numeric" value="${Math.floor(Math.random() * 1e6)}" autocomplete="off"><button type="button" class="icon-btn" id="ncDice" aria-label="Random seed">${svgIcon('dice')}</button></span></label>
       <p class="muted">This replaces your current city.</p>

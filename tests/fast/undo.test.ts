@@ -103,6 +103,8 @@ test('a refused Redo stays available, and a free demolition works both ways in d
   assert.deepEqual(town.toSave(), before);
   const next = ledger.months.length + 1;
   run(town, ledger, 0.5, 1, () => ledger.months.length === next);
+  assert.equal(town.redo(), false, 'one month no longer covers the house');
+  run(town, ledger, 0.5, 1, () => ledger.months.length === next + 1);
   assert.ok(town.redo());
   town.funds = ledger.expected = -1;
   assert.ok(town.demolish(home.id) && town.undo() && town.redo());

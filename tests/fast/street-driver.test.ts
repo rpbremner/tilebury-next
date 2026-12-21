@@ -118,7 +118,7 @@ test('a street follows the actual records through Undo, route loss, House growth
   assert.notEqual(town.world.buildings.get(office.id), office);
   assert.ok(town.redo() && town.undo());
   assert.equal(town.news.items.filter(i => i.kind === 'complaints').length, 1);
-  to(36);
+  to(48);
   town.update(SIM_STEP, 1);
   assert.ok(draw().types.includes(ROLE.ARTIST));
   const house: Building = town.world.buildings.get(town.street.blocks[0].homes.find(h =>

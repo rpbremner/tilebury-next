@@ -76,7 +76,7 @@ function happiness(town: Town, { effects, homes }: Residents, go: MapButton) {
     note(fillGuide(text.whyNote, { baseHappiness: fmtInt(BASE_HAPPINESS) })) +
     `<ul class="stats-chips" aria-label="${text.why}">${chips.join('')}</ul>` + visit +
     note('Happiness stays between 0 and 100 and takes time to catch up. Each empty home counts as one resident in the average.') +
-    note('The shopping bonus includes offices and idle shops. House growth counts only working Shops and Shopping Malls.'));
+    note('A working Shop or Shopping Mall helps nearby Houses grow and makes residents happier. An Office Tower provides jobs, not shopping.'));
 }
 
 const changes: Record<Change['kind'], readonly [string, string]> = {
@@ -114,6 +114,7 @@ function topics(town: Town, total: Residents, go: MapButton) {
   const { homes, locks } = total, f = town.sim.figures;
   const short = homes.filter(h => h.shortOfJobs), smoke = homes.filter(h => h.smoke > 0);
   const parks = homes.filter(h => h.park), views = homes.filter(h => h.view && !h.park), shops = homes.filter(h => h.shop);
+  const missingStores = homes.filter(h => h.residents && !h.shop);
   const crime = homes.filter(h => h.highCrime), noCover = homes.filter(h => h.noFireCover), burning = homes.filter(h => h.burning);
   const safety = homes.filter(h => h.highCrime || h.burning || (!locks.fire && h.noFireCover));
   const noRoad = homes.filter(h => h.network < 0), networks = activeNetworks(f);
@@ -145,7 +146,10 @@ function topics(town: Town, total: Residents, go: MapButton) {
           (persistent.length ? ` Six or more months: ${amount(persistent)}.` : '') : ''),
     },
     parks: { group: parks, reading: amounts(parks), detail: `Trees or water nearby without a park: ${amount(views)}.`, lock: locks.parks },
-    shops: { group: shops, reading: amounts(shops), detail: '', lock: locks.shops },
+    shops: {
+      group: missingStores.length ? missingStores : shops, reading: amounts(shops), lock: locks.shops,
+      detail: missingStores.length ? `Still without a store: ${amount(missingStores)}. The map highlights these homes.` : '',
+    },
     safety: { group: safety, reading: amounts(safety), detail: risk, first: burning[0] },
     roads: {
       group: roads, reading: !roads.length && !observed.length ? states.noData : amounts(roads),
@@ -159,7 +163,8 @@ function topics(town: Town, total: Residents, go: MapButton) {
     const line = lock ? value(lock, 'locked') : !homes.length ? value(states.notApplicable, 'na') : value(reading, state);
     const overlay = topic.id === 'smoke' ? 'smoke' : topic.id === 'roads' && target?.oftenJammed ? 'traffic'
       : topic.id === 'safety' && target?.noFireCover ? 'fire' : undefined;
-    const button = !lock && target ? go(`${topic.name}: ${place}`, {
+    const mapLabel = topic.id === 'shops' && missingStores.length ? 'Homes without a working shop' : topic.name;
+    const button = !lock && target ? go(`${mapLabel}: ${place}`, {
       x: target.x, y: target.y, siteId: target.id, ids: group.map(h => h.id), overlay,
     }) : '';
     return `<li class="stats-topic" data-topic="${topic.id}"><b>${esc(topic.name)}</b>${line}${button}` +

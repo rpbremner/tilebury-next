@@ -23,6 +23,8 @@ export class Sim {
   edgeNetworks = new Set();
   /** @type {{ b: import('./town.ts').Building, active: boolean }[]} */
   stacks = [];
+  /** @type {{ b: import('./town.ts').Building, active: boolean }[]} */
+  retailers = [];
 
   constructor(town) {
     this.town = town;
@@ -58,6 +60,7 @@ export class Sim {
     this.compCount = 0;
     this.edgeNetworks.clear();
     this.stacks.length = 0;
+    this.retailers.length = 0;
     this.operations.clear();
     this.figures = figuresNow(new Map(), 0, 0, 0);
     this.stats = this.emptyStats();
@@ -132,6 +135,7 @@ export class Sim {
     const world = this.town.world, n = world.n, m = this.ensureMaps();
     m.park.fill(0); m.shop.fill(0); m.civic.fill(0); m.poll.fill(0);
     this.stacks.length = 0;
+    this.retailers.length = 0;
     this.buildNetwork();
     this.hasHouses = false;
     this.hasFarms = false;
@@ -151,9 +155,8 @@ export class Sim {
       switch (b.type) {
         case BT.TOWNHALL: stampInfluence(m.civic, n, cx, cy, 10, 1); break;
         case BT.STADIUM: stampInfluence(m.civic, n, cx, cy, 16, 1.2); break;
-        case BT.SHOP: stampInfluence(m.shop, n, cx, cy, 6, 0.8); break;
-        case BT.MALL: stampInfluence(m.shop, n, cx, cy, 11, 1); break;
-        case BT.OFFICE: stampInfluence(m.shop, n, cx, cy, 5, 0.5); break;
+        case BT.SHOP:
+        case BT.MALL: this.retailers.push({ b, active: false }); break;
         case BT.FACTORY:
         case BT.CEMENT_WORKS: this.stacks.push({ b, active: false }); break;
       }
@@ -190,10 +193,40 @@ export class Sim {
     }
   }
 
+  // Demand, mood and House growth use the same map, including on paused road
+  // edits. A retailer opening or closing can change coverage without a map edit.
+  updateShopping(fill) {
+    let changed = false;
+    for (const retailer of this.retailers) {
+      const b = retailer.b, active = hasStaff(b, fill[b.comp]);
+      if (retailer.active !== active) { retailer.active = active; changed = true; }
+    }
+    if (!changed) return;
+    const { shop, n } = this.maps;
+    shop.fill(0);
+    for (const { b, active } of this.retailers) {
+      if (!active) continue;
+      const { radius, strength } = influenceFor(b.type);
+      stampInfluence(shop, n, b.x + b.size / 2, b.y + b.size / 2, radius, strength);
+    }
+  }
+
+  hasShopping(home) {
+    return Math.round(POINTS.shop * this.maps.shop[this.centre(home)]) > 0;
+  }
+
+  // An inspector can point out an existing shop that's still waiting for staff.
+  hasRetailSite(home) {
+    const x = home.x + (home.size >> 1) + 0.5, y = home.y + (home.size >> 1) + 0.5;
+    return this.retailers.some(({ b }) =>
+      (b.x + b.size / 2 - x) ** 2 + (b.y + b.size / 2 - y) ** 2 <= influenceFor(b.type).radius ** 2);
+  }
+
   readFigures(market = sampleMarket(this.town.world.buildings.values(), this.compCount)) {
     const s = this.stats;
     // Clinic calls depend on the same shift's exposure, including after paused edits.
     this.updateSmoke(market.fill);
+    this.updateShopping(market.fill);
     const f = figuresNow(this.town.world.buildings, market, s.roads, s.bridges, this.town, this.operations);
     this.figures = f;
     s.pop = f.pop; s.cap = f.cap; s.jobs = f.jobs; s.workers = f.workers; s.labor = f.labor; s.unemp = f.unemp;
@@ -264,8 +297,8 @@ export class Sim {
     }
   }
 
-  // Growth needs working providers now, not the broader commerce bonus or the last
-  // eight-tick cover sample. Stamp once for a whole close, or just the selected tile.
+  // Growth needs working providers now, not the last eight-tick safety sample.
+  // Stamp once for a whole close, or just the selected tile.
   /**
    * @param {Iterable<Readonly<import('./town.ts').Building>>} sites
    * @param {import('./economy.ts').TownFigures} figures
@@ -274,20 +307,18 @@ export class Sim {
    */
   houseCoverage(sites, figures, selected) {
     const n = selected ? 1 : this.town.world.n;
-    const shop = new Float32Array(n * n), police = new Float32Array(n * n), fire = new Float32Array(n * n);
+    const police = new Float32Array(n * n), fire = new Float32Array(n * n);
     for (const b of sites) {
-      const retail = b.type === BT.SHOP || b.type === BT.MALL;
-      if (!retail && b.type !== BT.POLICE && b.type !== BT.FIRE) continue;
+      if (b.type !== BT.POLICE && b.type !== BT.FIRE) continue;
       if (b.comp < 0 || !hasStaff(b, figures.networks[b.comp].fill)) continue;
       const def = BUILDINGS[b.type], cx = b.x + b.size / 2 - (selected?.x ?? 0), cy = b.y + b.size / 2 - (selected?.y ?? 0);
-      if (retail) stampInfluence(shop, n, cx, cy, def.effects.radius, def.effects.strength);
-      else stampCover(b.type === BT.POLICE ? police : fire, n, cx, cy, def.radius, b.occ / def.jobs);
+      stampCover(b.type === BT.POLICE ? police : fire, n, cx, cy, def.radius, b.occ / def.jobs);
     }
     return b => {
       const tile = this.centre(b), i = selected ? 0 : tile;
       // Match the inspector: a benefit must contribute at least one displayed point.
       return {
-        shop: Math.round(POINTS.shop * shop[i]) > 0, park: Math.round(POINTS.park * this.maps.park[tile]) > 0,
+        shop: this.hasShopping(b), park: Math.round(POINTS.park * this.maps.park[tile]) > 0,
         police: Math.round(POINTS.police * police[i]) > 0, fire: Math.round(POINTS.fire * fire[i]) > 0,
       };
     };
@@ -334,7 +365,8 @@ export class Sim {
       if (b.occ > 0) { trips.homes.push(b); trips.total += b.occ; trips.weights.push(trips.total); }
       return;
     }
-    const work = b.occ > 0 && def.jobs, shop = b.type === BT.SHOP || b.type === BT.MALL;
+    const work = b.occ > 0 && def.jobs, shop = (b.type === BT.SHOP || b.type === BT.MALL) &&
+      hasStaff(b, this.figures.networks[b.comp].fill);
     const fun = def.kind === 'park' || def.kind === 'civic';
     if (!work && !shop && !fun) return;
     let g = trips.byComp.get(b.comp);

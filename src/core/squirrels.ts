@@ -97,9 +97,9 @@ export function planOddEvents(town: Town, close: ClosingMonth) {
     return;
   }
   if (town.settings.oddEvents === false || !close.figures.pop) return;
-  // One opportunity late in each three-year stretch. No catch-up on load,
+  // One opportunity late in each four-year stretch. No catch-up on load,
   // switching back on or building another park.
   const month = close.number - 1;
-  if (month % 36 !== 28 + hashInt(Math.floor(month / 36), 0x4e555453, town.world.seed) % 8) return;
+  if (month % 48 !== 40 + hashInt(Math.floor(month / 48), 0x4e555453, town.world.seed) % 8) return;
   return planVisit(town, close.sites);
 }

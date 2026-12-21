@@ -30,7 +30,7 @@ export function alderBend() {
   build('shop', [23, 20], [17, 19], [19, 15], [12, 18], [13, 22]);
   build('park', [21, 17, 22, 18], [16, 22, 17, 22]);
   build('house', [14, 20, 17, 20], [23, 17, 23, 18], [8, 17, 8, 20], [9, 20, 12, 20], [12, 19]);
-  to(5);
+  to(7);
 
   // Across the bend. For now there's just one way to market.
   build('road', [18, 21, 18, 31], [12, 31, 22, 31]);
@@ -41,7 +41,7 @@ export function alderBend() {
   build('park', [19, 26], [16, 30], [8, 22, 9, 22]);
   build('shop', [15, 30], [21, 22]);
   build('house', [12, 30, 14, 30], [17, 30], [17, 26], [10, 22, 12, 22], [14, 22, 15, 22]);
-  to(17);
+  to(22);
 
   // A second center and a quieter street beside the woods.
   build('road', [24, 16, 31, 16], [24, 21, 31, 21], [24, 21, 24, 24], [24, 24, 31, 24],
@@ -51,7 +51,7 @@ export function alderBend() {
   build('apartment', [28, 17, 30, 17], [30, 15], [32, 23], [32, 28, 32, 29]);
   build('shop', [25, 15], [25, 22, 26, 22], [32, 22], [30, 28]);
   build('house', [30, 18, 30, 20], [32, 24, 32, 26], [30, 29, 30, 30]);
-  to(23);
+  to(30);
 
   build('sports_field', [9, 17]);
   build('clinic', [25, 17]);
@@ -60,7 +60,7 @@ export function alderBend() {
   build('woodland_park', [32, 18]);
   build('school', [28, 22]);
   build('library', [25, 25]);
-  to(28);
+  to(36);
 
   // Trucks leave by the south road. Raise the bank behind the kiln, not the pad.
   build('road', [18, 31, 18, 47], [18, 35, 24, 35]);
@@ -71,7 +71,7 @@ export function alderBend() {
   build('wrecking_yard', [15, 36]);
   build('fire', [23, 32]);
   build('livestock_farm_3', [15, 27]);
-  to(32);
+  to(40);
   ledger.stop();
 
   const operation = (x: number, y: number) => town.sim.operations.get(town.world.buildingAt(x, y).id);

@@ -84,7 +84,9 @@ test('a calendar visit saves on its first notice, survives pause, then ends once
     notices.push(checkSave(town.toSave()).saved);
     for (const channel of [3, 6] as const) assert.equal(channelReport(e.item, town.name, channel).beat, 'odd');
   });
-  to(38 * TICKS_PER_MONTH);
+  to(40 * TICKS_PER_MONTH);
+  assert.equal(notices.length, 0, 'no visit in the first three years');
+  to(50 * TICKS_PER_MONTH);
   assert.equal(notices.length, 2);
   const [start, end] = notices, active = start.squirrels!;
   const probe = civicTown();

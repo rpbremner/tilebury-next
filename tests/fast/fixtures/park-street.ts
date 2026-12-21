@@ -16,11 +16,11 @@ export function parkStreet() {
 
   // The old lawn is hidden under a stand of pines. Clear it and buy a joined
   // lawn at the same curb before the calendar brings the squirrels.
-  to(34 * TICKS_PER_MONTH);
+  to(46 * TICKS_PER_MONTH);
   assert.ok(town.demolish(park.id));
   assert.ok(use(town, 'bulldoze', 21, 21, 23, 22));
   assert.ok(use(town, 'park', 22, 21, 22, 22));
-  to(35 * TICKS_PER_MONTH);
+  to(47 * TICKS_PER_MONTH);
   assert.equal(town.squirrels?.parkId, town.world.buildingAt(22, 21).id);
   return { townHall, stadium, visit: town.toSave() };
 }

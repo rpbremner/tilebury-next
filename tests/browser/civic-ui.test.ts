@@ -115,24 +115,24 @@ test('a Budget Hall quotes all three choices before a tap, keeps focus and reope
   await select(page, hall.id);
   await check(2, false);
   await select(page, west.id);
-  assert.match(await page.locator('#houseGrowth').innerText(), /12 residents at \$3\.60 each/);
+  assert.match(await page.locator('#houseGrowth').innerText(), /12 residents at \$3 each/);
   assert.match(await page.locator('#inspFactors').innerText(), /High taxes/);
   await page.locator('#stHappy').tap();
   assert.match(await page.locator('.stats-chips').innerText(), /High taxes \u22125/);
   await page.keyboard.press('Escape');
   await page.locator('#stFunds').tap();
-  assert.match(await page.getByRole('tabpanel').innerText(), /High.*120%.*\$2\.40 to \$3\.60.*\$1\.80/s);
+  assert.match(await page.getByRole('tabpanel').innerText(), /High.*120%.*\$1\.80 to \$3.*\$1\.50/s);
   await page.keyboard.press('Escape');
   await page.keyboard.press('h');
   const article = page.getByRole('dialog').locator('article');
   await page.locator('[data-go="topic/money"]').tap();
-  assert.match(await article.innerText(), /High tax rate.*\$2\.40.*\$1\.80/s);
+  assert.match(await article.innerText(), /High tax rate.*\$1\.80.*\$1\.50/s);
   await article.locator('[data-go="topic/homes"]').tap();
   await article.locator('summary').tap();
-  assert.match(await article.innerText(), /\$2\.40.*\$3\.60.*\$2\.40.*\$3\.60/s);
+  assert.match(await article.innerText(), /\$1\.80.*\$3.*\$1\.80.*\$3/s);
   await article.locator('[data-go="category/levels"]').tap();
   await article.locator('[data-go="levels/house-2"]').tap();
-  assert.match(await article.innerText(), /\$3 per resident/);
+  assert.match(await article.innerText(), /\$2\.40 per resident/);
   await page.keyboard.press('Escape');
   await select(page, hall.id);
   assert.ok(await page.evaluate(([sx, sy]) => (window as GameWindow).tilebury.town.commit({
@@ -268,6 +268,6 @@ test('Odd events is independent, clears a live visit on pause and stays off afte
   await select(page, home.id);
   assert.ok((await rows.innerText()).includes(`${Math.round(home.happy)}%`));
   assert.doesNotMatch(await page.locator('#inspFactors').innerText(), /Squirrels/);
-  await advance(page, 38 * TICKS_PER_MONTH);
+  await advance(page, 50 * TICKS_PER_MONTH);
   assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.town.news.items.filter(i => i.kind === 'squirrels').length), 1);
 });

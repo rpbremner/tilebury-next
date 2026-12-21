@@ -1,4 +1,4 @@
-import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, buildingLock, titleRequirement } from '../core/catalog.ts';
+import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, buildingLock, nextArtwork, titleRequirement } from '../core/catalog.ts';
 import type { CityReport } from '../core/city-history.ts';
 import { BRIDGE_UPKEEP, POP_MILESTONES, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TOOL_GROUPS } from '../core/config.js';
 import { scaleTax, staffTarget, TAX_RATES } from '../core/economy.ts';
@@ -20,7 +20,7 @@ export function populationPage(town: Town, { residents, months }: CityReport) {
   const f = town.sim.figures, { homes } = residents;
   const types = [...new Set(homes.map(h => h.type))].sort((a, b) => a - b);
   const houses = homes.filter(h => h.type === BT.HOUSE);
-  const milestone = POP_MILESTONES[town.milestone], next = town.nextTitle;
+  const milestone = POP_MILESTONES[town.milestone], next = town.nextTitle, artwork = nextArtwork(town.culture);
   const headline = `<div class="stats-kpis">` +
     kpi(pop.residents, fmtInt(f.pop), f.cap ? share(f.pop, f.cap) : '') +
     kpi('Town title', town.title.name, next ? `Next: ${titleRequirement(next)}` : '') +
@@ -47,7 +47,8 @@ export function populationPage(town: Town, { residents, months }: CityReport) {
   return headline + (!f.pop && !residents.residents ? note(pop.empty) : '') +
     section(pop.milestone, milestone ? rows([[fillGuide(pop.milestoneValue, { count: fmtInt(milestone) }),
       `${fmtInt(f.pop)} / ${fmtInt(milestone)}`, Math.min(1, f.pop / milestone)]]) : note(pop.allMilestones)) +
-    section(`${services.name} \u203a ${publicArt.name}`, art) +
+    section(`${services.name} \u203a ${publicArt.name}`, note('Occupied artist lofts earn Culture each month while their Factory works. Placing art costs no Culture. ' +
+      (artwork ? `${artwork.name} unlocks at ${fmtInt(artwork.requiredCulture)} Culture.` : 'All Public Art is unlocked.')) + art) +
     section(pop.homes, byType, counted(fmtInt(homes.length), homes.length, NOUNS.home)) +
     (residents.residents !== f.pop ? note('The town total is from the last count. Homes show who lives there now.') : '') +
     section(pop.houseLevels, levels) + section(pop.history, history);

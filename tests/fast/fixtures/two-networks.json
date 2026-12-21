@@ -23,16 +23,20 @@
       "imports": 79,
       "surplus": 0
     },
+    "retailGap": {
+      "homes": 8,
+      "residents": 16
+    },
     "demand": {
       "r": 0.3799001059482367,
       "a": 0.9875,
-      "c": -0.2135678391959799,
+      "c": 0.20253164556962025,
       "i": 1
     },
-    "residentTaxes": 158,
-    "workerTaxes": 6,
+    "residentTaxes": 118.5,
+    "workerTaxes": 5,
     "operatingIncome": 0,
-    "income": 164,
+    "income": 124,
     "upkeep": 12,
     "networks": [
       {

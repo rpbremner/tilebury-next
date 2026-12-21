@@ -137,14 +137,19 @@ export function demandInfo(bar: keyof Demand, f: TownFigures) {
   }
   const commerce = bar === 'c';
   const supply = commerce ? `Shop and office jobs ${fmtInt(f.comJobs)}` : `Industrial jobs ${fmtInt(f.indJobs)}`;
+  const gap = commerce && f.retailGap;
+  const needsShops = gap && gap.residents > 0;
   return {
-    state: up ? '\u25b2 Wants more' : down ? '\u25bc More than needed' : '\u2248 About right',
+    state: needsShops ? '\u25b2 Needs shops' : up ? '\u25b2 Wants more' : down ? '\u25bc More than needed' : '\u2248 About right',
     numbers: `${supply} \u00b7 Wanted about ${fmtInt(jobGap(bar, f.pop, 0))} (for ${fmtInt(f.pop)} residents)`,
     meaning: commerce
-      ? 'Guide only: about 1 job per 4 residents.'
+      ? 'Guide only: about 1 job per 4 residents. The bar also rises for residents without a working shop. Offices add jobs, not shopping.'
       : 'Guide only: about 3 jobs per 10 residents.',
-    advice: up ? (commerce ? 'Build near homes.' : 'Build only if people need jobs.') : '',
+    advice: needsShops ? 'Open Residents to locate these homes. Place a Shop or Mall nearby and make sure it has workers.'
+      : up ? (commerce ? 'Add jobs where people need work.' : 'Build only if people need jobs.') : '',
     shortOfJobs: false,
-    split: '',
+    split: gap && f.pop ? gap.homes
+      ? `${fmtInt(gap.homes)} ${gap.homes === 1 ? 'home' : 'homes'} (${fmtInt(gap.residents)} ${gap.residents === 1 ? 'resident' : 'residents'}) without a working shop nearby.`
+      : 'Every occupied home has a working shop nearby.' : '',
   };
 }

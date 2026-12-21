@@ -42,11 +42,19 @@ test('demand bars and cards explain the paused town without changing it', async 
       return { tool, selectedId, speedIndex, save: town.toSave() };
     });
     const before = await current();
+    const culture = page.locator('#stCulture');
+    assert.ok(await culture.isVisible());
+    await culture.click();
+    assert.match(await details.innerText(), /Occupied artist lofts.*Street Sculpture unlocks at 4 Culture/s);
+    await page.keyboard.press('Escape');
+    assert.ok(await culture.evaluate(b => b === document.activeElement));
     const letters = TOOL_GROUPS.flatMap(g => 'bar' in g ? [g.bar.toUpperCase()] : []);
     assert.deepEqual(await page.locator('.rci b').allTextContents(), letters);
     if (letters.includes('A')) {
       assert.deepEqual(letters, ['R', 'A', 'C', 'I']);
       const a = bar('farms');
+      assert.equal(await a.evaluate(b => b.style.getPropertyValue('--stripe')), '#d79570');
+      assert.equal(await bar('industry').evaluate(b => b.style.getPropertyValue('--stripe')), '#f0c94a');
       await a.hover();
       const tip = await page.locator('#tooltip').innerText();
       assert.match(tip, /Agriculture.*Residents \d+ .*Grown here 0 .*Imported \d+.*before imports/s);
@@ -74,7 +82,9 @@ test('demand bars and cards explain the paused town without changing it', async 
       await page.keyboard.press(key);
       assert.ok(await details.isVisible());
       assert.ok(await menu.isHidden());
-      assert.equal(await details.locator('.stats-bar[data-group="commerce"]').getAttribute('data-neg'), '1');
+      const commerce = details.locator('.stats-bar[data-group="commerce"]');
+      assert.equal(await commerce.getAttribute('data-neg'), '0');
+      assert.match(await commerce.innerText(), /Needs shops.*jobs 32.*8 homes \(16 residents\) without a working shop/s);
       await details.getByRole('button', { name: 'Close' }).click();
       assert.ok(await c.evaluate(b => b === document.activeElement));
     }
@@ -84,7 +94,7 @@ test('demand bars and cards explain the paused town without changing it', async 
     assert.doesNotMatch(await card.innerText(), /Homes \(R\)|R bar/);
     await category('homes').click();
     assert.ok(await menu.isHidden());
-    assert.equal(await c.locator('i').evaluate(i => getComputedStyle(i).backgroundColor), 'rgb(232, 121, 109)');
+    assert.equal(await c.locator('i').evaluate(i => getComputedStyle(i).backgroundColor), 'rgb(90, 169, 240)');
     await c.hover();
     assert.match(await page.locator('#tooltip').innerText(), /Guide only/);
     await category('homes').click();
@@ -111,7 +121,7 @@ test('demand bars and cards explain the paused town without changing it', async 
       /Homes \u00b7 Cottage, level 1 of 3.*add workplaces on these roads \(or connect them to the rest of town\).*0 jobs.*\u2212 25 Unemployment/s);
     assert.equal(await page.locator('#inspNote').textContent(), '', 'the growth advice already gives the job note');
     await page.evaluate(id => (window as GameWindow).tilebury.select(id), shop.id);
-    assert.match(await inspector.innerText(), /Taxes.*\$1\.50\/mo.*3 job seekers .* 32 jobs.*Short of workers/s);
+    assert.match(await inspector.innerText(), /Taxes.*\$1\.25\/mo.*3 job seekers .* 32 jobs.*Short of workers/s);
     await c.click();
     await page.keyboard.press('Escape');
     assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.selectedId), shop.id);
@@ -174,6 +184,9 @@ test('Services keeps one shelf open as Culture arrives; touch can place the earn
     }, { step: SIM_STEP, ticks: 3 * TICKS_PER_MONTH });
     assert.ok(await sculpture.evaluate(b => document.activeElement === b));
     assert.equal(await menu.locator('#menuCulture').innerText(), 'Culture: 8');
+    assert.ok(await page.locator('#stCulture').isHidden());
+    assert.equal(await page.locator('#popCulture').innerText(), '8');
+    assert.match(await page.locator('#popCulture').getAttribute('title') ?? '', /Sculpture Garden at 12/);
     assert.ok(await sculpture.isEnabled());
     assert.doesNotMatch(await card.innerText(), /Locked/);
     await sculpture.tap();

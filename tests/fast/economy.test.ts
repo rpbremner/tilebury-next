@@ -10,6 +10,7 @@ import { figuresNow, networkOf, staffTarget, taxChoices, type MarketBuilding, ty
 import { BT, TICKS_PER_MONTH } from '../../src/core/config.js';
 import { houseProgress } from '../../src/core/houses.ts';
 import { Town, type Building, type Mode } from '../../src/core/town.ts';
+import { World } from '../../src/core/world.js';
 import { foodBalance } from './fixtures/food-balance.ts';
 import { assertRules, budgetTown, buildTown, marketStreet, run, twoNetworkTown, use } from './lib/towns.ts';
 
@@ -33,7 +34,7 @@ test('tax choices quote the same House levels and payroll, not operating fees, a
   const { town, ledger, west, east, to } = taxStreet();
   const f = town.sim.figures, save = town.toSave(), options = taxChoices(f);
   assert.equal(west.house!.level, 2);
-  assert.equal(f.residentTaxes, west.occ * 2.5 + east.occ * 2);
+  assert.equal(f.residentTaxes, west.occ * 2 + east.occ * 1.5);
   assert.ok(f.operatingIncome > 0);
   assert.deepEqual(options.map(o => [o.rate, o.percent, Math.sign(o.happiness)]),
     [['low', 80, 1], ['normal', 100, 0], ['high', 120, -1]]);
@@ -45,10 +46,10 @@ test('tax choices quote the same House levels and payroll, not operating fees, a
     copy.setTaxRate(o.rate);
     const q = copy.sim.figures;
     assert.deepEqual([q.residentTaxes, q.workerTaxes, q.operatingIncome, q.upkeep],
-      [f.residentTaxes * o.percent / 100, f.workers * 1.5 * o.percent / 100, f.operatingIncome, f.upkeep]);
+      [f.residentTaxes * o.percent / 100, f.workers * 1.25 * o.percent / 100, f.operatingIncome, f.upkeep]);
     assert.equal(q.income, o.income);
     assert.equal(o.net, q.income - q.upkeep);
-    assert.equal(houseProgress(copy, copy.world.buildings.get(west.id))?.next?.taxPerResident, 3 * o.percent / 100);
+    assert.equal(houseProgress(copy, copy.world.buildings.get(west.id))?.next?.taxPerResident, 2.5 * o.percent / 100);
     assert.deepEqual(copy.sim.figures, now(copy));
     copy.sim.step();
     mood.push(copy.world.buildings.get(west.id).happy);
@@ -108,10 +109,10 @@ test('a temporary closure suspends the Budget tax choice; losing the last Hall c
   assert.throws(() => copy.fromSave({ ...sandbox.toSave(), taxRate: 'high' }), { kind: 'damaged' });
 });
 
-// The market part of the figures: all but the workers and the bill.
+// The market is sampled before hiring. Retail coverage follows the new shift.
 function market(f: TownFigures) {
-  const { workers, income, upkeep, workerTaxes, operatingIncome, networks, ...rest } = f;
-  return { ...rest, networks: networks.map(({ workers, ...net }) => net) };
+  const { workers, income, upkeep, workerTaxes, operatingIncome, networks, retailGap, demand: { c, ...demand }, ...rest } = f;
+  return { ...rest, demand, networks: networks.map(({ workers, ...net }) => net) };
 }
 
 test('each tick keeps the figures it read, and a month close pays their income less upkeep', () => {
@@ -126,6 +127,8 @@ test('each tick keeps the figures it read, and a month close pays their income l
     assertRules(town, ledger, `tick ${sim.tick}`);
     const f = sim.figures, s = sim.stats;
     assert.deepEqual(market(f), market(before), `tick ${sim.tick}`);
+    assert.ok(f.retailGap!.residents >= 0 && f.retailGap!.residents <= f.pop);
+    if (f.retailGap!.residents === before.retailGap!.residents) assert.equal(f.demand.c, before.demand.c);
     assert.equal(f.income, Math.round(f.residentTaxes + f.workerTaxes) + f.operatingIncome);
     assert.equal(f.operatingIncome, [...sim.operations.values()].reduce((total, site) => total + site.income, 0));
     assert.deepEqual(
@@ -135,6 +138,38 @@ test('each tick keeps the figures it read, and a month close pays their income l
   }
   assert.ok(sim.figures.workers > 0 && sim.figures.networks.length === 1);
   assert.deepEqual(gaps, [0, 0, 0]);
+});
+
+test('an Office fills the job target but only a working store covers a neighborhood', () => {
+  const { town } = budgetTown();
+  const w = town.world = new World(48, 16, 'river');
+  for (let x = 10; x < 30; x++) w.addRoad(x, 10);
+  const home = w.addBuilding(BT.APARTMENT, 10, 9, 0, 45);
+  w.addBuilding(BT.APARTMENT, 26, 9, 0, 45);
+  w.addBuilding(BT.OFFICE, 14, 8, 0, 45);
+  town.afterChange();
+  const { sim } = town;
+  assert.equal(sim.figures.comJobs, 120);
+  assert.equal(sim.figures.demand.c, 1);
+  assert.equal(sim.factorsFor(home).shop, 0);
+  const west = w.addBuilding(BT.SHOP, 11, 9, 0, 0);
+  town.afterChange();
+  assert.deepEqual(sim.figures.retailGap, { homes: 2, residents: 90 }, 'the new store has not hired');
+  sim.step();
+  assert.deepEqual(sim.figures.retailGap, { homes: 1, residents: 45 });
+  assert.equal(sim.figures.demand.c, 0.5);
+  assert.ok(sim.factorsFor(home).shop > 0);
+  w.addBuilding(BT.SHOP, 25, 9, 0, 2);
+  town.afterChange();
+  assert.equal(sim.figures.retailGap!.residents, 0);
+  assert.ok(sim.figures.demand.c < 0);
+  const tick = sim.tick;
+  town.fires.ignite(west);
+  assert.ok(sim.figures.demand.c > 0);
+  assert.equal(sim.factorsFor(home).shop, 0);
+  town.fires.putOut(west);
+  assert.ok(sim.figures.demand.c < 0);
+  assert.equal(sim.tick, tick);
 });
 
 test('Mill Road measures current residents before imports, with no charge or surplus payment', () => {

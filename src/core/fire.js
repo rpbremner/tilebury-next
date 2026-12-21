@@ -7,7 +7,7 @@ import { BT, BUILDINGS, isTreeDeco } from './config.js';
 import { dispatchLimit } from './catalog.ts';
 import { DIRS } from './world.js';
 
-const FIRE_RATE = 1 / 60000;   // chance per second that a building of fire risk 1 catches fire
+const FIRE_RATE = 1 / 90000;   // chance per second that a building of fire risk 1 catches fire
 const FIRE_GROW = 1 / 25;      // intensity (0..1) gained per second while nobody fights the fire
 const FIRE_FIGHT = 1 / 7;      // intensity removed per second by each fire engine on site
 const FIRE_RUIN = 26;          // intensity-seconds of burning that bring down a 1x1 building
@@ -137,7 +137,8 @@ export class Fires {
     town.sealBuilding(b.id);
     b.fire = 0.25;
     b.burn = 0;
-    if (b.type === BT.TOWNHALL || b.type === BT.STADIUM || town.matches.size) town.sim.refresh();
+    // Losing jobs can change a nearby store's staffing target even between ticks.
+    if (BUILDINGS[b.type].jobs || town.matches.size) town.sim.refresh();
     this.call(b);
     const text = town.recordNews({ kind: 'fire', buildingType: b.type }, b);
     if (town.clock - this.lastAlarm > 5) {
@@ -169,7 +170,7 @@ export class Fires {
     const town = this.town;
     b.fire = 0;
     b.burn = 0;
-    if (b.type === BT.TOWNHALL || b.type === BT.STADIUM || town.matches.size) town.sim.refresh();
+    if (BUILDINGS[b.type].jobs || town.matches.size) town.sim.refresh();
     town.cars.recallFor(b.id);
     const text = town.recordNews({ kind: 'extinguished', buildingType: b.type }, b);
     if (town.clock - this.lastNews > 4) {
@@ -198,7 +199,7 @@ export class Fires {
     this.burning.length = 0;
     this.town.cars.recallAll('fire');
     // Workplaces that were burning have jobs again, even while the game is paused.
-    this.town.sim.refresh();
+    if (this.town.sim.maps) this.town.sim.refresh();
   }
 
   // The fires as saved (saves.ts): game seconds toward the next fire tick, and the burning trees as

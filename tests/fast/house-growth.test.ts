@@ -22,7 +22,7 @@ test('two Houses on one street: the east House needs a nearer working Shop', () 
   assert.equal(december.progress.level, 2);
   assert.equal(top.progress.next, null);
   for (const [sample, level, capacity, rate] of [
-    [june.west, 2, 9, 2.5], [june.east, 1, 6, 2], [top, 3, 12, 3],
+    [june.west, 2, 9, 2], [june.east, 1, 6, 1.5], [top, 3, 12, 2.5],
   ] as const) {
     const look = buildingLook(sample.building);
     assert.equal(lookVariant(look), sample.building.variant);
@@ -47,8 +47,8 @@ test('the street grows in place at month close, with new rates in the forecast b
     assert.ok(town.world.version > version);
     const f = town.sim.figures;
     assert.equal(f.cap, 15);
-    assert.equal(f.income, Math.round(west.occ * 2.5 + east.occ * 2 + f.workers * 1.5));
-    const paid = Math.round(f.pop * 2 + f.workers * 1.5) - f.upkeep;
+    assert.equal(f.income, Math.round(west.occ * 2 + east.occ * 1.5 + f.workers * 1.25));
+    const paid = Math.round(f.pop * 1.5 + f.workers * 1.25) - f.upkeep;
     assert.equal(ledger.months[5].net, paid);
     assert.equal(town.funds, mode === 'budget' ? before + paid : 0);
 
@@ -68,7 +68,7 @@ test('the street grows in place at month close, with new rates in the forecast b
     to(25);
     assert.ok(east.occ > 9);
     assert.equal(town.sim.figures.cap, 24);
-    assert.equal(town.sim.figures.income, Math.round(town.sim.figures.pop * 3 + town.sim.figures.workers * 1.5));
+    assert.equal(town.sim.figures.income, Math.round(town.sim.figures.pop * 2.5 + town.sim.figures.workers * 1.25));
     assert.equal(houseProgress(town, town.world.buildingAt(x + 1, y)), null);
   }
 });
@@ -90,7 +90,7 @@ test('only working retail counts, and a failed month breaks the streak without a
   assert.ok(town.demolish(shop.id) && use(town, 'office', x + 2, y - 1));
   assert.equal(west.house?.goodMonths, 3);
   to(4);
-  assert.ok(town.sim.factorsFor(west).shop > 0 && !served(), 'office bonus is not a working Shop');
+  assert.ok(town.sim.factorsFor(west).shop === 0 && !served(), 'an Office provides jobs but no shopping');
   assert.equal(west.house?.goodMonths, 0);
   assert.ok(use(town, 'mall', x + 4, y - 2));
   to(5);
@@ -188,15 +188,15 @@ test('a level change seals both histories for that site, not later independent e
   assertRules(town, ledger, 'Undo after growth');
 });
 
-test('only House occupants get the higher rate and half dollars combine before rounding', () => {
+test('only House occupants get the higher rate and fractional taxes combine before rounding', () => {
   const w = new World(48, 16, 'river');
   const home: Building = w.addBuilding(BT.HOUSE, 1, 1, 0, 5);
   home.house = june.west.building.house;
-  w.addBuilding(BT.APARTMENT, 2, 1, 0, 10);
+  w.addBuilding(BT.APARTMENT, 2, 1, 0, 11);
   w.addBuilding(BT.TOWER, 3, 1, 0, 20);
-  w.addBuilding(BT.SHOP, 6, 1, 0, 1);
+  w.addBuilding(BT.SHOP, 6, 1, 0, 2);
   const f = figuresNow(w.buildings, 0, 0, 0);
-  assert.deepEqual([f.pop, f.cap, f.income], [35, 429, 74]); // $12.50 + $20 + $40 + $1.50
+  assert.deepEqual([f.pop, f.cap, f.residentTaxes, f.workerTaxes, f.income], [36, 429, 56.5, 2.5, 59]);
 });
 
 test('v2-v4 Houses start at level 1; only a saved qualifying streak can finish on the next tick', () => {

@@ -29,9 +29,9 @@ export const DISTRICT_TYPES = Object.freeze(Object.fromEntries(
 )) as DistrictTypes;
 
 export const HOUSE_LEVELS = {
-  1: { capacity: 6, taxPerResident: 2 },
-  2: { capacity: 9, taxPerResident: 2.5 },
-  3: { capacity: 12, taxPerResident: 3 },
+  1: { capacity: 6, taxPerResident: 1.5 },
+  2: { capacity: 9, taxPerResident: 2 },
+  3: { capacity: 12, taxPerResident: 2.5 },
 } as const;
 export type HouseLevel = keyof typeof HOUSE_LEVELS;
 export const HOUSE_LEVEL_NAMES: Readonly<Record<HouseLevel, string>> = { 1: 'Cottage', 2: 'Family Home', 3: 'Townhouses' };
@@ -64,8 +64,8 @@ export function titleRequirement(title: TownTitle): string {
 
 export const CATEGORIES = [
   { id: 'homes', name: 'Homes', bar: 'r', color: '#6fd08c', header: 'Residents need road access to jobs.' },
-  { id: 'farms', name: 'Agriculture', bar: 'a', color: '#cacf6c', header: 'Farms grow on their own.' },
-  { id: 'commerce', name: 'Commerce', bar: 'c', color: '#5aa9f0', header: 'Local jobs and a happiness boost for nearby homes.' },
+  { id: 'farms', name: 'Agriculture', bar: 'a', color: '#d79570', header: 'Farms grow on their own.' },
+  { id: 'commerce', name: 'Commerce', bar: 'c', color: '#5aa9f0', header: 'Offices add jobs. Shops and malls also help nearby Houses grow.' },
   { id: 'industry', name: 'Industry', bar: 'i', color: '#f0c94a', header: 'Industrial jobs on very different sites. Each card lists its pollution.' },
   { id: 'services', name: 'Services', header: 'Public services, parks and Public Art', shelves: SERVICE_SHELVES },
   { id: 'land', name: 'Landscape', header: 'Terrain, water and trees' },
@@ -221,22 +221,21 @@ const catalog = {
     ...base, group: 'commerce', label: 'Shop', shortcut: '3', art: BT.SHOP,
     key: 'shop', name: 'Shop', size: 1, cost: 250, kind: 'com', jobs: 8, variants: 5, height: 1.0, fireRisk: 1.2,
     effects: { map: 'shop', radius: 6, strength: 0.8 },
-    does: happiness,
-    build: 'Tuck it into a gap on a residential street.',
+    does: 'With staff, adds up to {closest} happiness points within {reach} tiles and helps homes grow.',
+    build: 'Fill a gap on a residential street.',
   },
   [BT.OFFICE]: {
     ...base, group: 'commerce', label: 'Office', shortcut: '4', art: BT.OFFICE,
     key: 'office', name: 'Office Tower', size: 2, cost: 2000, kind: 'com', jobs: 120, variants: 4, height: 6.6, fireRisk: 1,
-    effects: { map: 'shop', radius: 5, strength: 0.5 },
-    does: happiness,
-    build: 'Add jobs on streets with high unemployment.',
+    does: 'Provides jobs without smoke. Does not provide shopping or meet the retail requirement for growth.',
+    build: 'Choose a street with lots of job seekers.',
   },
   [BT.MALL]: {
     ...base, group: 'commerce', label: 'Mall', art: BT.MALL,
     key: 'mall', name: 'Shopping Mall', size: 3, cost: 8000, kind: 'com', jobs: 240, variants: 2, height: 1.5, fireRisk: 1.5,
     effects: { map: 'shop', radius: 11, strength: 1 },
-    does: happiness,
-    build: 'Place it in the center of a large neighborhood.',
+    does: 'With staff, adds up to {closest} happiness points within {reach} tiles and helps homes grow.',
+    build: 'Serve a large neighborhood. Leave room for traffic.',
   },
   [BT.FACTORY]: {
     ...base, group: 'industry', label: 'Factory', shortcut: '5', art: BT.FACTORY,
@@ -420,6 +419,13 @@ export function buildingLock(type: number | undefined, town: BuildProgress): str
   const granted = def.kind === 'art' ? town.culture >= def.requiredCulture
     : town.allUnlocked || (!!def.requiredTitle && town.reached >= def.requiredTitle.residents);
   return lockText(def.unlock, granted);
+}
+
+const works = Object.values(BUILDINGS).filter(def => def.kind === 'art')
+  .sort((a, b) => a.requiredCulture - b.requiredCulture);
+
+export function nextArtwork(culture: number) {
+  return works.find(work => work.requiredCulture > culture);
 }
 
 // Dispatch checks eligibility separately. Even a skeleton crew can send one vehicle.

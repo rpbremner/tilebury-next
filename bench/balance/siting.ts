@@ -38,7 +38,6 @@ function measureFields() {
     };
   };
   return { factory: sample(maps[BUILDINGS[BT.FACTORY].effects.map], 0),
-    office: sample(maps[BUILDINGS[BT.OFFICE].effects.map], 9),
     police: sample(maps[BUILDINGS[BT.POLICE].cover], 12), parks: sample(maps[BUILDINGS[BT.PARK].effects.map], 16) };
 }
 let fields: ReturnType<typeof measureFields> | undefined;
@@ -108,7 +107,7 @@ export function siteMenu(town: Town, lots: Lot[], used: Set<number>, reserve = 0
     const f = town.sim.factorsFor(b);
     // Do not duplicate a station just because staffing is temporarily low.
     const police = Math.max(f.police, ...stations.map(s => influence.police(s.x, s.y, x, y)));
-    return { x, y, people: b.occ, unhappy: 1 - b.happy / 100, crime: b.crime, police, park: f.park, shop: f.shop };
+    return { x, y, people: b.occ, unhappy: 1 - b.happy / 100, crime: b.crime, police, park: f.park };
   });
   const free = lots.filter(l => !used.has(l.id));
   const clean = free.filter(l => !touches(l.x, l.y, 3, polluted));
@@ -164,7 +163,6 @@ export function siteMenu(town: Town, lots: Lot[], used: Set<number>, reserve = 0
           for (const h of targets) {
             if (p.id === 'parks') gain += h.people * h.unhappy * Math.min(1 - h.park, influence.parks(x, y, h.x, h.y));
             else if (p.id === 'police') gain += h.people * h.crime * Math.max(0, influence.police(x, y, h.x, h.y) - h.police);
-            else gain += h.people * Math.min(1 - h.shop, influence.office(x, y, h.x, h.y));
           }
           if (gain > 0 || p.id === 'office') consider(gain * price / cost, [d]);
         }

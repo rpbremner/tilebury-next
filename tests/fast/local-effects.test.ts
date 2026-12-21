@@ -50,5 +50,7 @@ test('a fully covered home gets no extra benefit from a second station or anothe
   assert.deepEqual(preview('fire').homeIds, []);
   assert.deepEqual(preview('park').homeIds, []);
   assert.deepEqual(preview('police').homeIds, [home.id]);
-  assert.match(impactHint(preview('office')), /jobs with a road alongside.*shopping bonus/s);
+  assert.equal(preview('office').effect, null);
+  assert.match(impactHint(preview('office'), BT.OFFICE), /jobs with a road alongside.*No shopping/s);
+  assert.match(impactHint(preview('shop'), BT.SHOP), /Once staffed: .*shopping bonus for 1 home/s);
 });

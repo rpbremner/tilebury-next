@@ -41,7 +41,7 @@ export interface HouseView {
 export interface Street {
   readonly split: boolean;       // the town has more than one job market
   readonly jobsShort: number;    // job seekers on its roads beyond the jobs there, as the local note counts
-  readonly shopsNearby: boolean; // the happiness chips show nearby shopping
+  readonly shopsNearby: boolean; // a store within range, even if it is not working
   readonly parkNearby: boolean;  // the happiness chips show a park nearby
   readonly temporaryDip?: boolean;
 }
@@ -116,7 +116,7 @@ function growthAdvice(p: HouseProgress, next: Next, burning: boolean, street: St
   const jobs = unmet.has('jobs') || !next.jobsForGrowth;
   if (unmet.has('jobs')) actions.push(`add workplaces on these roads${street.split ? ' (or connect them to the rest of town)' : ''}`);
   else if (!next.jobsForGrowth) actions.push(`add workplaces on these roads for ${next.capacity - p.capacity} more residents`);
-  if (unmet.has('shop')) actions.push(`build a Shop within ${reach(BT.SHOP)} tiles`);
+  if (unmet.has('shop')) actions.push(street.shopsNearby ? 'check the nearby store for road access and workers' : `build a Shop within ${reach(BT.SHOP)} tiles`);
   if (unmet.has('park')) actions.push(`add a Park within ${reach(BT.PARK)} tiles`);
   const stations = (['police', 'fire'] as const).filter(k => unmet.has(k))
     .map(k => k === 'police' ? 'a Police Station' : 'a Fire Station');

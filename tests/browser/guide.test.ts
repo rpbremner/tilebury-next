@@ -120,11 +120,14 @@ test('Help opens at the top; keyboard, search and touch can browse the v5 city w
     assert.deepEqual(await snapshot(), before, 'no tick, claim, playback, news read or change of tool');
     await page.setViewportSize({ width: 320, height: 640 });
     await menu.tap();
-    await page.locator('#songList summary').tap();
+    assert.equal(await page.locator('#songList').count(), 0);
+    assert.ok(await page.getByRole('button', { name: 'Previous song' }).isDisabled());
     await key('m');
-    await page.locator('#songList').getByRole('button', { name: `${granted.name}, ${granted.genre}`, exact: true }).tap();
+    await page.getByRole('button', { name: 'Previous song' }).tap();
     assert.equal(await page.locator('.song-name').textContent(), granted.name, 'a gap in the playlist keeps the real catalog index');
     assert.equal(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).musicTrackId, SETTINGS_KEY), granted.id);
+    await page.getByRole('button', { name: 'Next song' }).tap();
+    assert.equal(await page.locator('.song-name').textContent(), MUSIC_TRACKS[0].name);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

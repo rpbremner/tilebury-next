@@ -219,7 +219,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         sections: [
           { kind: 'text', heading: 'Reading the bars', text: 'Each bar compares what the town has with what it needs. Above the middle line the town wants more, and below it the bar turns red.' },
           { kind: 'slot', heading: 'Each bar', slot: 'demand-bars' },
-          { kind: 'text', heading: 'The numbers', text: 'The bars only show information. Select one for its numbers in City Statistics.' },
+          { kind: 'text', heading: 'The numbers', text: 'The bars only show information. Select one for its numbers in City Statistics. If Commerce needs shops, open Residents to find the homes without a store.' },
           { kind: 'text', heading: 'No bar', text: '{servicesMenu}, including Public Art, have no demand bar.' },
         ],
         links: [{ stats: 'demand' }, { topic: 'jobs' }],
@@ -272,7 +272,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         keywords: ['happy', 'unhappy', 'mood', 'chips', 'points', 'pollution', 'views', 'smoke', 'factory', 'cement', 'idle', 'complaints', 'artists', 'lofts', 'riot', 'riots', 'taxes', 'tax rate', 'stadium', 'match'],
         sections: [
           { kind: 'text', heading: 'The score', text: 'Each home scores 0 to 100, worked out from a baseline of {baseHappiness}. The figure at the top is the town\u2019s average. Select a home to see each effect in points, or that figure for Residents in City Statistics.' },
-          { kind: 'text', heading: 'What changes it', text: 'Parks, shops, civic pride, nice views, and police and fire cover add points. Pollution, crime, traffic and unemployment take them away. The shopping bonus includes Office Towers and idle shops.' },
+          { kind: 'text', heading: 'What changes it', text: 'Parks, working stores, civic pride, nice views, and police and fire cover add points. Pollution, crime, traffic and unemployment take them away. Only a staffed Shop or Shopping Mall with road access supplies shopping.' },
           { kind: 'text', heading: 'Across town', text: 'In Budget mode, Low taxes make every home happier and High taxes less happy. A Stadium win lifts happiness across town for a while, and a loss dents it.' },
           { kind: 'text', heading: 'Smoke', text: 'Every Factory spreads smoke over the land around it, even with no workers, and a Cement Works does too while it works. Homes in smoke lose points. The Smoke data view shows where it reaches.' },
           { kind: 'text', heading: 'Smoke you can see', text: 'Drifting smoke shows only over lived-in homes near a working Factory. After many months, artists may move in. If a smoky home and a working Office Tower share the Factory\u2019s roads, residents may also line up there to complain.' },
@@ -365,8 +365,8 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
           { kind: 'text', heading: 'Earning songs', text: 'The first {freeSongs} songs are free. Each Music Production Studio unlocks the next locked one of the other {earnedSongs}, one song at a time, even with the music off. Studios can\u2019t be built: a Sheep Farm can turn into one.' },
           { kind: 'text', heading: 'One song per spot', text: 'A Studio earns a song once for its spot on the map. Rebuilding there, or a new city with the same seed and size, won\u2019t earn it again.' },
           { kind: 'text', heading: 'Kept for good', text: 'Earned songs stay unlocked in this browser, even in a new city. Reloading never earns a song twice, and Sandbox doesn\u2019t skip the locks.' },
-          { kind: 'text', heading: 'Listening', text: 'Press [M] or use the Music switch in the menu to turn music on or off. With music on, pick a song under Songs or step through them with the arrows, and set the volume where your device allows.' },
-          { kind: 'text', heading: 'Locked songs', text: 'The Songs list in the menu shows only the songs you can play. The Encyclopedia lists every song and how to earn the next one.' },
+          { kind: 'text', heading: 'Listening', text: 'Press [M] or use the Music switch in the menu. With music on, use the arrows to step through available tracks. New songs join the rotation as you earn them.' },
+          { kind: 'text', heading: 'Song catalog', text: 'The Encyclopedia lists every song and explains how to earn the next one.' },
         ],
         links: [{ category: 'songs' }, { category: 'outcomes' }],
       },
@@ -427,7 +427,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         sections: [
           { kind: 'text', heading: 'Culture', text: 'Artists who move into smoky homes near a working Factory earn Culture each month their loft stays lived in and the Factory keeps working. Nothing else earns it, in Sandbox too.' },
           { kind: 'text', heading: 'Placing art', text: 'Culture unlocks Public Art on its own shelf of the {servicesMenu} menu, from street sculptures up to grand monuments and fountains. Placing art spends no Culture and needs no road or workers.' },
-          { kind: 'text', heading: 'No demand bar', text: 'Culture has no demand bar, and finished art doesn\u2019t clear the smoke.' },
+          { kind: 'text', heading: 'Next unlock', text: 'Select Culture or Population at the top to see which work of art comes next. On small screens the palette beside Population shows Culture. Finished art doesn\u2019t clear the smoke.' },
         ],
         links: [{ topic: 'happiness' }, { topic: 'services' }, { category: 'buildings', entry: 'street_sculpture' }],
       },
@@ -456,7 +456,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'The numbers behind your town.',
         keywords: ['statistics', 'stats', 'population', 'finances', 'residents', 'details'],
         sections: [
-          { kind: 'text', heading: 'Opening it', text: 'Select population, jobs, happiness or funds at the top, or a demand bar, to open City Statistics at that page.' },
+          { kind: 'text', heading: 'Opening it', text: 'Select population, jobs, happiness, Culture, funds or a demand bar at the top. Culture opens the Population page with your next Public Art unlock.' },
           { kind: 'text', heading: 'What it shows', text: 'Pages for Population, Jobs, Residents, Finances and Demand. A locked reading, or one with no data yet, says so instead of showing zero.' },
         ],
         links: [{ stats: 'population' }, { topic: 'demand' }],
@@ -466,9 +466,10 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         title: 'News',
         icon: 'news',
         summary: 'The news dock, its two channels and Show on map.',
-        keywords: ['reports', 'headlines', 'milestones', 'channel 3', 'channel 6', 'feed', 'show on map', 'previous view', 'keys', 'shortcuts'],
+        keywords: ['reports', 'headlines', 'notifications', 'alerts', 'milestones', 'channel 3', 'channel 6', 'feed', 'show on map', 'previous view', 'keys', 'shortcuts'],
         sections: [
           { kind: 'text', heading: 'The news dock', text: 'News sits at the top right and shows how many reports are new. Select it to read one report at a time, step through newer and older ones or open the full feed of the last {newsLimit}.' },
+          { kind: 'text', heading: 'Headlines and notifications', text: 'New headlines appear briefly without marking the story read. Use Sound effects to control the chime. Open Notifications beside News for recent notices from this session.' },
           { kind: 'text', heading: 'Two channels', text: 'Channel 3 and Channel 6 report the same events from opposite sides. Switch between them at any time. Anything neither station covers appears as a plain town record.' },
           { kind: 'text', heading: 'Show on map', text: 'Reports with a place offer Show on map, even if the building is gone. Previous view takes you back.' },
           { kind: 'text', heading: 'Keys', text: 'Press [C] to switch channels. [Left bracket] opens News or shows a newer report, [Right bracket] opens it or shows an older one, and [J] shows the open report on the map.' },
@@ -751,7 +752,7 @@ export type EffectKey =
 
 export const EFFECTS: readonly { readonly key: EffectKey; readonly art: GuideArt; readonly text: string }[] = [
   { key: 'park', art: { building: 'park' }, text: 'Parks make the homes around them happier, and nearby parks add up.' },
-  { key: 'shop', art: { building: 'shop' }, text: 'Shops, Shopping Malls and Office Towers make nearby homes happier, even idle ones. House growth counts only working Shops and Shopping Malls.' },
+  { key: 'shop', art: { building: 'shop' }, text: 'Working Shops and Shopping Malls make nearby homes happier and help Houses grow. An Office Tower offers jobs but no shopping.' },
   { key: 'civic', art: { building: 'townhall' }, text: 'Civic buildings nearby make residents proud of their town.' },
   { key: 'nature', art: { icon: 'trees' }, text: 'Trees or water within {viewReach} tiles give a home a nice view.' },
   { key: 'police', art: { building: 'police' }, text: 'Homes covered by a staffed Police Station feel safer.' },
@@ -782,7 +783,7 @@ export type ResidentsTopicId = 'jobs' | 'smoke' | 'parks' | 'shops' | 'safety' |
 export const CITY_STATISTICS = {
   title: 'City Statistics',
   close: 'Close',
-  // The HUD's population, jobs, happiness and funds as buttons.
+  // The top bar opens the corresponding statistics page.
   opens: '{name}: {value}. Opens City Statistics.',
   showOnMap: 'Show on map',
   // Page tabs. Each icon is an interface icon, except demand: the demand bars' own look, drawn
