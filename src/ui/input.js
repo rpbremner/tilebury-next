@@ -47,6 +47,7 @@ export class Input {
     this.pointers.set(e.pointerId, p);
     if (this.pointers.size === 2) {
       if (this.mode === 'tool') this.game.cancelDrag();
+      this.game.setHover(null, null);
       this.mode = 'pinch';
       this.pinch = this.pinchState();
       return;
@@ -115,6 +116,7 @@ export class Input {
     this.pointers.delete(e.pointerId);
     if (this.mode === 'tool') this.game.cancelDrag();
     if (!this.pointers.size) this.mode = null;
+    if (e.pointerType !== 'mouse') this.game.setHover(null, null);
   }
 
   onWheel(e) {

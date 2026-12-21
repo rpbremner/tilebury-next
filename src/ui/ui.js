@@ -16,7 +16,7 @@ import { farmIcon } from '../view/farms/farm-sprites.ts';
 import { itemArtFor, itemIcon } from '../view/farms/items.ts';
 import { barn, dateOf, tradeNotice } from './farm-reports.ts';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
-import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, upkeepSuffix } from './build-info.ts';
+import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
 import { impactHint } from './placement-effects.ts';
 import { happinessChips, jobShortfall, localNote, networkText, taxText } from './inspector.ts';
 import { houseView } from './house-inspector.ts';
@@ -25,7 +25,8 @@ import { MUSIC_TRACKS } from './audio.js';
 import { escapeHtml, toolName } from './markup.ts';
 import { addGuideMenu, openHelp } from './guide.ts';
 import { CITY_STATISTICS, HELP_TOPICS, WELCOME, fillGuide, keyParts } from './guide-copy.ts';
-import { openDemand } from './city-statistics.ts';
+import { openCityStatistics } from './city-statistics.ts';
+import { happinessTone } from './statistics-markup.ts';
 import { addNewsMenu, openNews, updateNewsCount } from './news-panel.ts';
 import { buildSongList, buildSongPicker, updateSongControls } from './song-list.ts';
 
@@ -214,11 +215,24 @@ export class UI {
   // ---- HUD ---------------------------------------------------------------
 
   buildHud() {
-    const set = (id, iconName) => { this.$(id).insertAdjacentHTML('afterbegin', svgIcon(iconName)); };
-    set('stPop', 'people');
-    set('stJobs', 'jobs');
-    set('stHappy', 'happy');
-    set('stFunds', 'money');
+    const set = (id, iconName, tab) => {
+      const stat = this.$(id);
+      stat.insertAdjacentHTML('afterbegin', svgIcon(iconName));
+      stat.tabIndex = 0;
+      stat.setAttribute('role', 'button');
+      stat.setAttribute('aria-haspopup', 'dialog');
+      stat.setAttribute('aria-controls', 'dialog');
+      stat.addEventListener('click', () => this.openCityStatistics(tab, stat));
+      stat.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if (!e.repeat) stat.click();
+      });
+    };
+    set('stPop', 'people', 'population');
+    set('stJobs', 'jobs', 'jobs');
+    set('stHappy', 'happy', 'residents');
+    set('stFunds', 'money', 'finances');
     for (const g of BAR_GROUPS) {
       const btn = document.createElement('button'), letter = g.bar.toUpperCase();
       btn.type = 'button';
@@ -228,7 +242,7 @@ export class UI {
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.setAttribute('aria-controls', 'dialog');
       btn.innerHTML = `<span class="bar"><i id="rci${letter}"></i></span><b>${letter}</b>`;
-      btn.addEventListener('click', () => openDemand(this, btn, svgIcon));
+      btn.addEventListener('click', () => this.openCityStatistics('demand', btn));
       btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.showDemand(g); });
       btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) this.showDemand(g); });
       btn.addEventListener('pointerleave', () => this.hideTooltip());
@@ -265,9 +279,18 @@ export class UI {
     if (this.shown[key] !== text) { this.shown[key] = text; el.textContent = text; }
   }
 
+  statLabel(id, name, value) {
+    if (this.shown[id] === value) return;
+    this.shown[id] = value;
+    this.$(id).setAttribute('aria-label', fillGuide(CITY_STATISTICS.opens, { name, value }));
+  }
+
   update() {
     const game = this.game, s = game.sim.figures;
     this.cityHistory.sample();
+    if (this.statisticsMap && (this.statisticsMap.world !== game.world || this.statisticsMap.version !== game.world.version)) {
+      this.statisticsMap = null;
+    }
     this.setText('name', this.$('cityName'), game.cityName);
     this.setText('date', this.$('cityDateText'), `${MONTH_NAMES[game.month]} ${game.year}`);
     const clockEl = this.$('cityClock');
@@ -288,7 +311,7 @@ export class UI {
     this.setText('jobs', this.$('stJobs').querySelector('span'), `${fmtInt(s.workers)} / ${fmtInt(s.jobs)}`);
     const happyEl = this.$('stHappy'), happy = game.sim.stats.happy;
     this.setText('happy', happyEl.querySelector('span'), happy === null ? '\u2013' : `${Math.round(happy)}%`);
-    happyEl.dataset.level = happy === null ? '' : (happy >= 65 ? 'good' : happy >= 45 ? 'ok' : 'bad');
+    happyEl.dataset.level = happinessTone(happy);
     const fundsEl = this.$('stFunds'), netEl = this.$('stNet');
     if (game.mode === 'sandbox') {
       this.setText('funds', fundsEl.querySelector('span'), '\u221e');
@@ -302,6 +325,11 @@ export class UI {
       netEl.dataset.sign = net >= 0 ? 'pos' : 'neg';
     }
     fundsEl.dataset.neg = game.mode === 'budget' && game.funds < 0 ? '1' : '';
+    this.statLabel('stPop', this.$('stPop').title, this.shown.pop);
+    this.statLabel('stJobs', this.$('stJobs').title, this.shown.jobs);
+    this.statLabel('stHappy', CITY_STATISTICS.residents.happiness, happy === null ? CITY_STATISTICS.states.noData : this.shown.happy);
+    this.statLabel('stFunds', CITY_STATISTICS.finances.funds,
+      game.mode === 'sandbox' ? 'Unlimited' : `${this.shown.funds}, ${this.shown.net}`);
     if (this.placementEffect && s !== this.lastFigures) this.updateCursor(game.currentPlan(), game.hoverScreen);
     this.updateDemand(s);
     this.$('btnUndo').disabled = !game.undoStack.length;
@@ -709,6 +737,7 @@ export class UI {
   hideTooltip() { this.tipGroup = null; this.$('tooltip').classList.add('hidden'); }
 
   onToolChanged() {
+    this.statisticsMap = null;
     const game = this.game, tool = TOOL_BY_ID[game.tool];
     for (const [id, btn] of this.toolButtons) {
       const on = id === game.tool;
@@ -748,7 +777,9 @@ export class UI {
     const el = this.$('cursorLabel');
     this.placementEffect = plan && screen ? placementImpact(this.game.town, plan) : null;
     if (!plan || !screen) { el.classList.add('hidden'); return; }
-    const nearby = impactHint(this.placementEffect);
+    const forecast = plan.type && BUILDINGS[plan.type].kind === 'farm'
+      ? placementHint(plan, this.game.world, this.game.sim.figures) : '';
+    const nearby = [impactHint(this.placementEffect), forecast].filter(Boolean).join('\n');
     if (!plan.label && !nearby) { el.classList.add('hidden'); return; }
     const upkeep = this.game.mode === 'budget' && plan.type && plan.count ? upkeepSuffix(BUILDINGS[plan.type], plan.count) : '';
     const price = plan.bad && upkeep ? `${fmtMoney(plan.cost)}${upkeep}: not enough money` : plan.label + upkeep;
@@ -764,6 +795,7 @@ export class UI {
   // ---- Data views ------------------------------------------------------------
 
   onOverlayChanged() {
+    this.statisticsMap = null;
     const id = this.game.overlay, o = OVERLAYS.find(x => x.id === id) || OVERLAYS[0], on = id !== 'none';
     const db = this.$('btnData');
     db.classList.toggle('active', on);
@@ -985,6 +1017,7 @@ export class UI {
   // ---- Inspector -------------------------------------------------------
 
   showInspector(b) {
+    this.statisticsMap = null;
     const panel = this.$('inspector');
     if (!b) { panel.classList.add('hidden'); this.inspected = null; return; }
     const def = BUILDINGS[b.type], card = buildingCard(def), ruins = b.type === BT.RUINS;
@@ -1010,7 +1043,7 @@ export class UI {
         <div id="inspRows"></div>
         <div id="inspFactors" class="factors"></div>
         <div class="insp-note" id="inspNote"></div>
-        ${ruins || converted ? '' : `<div class="insp-footer">${escapeHtml(card.build)}
+        ${!def.group ? '' : `<div class="insp-footer">${escapeHtml(card.build)}
           <div>${card.price} to build${def.upkeep ? '' : ` \u00b7 ${card.upkeep}`}</div></div>`}
         <button type="button" class="danger" id="inspDemolish">${svgIcon('trash')}<span>${ruins ? 'Clear ruins' : 'Demolish'}</span></button>
       </div>`;
@@ -1193,6 +1226,19 @@ export class UI {
 
   updateNewsCount() {
     updateNewsCount(this);
+  }
+
+  /** @param {import('./guide-copy.ts').StatsTabId} tab @param {HTMLElement | null} [returnFocus] */
+  openCityStatistics(tab, returnFocus = null) {
+    openCityStatistics(this, tab, returnFocus, svgIcon);
+  }
+
+  /** @param {import('./resident-page.ts').MapSpot} spot */
+  showStatisticsSite(spot) {
+    this.closeModal();
+    this.game.setOverlay(OVERLAYS.some(o => o.id === spot.overlay) ? spot.overlay : 'none');
+    this.game.jumpToNews(spot);
+    this.statisticsMap = { world: this.game.world, version: this.game.world.version, homeIds: new Set(spot.ids) };
   }
 
   openModal(kind) {
