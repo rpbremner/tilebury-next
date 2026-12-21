@@ -10,8 +10,9 @@ import { fmtInt } from '../core/util.js';
 import type { World } from '../core/world.js';
 import { activeNetworks } from './build-info.ts';
 import { CITY_STATISTICS as copy, counted, fillGuide, NOUNS, type ResidentsTopicId } from './guide-copy.ts';
+import { civicEffects, visitChange } from './inspector.ts';
 import { escapeHtml as esc } from './markup.ts';
-import { homesInReach, siteName, useFacts } from './operation-info.ts';
+import { homesInReach, siteName, useFacts, visitEffect } from './operation-info.ts';
 import { date, empty, happinessTone, networkName, note, rows, section, share, table } from './statistics-markup.ts';
 
 const { residents: text, states } = copy;
@@ -47,18 +48,33 @@ function value(label: string, state = '') {
   return `<span class="stats-value"${state ? ` data-state="${state}"` : ''}>${esc(label)}</span>`;
 }
 
-function happiness(town: Town, { effects }: Residents) {
+function parkVisit(town: Town, homes: Homes, go: MapButton) {
+  const visit = town.squirrels;
+  if (!visit) return '';
+  const { parkId, x, y } = visit;
+  const affected = homes.filter(h => visitChange(town, town.world.buildings.get(h.id)) < 0);
+  const name = `Squirrels \u00b7 ${siteName(town, parkId)}`;
+  const button = go(name, { x, y, siteId: parkId, ids: affected.map(h => h.id) });
+  const details = [visitEffect(town, visit), count(people(affected), affected.length)];
+  return `<dl class="stats-rows"><div><dt><b>${esc(name)}</b>${note(details.join(' \u00b7 '))}</dt><dd>${button}</dd></div></dl>`;
+}
+
+function happiness(town: Town, { effects, homes }: Residents, go: MapButton) {
   const happy: number | null = town.sim.stats.happy, tone = happinessTone(happy);
-  if (happy === null || !effects) return section(text.happiness, value(states.noData, 'empty'));
+  const visit = parkVisit(town, homes, go);
+  if (happy === null || !effects) return section(text.happiness, value(states.noData, 'empty') + visit);
   const band = tone === 'good' ? text.levels.good : tone === 'ok' ? text.levels.fair : text.levels.poor;
   const chips = [...text.topicList, { id: 'civic', short: text.civic } as const].map(({ id, short }) => {
     const n = effects[id], points = Math.round(Math.abs(n));
     const sign = !points ? '' : n < 0 ? '\u2212' : '+';
     return `<li class="chip ${!points ? 'base' : n < 0 ? 'bad' : 'good'}">${esc(short)} ${sign}${points}</li>`;
   });
+  for (const { label, tone, sign, magnitude } of civicEffects(town)) {
+    chips.push(`<li class="chip ${tone}">${esc(label)} ${sign}${esc(magnitude)}</li>`);
+  }
   return section(text.happiness, `<div class="stats-score" data-tone="${tone}"><b>${fmtInt(happy)}%</b><span>${band}</span></div>` +
     note(fillGuide(text.whyNote, { baseHappiness: fmtInt(BASE_HAPPINESS) })) +
-    `<ul class="stats-chips" aria-label="${text.why}">${chips.join('')}</ul>` +
+    `<ul class="stats-chips" aria-label="${text.why}">${chips.join('')}</ul>` + visit +
     note('Happiness stays between 0 and 100 and takes time to catch up. Each empty home counts as one resident in the average.') +
     note('The shopping bonus includes offices and idle shops. House growth counts only working Shops and Shopping Malls.'));
 }
@@ -247,7 +263,7 @@ function comparison(report: CityReport, index: number) {
 
 export function residentsPage(town: Town, report: CityReport, go: MapButton) {
   const buttons = comparisons.map((label, i) => `<button type="button" aria-pressed="${i === 0}">${label}</button>`).join('');
-  return developments(town, report, go) + happiness(town, report.residents) + topics(town, report.residents, go) +
+  return developments(town, report, go) + happiness(town, report.residents, go) + topics(town, report.residents, go) +
     activity(town, go) + overlaps(town, report.residents, go) + outcomes(town, report, go) +
     section(text.compare, `<div class="stats-seg" role="group" aria-label="${text.compare}">${buttons}</div>` +
       `<div id="statsComparison">${comparison(report, 0)}</div>`);

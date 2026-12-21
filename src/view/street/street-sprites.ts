@@ -4,9 +4,10 @@
 import { ZK } from '../../core/config.js';
 import { LIGHT_DAY, LIGHT_LIT, lookFamily, lookStage, lookType, spriteLight, spriteLook } from '../../core/look.ts';
 import { renderSprite } from '../sprites.js';
+import { drawSquirrel, SQUIRREL_HEADROOM } from './critters.ts';
 import { drawFigure, figureHeadroom } from './figures.ts';
 import {
-  billowFields, isPerson, laundryFields, LOOK_STREET, personFields, spinAngle, THING, truckFields,
+  billowFields, isPerson, laundryFields, LOOK_STREET, personFields, spinAngle, squirrelFields, THING, truckFields,
   BILLOW_LIFT, BILLOW_MAX, type Role,
 } from './looks.ts';
 import { drawBillow, drawLaundry, drawPaper, drawTomato, drawTrashFire, LINE_HEIGHT } from './props.ts';
@@ -29,6 +30,7 @@ const HEIGHTS = new Map<number, number>([
   [THING.BILLOW, canvasHeight(BILLOW_LIFT + 0.71 * BILLOW_MAX / ZK)],
   [THING.TRASH_FIRE, canvasHeight(0.7)],
   [THING.TOMATO, 0.1],
+  [THING.SQUIRREL, canvasHeight(SQUIRREL_HEADROOM)],
 ]);
 
 // The height in world units of a street look's sprite, as sprite-cache.ts's spriteHeight gives
@@ -67,6 +69,10 @@ export function paintStreetSprite(key: number, B: number): StreetSprite {
     }
     case THING.TRASH_FIRE: return paint((p) => drawTrashFire(p, lookStage(look)));
     case THING.TOMATO: return paint((p) => drawTomato(p, spinAngle(look, 2 * Math.PI)));
+    case THING.SQUIRREL: {
+      const f = squirrelFields(look);
+      return paint((p) => drawSquirrel(p, f.view, f.pose, f.coat));
+    }
   }
   throw new RangeError(`no street sprite has the key ${key}`);
 }

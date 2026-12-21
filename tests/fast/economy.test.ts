@@ -64,7 +64,7 @@ test('tax choices quote the same House levels and payroll, not operating fees, a
   assert.equal(town.taxRate, 'high');
 });
 
-test('only a working Budget Hall can keep a rate, including across fire, road edits, Undo and listener saves', () => {
+test('a temporary closure suspends the Budget tax choice; losing the last Hall clears it', () => {
   const { town, x, y, hall } = taxStreet();
   assert.ok(town.setTaxRate('low'));
   const saved = town.toSave(), copy = new Town();
@@ -80,7 +80,12 @@ test('only a working Budget Hall can keep a rate, including across fire, road ed
   town.fires.ignite(hall);
   assert.equal(town.taxRate, 'normal');
   assert.ok(!town.setTaxRate('low'));
+  copy.fromSave(town.toSave());
+  assert.equal(copy.taxRate, 'normal');
+  copy.fires.putOut(copy.world.buildings.get(hall.id));
+  assert.equal(copy.taxRate, 'low');
   town.fires.putOut(hall);
+  assert.equal(town.taxRate, 'low');
   assert.ok(town.setTaxRate('high'));
   const stop = town.on(e => { if (e.type === 'burstTile') copy.fromSave(town.toSave()); });
   assert.ok(use(town, 'bulldoze', x + 3, y + 1, x + 4, y + 1));
@@ -89,9 +94,13 @@ test('only a working Budget Hall can keep a rate, including across fire, road ed
   assert.equal(town.sim.operations.get(hall.id)?.state, 'closed');
   assert.deepEqual(taxChoices(town.sim.figures), []);
   assert.ok(town.undo());
-  assert.equal(town.taxRate, 'normal');
+  assert.equal(town.taxRate, 'high');
   assert.ok(town.setTaxRate('low'));
-  assert.ok(town.demolish(hall.id) && town.undo());
+  assert.ok(town.demolish(hall.id));
+  const removed = town.toSave();
+  assert.equal(removed.taxRate, undefined);
+  assert.throws(() => copy.fromSave({ ...removed, taxRate: 'high' }), { kind: 'damaged' });
+  assert.ok(town.undo());
   assert.equal(town.taxRate, 'normal');
   const sandbox = taxStreet('sandbox').town;
   assert.ok(!sandbox.setTaxRate('high'));

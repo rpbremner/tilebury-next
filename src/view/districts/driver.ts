@@ -140,12 +140,16 @@ export class DistrictDriver {
   }
 
   // A new or reloaded town: nothing carries over.
-  reset(): void { this.sites.clear(); }
+  reset(): void {
+    this.sites.clear();
+    this.rows.length = 0;
+  }
 
   // After an edit: forget sites that are gone, and turn the others again (a road, hillside or
   // shoreline can turn a surviving model; retrace its whole shadow).
   resync(): void {
     const world = this.host.world;
+    for (const row of this.rows) row.n = row.g = row.sites.length = row.groves.length = 0;
     for (const [b, s] of this.sites) {
       if (world.buildings.get(b.id) !== b || this.looks.keyOf(b.type) !== s.key) {
         this.sites.delete(b);

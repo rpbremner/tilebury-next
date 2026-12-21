@@ -19,7 +19,8 @@ import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, up
 import { placementReading } from './placement-effects.ts';
 import { inspectorOperation, siteTaxes } from './operation-info.ts';
 import { OPERATION_TEXT } from './operations-copy.ts';
-import { happinessChips, jobShortfall, localNote, networkText, taxText } from './inspector.ts';
+import { civicEffects, happinessChips, jobShortfall, localNote, networkText, taxText, visitChange } from './inspector.ts';
+import { mountTownTax } from './town-tax.ts';
 import { houseView } from './house-inspector.ts';
 import { housePicture, houseStyle } from './house-pictures.ts';
 import { MUSIC_TRACKS } from './audio.js';
@@ -187,6 +188,7 @@ export class UI {
       const bottom = Math.max(this.$('hud').getBoundingClientRect().bottom, this.$('controls').getBoundingClientRect().bottom);
       document.body.style.setProperty('--panel-top', `${Math.ceil(bottom) + 6}px`);
       this.cursorBottom = this.$('toolbar').getBoundingClientRect().top - 8;
+      this.updateTax?.();
       this.news.camera.layout();
       if (this.flyout) this.positionFlyout();
     };
@@ -607,7 +609,7 @@ export class UI {
       select.value = panel.dataset.shelf = shelf.id;
       this.$('serviceChoices').setAttribute('aria-label', shelf.name);
       jump.dataset.shelf = shelf === art ? 'parks' : art.id;
-      jump.textContent = shelf === art ? BUILDINGS[BT.PARK].name : art.name;
+      jump.textContent = shelf === art ? 'Parks' : art.name;
       this.fillChoices(panel, group, shelf.tools);
     };
     const change = id => {
@@ -961,7 +963,8 @@ export class UI {
     addGuideMenu(this, { svgIcon, toolCostText, overlayEnds: OVERLAY_ENDS, reactions: streetReactions,
       openStats: tab => this.openCityStatistics(tab) });
     menu.appendChild(Object.assign(document.createElement('div'), { className: 'menu-sep' }));
-    const toggles = [['grid', 'Grid lines (G)'], ['dayNight', 'Day & night cycle'], ['fires', 'Fires'], ['sound', 'Sound effects', 'sfxLevel'], ['music', 'Music (M)', 'musicLevel'], ['minimap', 'Minimap']];
+    const toggles = [['grid', 'Grid lines (G)'], ['dayNight', 'Day & night cycle'], ['fires', 'Fires'], ['oddEvents', 'Odd events'],
+      ['sound', 'Sound effects', 'sfxLevel'], ['music', 'Music (M)', 'musicLevel'], ['minimap', 'Minimap']];
     for (const [key, label, volume] of toggles) {
       const l = document.createElement('label');
       l.className = 'menu-toggle';
@@ -1124,6 +1127,8 @@ export class UI {
     if (!b) {
       panel.classList.add('hidden');
       this.inspected = null;
+      this.updateTax = null;
+      panel.replaceChildren();
       this.news.camera.layout();
       return;
     }
@@ -1155,6 +1160,7 @@ export class UI {
         <button type="button" class="danger" id="inspDemolish">${svgIcon('trash')}<span>${ruins ? 'Clear ruins' : 'Demolish'}</span></button>
       </div>`;
     panel.classList.remove('hidden');
+    this.updateTax = mountTownTax(this, b);
     this.news.inspectorOpened();
     this.$('inspClose').addEventListener('click', () => this.game.select(0));
     this.$('inspDemolish').addEventListener('click', () => this.game.demolishSelected());
@@ -1183,15 +1189,16 @@ export class UI {
     if (b.id !== this.inspected || b.type !== this.inspectedType) { this.showInspector(b); return; }
     const def = BUILDINGS[b.type], figures = game.sim.figures, net = networkOf(figures, b);
     const split = activeNetworks(figures) > 1;
+    this.updateTax?.();
     if (def.kind === 'farm' || def.kind === 'outcome') this.updateFarmDetails(b, def);
     const operation = inspectorOperation(game.town, b);
     const rows = [];
     let factors = [], house = null;
     const bar = (v, max, cls) => `<div class="meter${cls ? ' ' + cls : ''}"><i style="width:${max ? Math.round(100 * clamp(v / max, 0, 1)) : 0}%"></i></div>`;
     if (def.kind === 'res') {
-      const capacity = residentCapacity(b);
+      const capacity = residentCapacity(b), happy = game.sim.happiness(b);
       rows.push(['Residents', `${b.occ} / ${capacity}`, bar(b.occ, capacity)]);
-      rows.push(['Happiness', `${Math.round(b.happy)}%`, bar(b.happy, 100)]);
+      rows.push(['Happiness', `${Math.round(happy)}%`, bar(happy, 100)]);
     } else if (def.jobs) {
       rows.push(['Workers', `${b.occ} / ${def.jobs}`, bar(b.occ, def.jobs)]);
     }
@@ -1222,11 +1229,13 @@ export class UI {
     if (def.kind === 'res') {
       const f = game.sim.factorsFor(b), progress = houseProgress(game.town, b);
       factors = happinessChips(b, f, net);
+      for (const { label, tone, sign, magnitude } of civicEffects(game.town, b)) factors.push([tone, `${sign} ${magnitude} ${label}`]);
       if (progress) {
         house = houseView(progress, b, {
           split, jobsShort: net ? jobShortfall(net) : 0,
           shopsNearby: Math.round(POINTS.shop * f.shop) > 0, parkNearby: Math.round(POINTS.park * f.park) > 0,
-        });
+          temporaryDip: visitChange(game.town, b) < 0,
+        }, game.mode);
         this.updateHouseLevel(b, house);
         // Its own key, so the live region rereads the growth text only when that text changes.
         const growth = houseGrowthHtml(house);

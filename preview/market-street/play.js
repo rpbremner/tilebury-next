@@ -113,7 +113,7 @@ window.addEventListener('DOMContentLoaded', () => {
         prompt(`The east cottage needs ${b.next.months} good months. It has ${b.goodMonths} so far.`, 'Run at 4×');
       }
     } else if (a.level === 3 && b.level === 3) {
-      prompt('Both homes reached level 3. Keep building, or try a neighborhood with all six styles.', 'Keep playing');
+      prompt('Both homes reached level 3. Keep building, or explore the different streets in Orchard Park.', 'Keep playing');
     } else {
       const missing = [police, fire].filter(p => !world.buildingAt(p.sx, p.sy));
       if (missing.length) {

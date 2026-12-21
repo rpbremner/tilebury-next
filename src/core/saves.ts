@@ -178,8 +178,7 @@ export function checkSave(d: unknown): CheckedSave {
   const world = checkWorld(d.world, d.v, now);
   if (Object.hasOwn(d, 'taxRate')) {
     need(d.mode === 'budget' && (d.taxRate === 'low' || d.taxRate === 'high'), 'tax rate');
-    need([...world.buildings.values()].some(b =>
-      b.type === BT.TOWNHALL && b.occ && !b.fire && world.hasRoadAccess(b)), 'Town Hall');
+    need([...world.buildings.values()].some(b => b.type === BT.TOWNHALL), 'Town Hall');
   }
   need(isFields(d.rng), 'random streams');
   only(d.rng, RANDOM_KEYS, 'the random streams');

@@ -1530,6 +1530,7 @@ export class Renderer {
       c = this.overlayTiles = Object.assign(this.newTileSet(world, T, false), { mode });
     }
     const stamp = mode === 'smoke' ? sim.smokeVersion :
+      mode === 'happy' ? sim.tick * 2 + Number(!!sim.town.squirrels) :
       mode === 'police' || mode === 'fire' ? sim.tick >> 3 : (mode === 'crime' ? sim.tick >> 2 : sim.tick);
     const now = performance.now(), vis = this.tilesInView(c, true), stale = [];
     for (const t of vis) {

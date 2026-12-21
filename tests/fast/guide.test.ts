@@ -8,10 +8,11 @@ import { NEWS_LIMIT, headline } from '../../src/core/news.ts';
 import { Town } from '../../src/core/town.ts';
 import { TRADE_ITEMS, offers, tradeItem } from '../../src/core/trade-items.ts';
 import { MUSIC_TRACKS } from '../../src/ui/audio.js';
-import { buildingCard } from '../../src/ui/build-info.ts';
+import { buildingCard, farmForecast } from '../../src/ui/build-info.ts';
 import { encyclopedia, guideFacts, streetReactions, type CatalogOptions } from '../../src/ui/guide-catalog.ts';
 import { ENCYCLOPEDIA_STATUS as status, REACTION_TEXT, SHEEP_SOURCE, type EncyclopediaCategoryId } from '../../src/ui/guide-copy.ts';
 import { happinessChips } from '../../src/ui/inspector.ts';
+import { civicTown, releaseSquirrels } from './fixtures/civic.ts';
 import { factoryRow, millStreet } from './fixtures/factory-row.ts';
 import { farm } from './fixtures/sheep-trade.ts';
 import { budgetTown } from './lib/towns.ts';
@@ -32,6 +33,11 @@ test('catalog families cover every plot once; tools and effects agree with the t
     assert.ok(page.name && page.text && page.how);
     const info = JSON.stringify(page.facts);
     if (def.kind !== 'ruins') assert.ok(info.includes(card.size), def.key);
+    if (def.kind === 'farm') {
+      const size = page.facts?.find(([name]) => name.includes(card.size));
+      assert.ok(size?.[1].includes(farmForecast(def)), def.key);
+      assert.doesNotMatch(page.text, /Feeds \d+ at maturity/);
+    }
     if (def.group && TOOLS.some(t => t.id === def.key)) assert.ok(info.includes(card.price), def.key);
     if (def.kind === 'outcome') {
       assert.equal(page.status, status.notSeen);
@@ -98,7 +104,7 @@ test('the Guide uses real title, art and street evidence without revealing unsee
   to(14);
   assert.equal(building('clinic').status, status.unlocked);
   const hidden = pages()('effects').filter(e => e.state === 'unknown');
-  assert.equal(hidden.length, 3);
+  assert.deepEqual(hidden.map(e => e.id), ['complaints', 'lofts', 'riot', 'match', 'squirrels']);
   for (const e of hidden) {
     assert.equal(e.name, REACTION_TEXT.notSeenName);
     assert.equal(e.text, REACTION_TEXT.notSeenText);
@@ -122,6 +128,26 @@ test('the Guide uses real title, art and street evidence without revealing unsee
   const riot = streetReactions(mill).find(r => r.id === 'riot')!;
   assert.ok(riot.seen);
   assert.equal(riot.text, headline({ kind: 'riot' }, mill.name));
+});
+
+test('match and park discoveries use real events, not a schedule, and never mark News read', () => {
+  const { town, to } = civicTown();
+  const seen = () => streetReactions(town).filter(r => r.seen).map(r => r.id);
+  const travel = to(32);
+  assert.deepEqual(seen(), []);
+  to(travel.kickoff);
+  assert.deepEqual(seen(), ['match']);
+  const result = to(travel.fullTime).last!;
+  assert.ok(releaseSquirrels(town));
+  town.setOddEvents(false);
+  const saved = town.toSave();
+  town.fromSave(saved);
+  const entries = lookup(town, undefined, { reactions: streetReactions })('effects');
+  assert.deepEqual(entries.filter(e => e.status === status.seen).map(e => e.id), ['match', 'squirrels']);
+  assert.equal(entries.find(e => e.id === 'match')?.text, headline({ kind: 'match', ...result }, town.name));
+  assert.deepEqual(town.toSave(), saved);
+  for (let i = 0; i < NEWS_LIMIT; i++) town.recordNews({ kind: 'note', text: 'Later news' });
+  assert.deepEqual(seen(), ['match'], 'only the Stadium still has a record');
 });
 
 test('a v5 town shows only surviving evidence of discoveries, independently of population locks and music grants', () => {

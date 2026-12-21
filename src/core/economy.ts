@@ -266,7 +266,7 @@ export function figuresNow(
     if (town && b.type === BT.TOWNHALL && b.id !== undefined) {
       const open = hasStaff(b, market.fill[b.comp]);
       sites.set(b.id, { state: open ? 'open' : 'closed', income: 0, potential: 0 });
-      if (open && town.mode === 'budget') rate = town.taxRate;
+      if (open && town.mode === 'budget') rate = town.taxPreference;
     }
     if (b.farm) local += farmFood(b, market.fill[b.comp]);
     if (def.kind === 'outcome' && def.income && hasStaff(b, market.fill[b.comp])) operatingIncome += def.income;

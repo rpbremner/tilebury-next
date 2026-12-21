@@ -18,7 +18,7 @@ function capacityText(def: BuildingDef) {
   return def.jobs ? `${fmtInt(def.jobs)} jobs` : '';
 }
 
-function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'food'>): string {
+export function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'food'>): string {
   const harvest = farmCapacity(def);
   const feeds = `Feeds ${fmtInt(harvest)} at maturity.`;
   if (!figures) return feeds;

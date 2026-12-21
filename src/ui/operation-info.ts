@@ -1,16 +1,19 @@
 import { BT, BUILDINGS } from '../core/catalog.ts';
-import { TAX_PER_WORKER } from '../core/config.js';
+import { TAX_PER_WORKER, TICKS_PER_MONTH } from '../core/config.js';
 import { hasStaff, networkOf, residentTaxRate, scaleTax, staffTarget } from '../core/economy.ts';
 import { INDUSTRY_INCOME } from '../core/industry.ts';
+import { nextKickoff, stadiumUse, TICKET_PRICE } from '../core/matches.ts';
 import { neighborhoodAt } from '../core/neighborhoods.ts';
 import type { SiteOperation } from '../core/operations.ts';
 import { programs, serviceLayout, type Access } from '../core/service-access.ts';
 import { serviceUse, type ServiceUse } from '../core/services.ts';
 import { TRAFFIC_HEAVY } from '../core/sim.js';
+import type { SquirrelVisit } from '../core/squirrels.ts';
 import type { Building, Mode, Town } from '../core/town.ts';
 import { fmtInt, fmtMoney } from '../core/util.js';
 import { CITY_STATISTICS as copy, counted, fillGuide, NOUNS } from './guide-copy.ts';
 import { OPERATION_LABELS as label, OPERATION_STATES as states, OPERATION_TEXT as text } from './operations-copy.ts';
+import { date } from './statistics-markup.ts';
 
 export type SiteFact = [label: string, value: string];
 type Lot = Pick<Building, 'type' | 'x' | 'y'> & { id?: number };
@@ -37,6 +40,12 @@ const reach = (type: number) => `${fmtInt(programs[type].reach)} ${BUILDINGS[typ
 
 // Catalog limits, before any particular site has been picked.
 export function operationLimits(type: number, mode: Mode): SiteFact[] {
+  if (type === BT.TOWNHALL && mode === 'budget') return [[copy.finances.rates, 'Select once staffed']];
+  if (type === BT.STADIUM) {
+    const facts: SiteFact[] = [['Match days', 'Needs a road and staff']];
+    if (mode === 'budget') facts.push(['Tickets', `${fmtMoney(TICKET_PRICE)} per fan admitted`]);
+    return facts;
+  }
   const rate = INDUSTRY_INCOME[type], program = programs[type];
   if (rate && mode === 'budget') {
     const base = rate.base ? monthly(rate.base) : '';
@@ -148,15 +157,53 @@ export function homesInReach(access: Access): number[] {
   return ids;
 }
 
+// Both events keep absolute ticks. Use the town's calendar, including
+// December crossings and results from an earlier year.
+function dateAt(town: Town, tick: number) {
+  const month = town.month + Math.floor(tick / TICKS_PER_MONTH) - Math.floor(town.sim.tick / TICKS_PER_MONTH);
+  return date({ year: town.year + Math.floor(month / 12), month: (month % 12 + 12) % 12 });
+}
+
+export function visitEffect(town: Town, visit: SquirrelVisit) {
+  return `Slower traffic until ${dateAt(town, visit.ends)}`;
+}
+
+function stadiumFacts(town: Town, b: Building): SiteFact[] {
+  const { stage, opens, kickoff, attendance, target, receipts, last } = stadiumUse(town, b.id)!;
+  const facts: SiteFact[] = [];
+  const budget = town.mode === 'budget', now = town.sim.tick;
+  if (stage === 'closed') facts.push([text.status, states.closed]);
+  if (stage === 'match') facts.push(['Match now', dateAt(town, kickoff)]);
+  const next = now < kickoff ? kickoff : nextKickoff(now, town.world.idx(b.x, b.y));
+  facts.push(['Next kickoff', dateAt(town, next)]);
+  if (now < kickoff) {
+    // Kickoff is the cutoff, not another month of travel.
+    facts.push([stage === 'arrivals' ? 'Fan travel now' : 'Fan travel', `${dateAt(town, opens)} \u2013 ${dateAt(town, kickoff - 1)}`]);
+  }
+  if (now >= opens) facts.push(['Fans admitted / tickets issued', `${fmtInt(attendance)} / ${fmtInt(target)}`]);
+  if (budget && stage === 'match') facts.push(['Ticket forecast', fmtMoney(receipts)]);
+  if (last) {
+    facts.push([`Last match \u00b7 ${dateAt(town, last.kickoff)}`, last.result === 'win' ? 'Win' : 'Loss']);
+    facts.push(['Last attendance', countOf(last.attendance, last.target)]);
+    if (budget) facts.push(['Last ticket receipts', fmtMoney(last.receipts)]);
+  }
+  return facts;
+}
+
 export function inspectorOperation(town: Town, b: Building) {
   const use = serviceUse(town, b.id), op = use ?? town.sim.operations.get(b.id);
-  const pay = operatingPay(town, b);
-  if (!op && !pay) return;
+  // A gate is a single match's quote, not monthly output at full staffing.
+  const pay = b.type === BT.STADIUM ? undefined : operatingPay(town, b);
+  const visit = town.squirrels?.parkId === b.id ? town.squirrels : null;
+  if (!op && !pay && !visit) return;
   const facts: SiteFact[] = [];
+  if (visit) facts.push(['Squirrels', visitEffect(town, visit)]);
   const crew = workingCrew(town, b);
   if (op) {
     if (use) facts.push(...useFacts(town, b, use, serviceLayout(town).sites.get(b.id)));
+    else if (b.type === BT.STADIUM) facts.push(...stadiumFacts(town, b));
     else facts.push([text.status, states[op.state]], ...connections(town, b, op));
+    if ((b.type === BT.SHOP || b.type === BT.MALL) && op.served) facts.push(['Stadium visitors', fmtInt(op.served)]);
     if (crew !== b.occ) facts.push(['On shift', fmtInt(crew)]);
   }
   if (pay) facts.push(...payFacts(pay));

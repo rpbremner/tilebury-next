@@ -1,7 +1,7 @@
 import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, buildingLock, titleRequirement } from '../core/catalog.ts';
 import type { CityReport } from '../core/city-history.ts';
 import { BRIDGE_UPKEEP, POP_MILESTONES, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TOOL_GROUPS } from '../core/config.js';
-import { scaleTax, staffTarget } from '../core/economy.ts';
+import { scaleTax, staffTarget, TAX_RATES } from '../core/economy.ts';
 import type { Building, Town } from '../core/town.ts';
 import { fmtInt, fmtMoney } from '../core/util.js';
 import { CITY_STATISTICS as copy, ENCYCLOPEDIA_STATUS as status, NOUNS, counted, fillGuide } from './guide-copy.ts';
@@ -122,15 +122,21 @@ function operatingSources(town: Town) {
     groups.set(key, group);
   }
   if (!groups.size) return '';
-  return section(money.operating, table(money.operating, ['', 'Sites', money.income, label.potential],
-    [...groups].map(([type, g]) => [BUILDINGS[type].name, fmtInt(g.sites), fmtMoney(g.income),
-      g.potential === undefined ? states.notApplicable : fmtMoney(g.potential)])));
+  const potential = [...groups.values()].some(g => g.potential !== undefined);
+  const headings = ['', 'Sites', money.income];
+  if (potential) headings.push(label.potential);
+  return section(money.operating, table(money.operating, headings, [...groups].map(([type, g]) => {
+    const name = BUILDINGS[type].name + (type === BT.STADIUM ? ' tickets' : '');
+    const row = [name, fmtInt(g.sites), fmtMoney(g.income)];
+    if (potential) row.push(g.potential === undefined ? states.notApplicable : fmtMoney(g.potential));
+    return row;
+  })));
 }
 
 export function financesPage(town: Town, { months }: CityReport) {
   if (town.mode === 'sandbox') return `<div class="stats-kpis">${kpi(money.funds, '\u221e')}</div>` + note(money.sandbox);
   const { figures: f, stats } = town.sim;
-  const net = f.income - f.upkeep;
+  const net = f.income - f.upkeep, rate = TAX_RATES[town.taxRate];
   let buildings = 0;
   for (const b of town.world.buildings.values() as Iterable<Building>) {
     const def = BUILDINGS[b.type];
@@ -153,5 +159,5 @@ export function financesPage(town: Town, { months }: CityReport) {
       [money.perResident, fillGuide(money.range, { low: taxText(scaleTax(TAX_PER_RESIDENT, town.taxRate)),
         high: taxText(scaleTax(HOUSE_LEVELS[3].taxPerResident, town.taxRate)) })],
       [money.perWorker, fillGuide(money.rate, { value: taxText(scaleTax(TAX_PER_WORKER, town.taxRate)) })],
-    ])) + section(money.history, history);
+    ]), `${rate.label} \u00b7 ${rate.percent}%`) + section(money.history, history);
 }

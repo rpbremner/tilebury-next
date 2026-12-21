@@ -9,6 +9,7 @@ import { decodeTreeDeco } from '../core/world.js';
 import { lookSize, lookType, lookVariant } from '../core/look.ts';
 import { buildingGeometry, SHADOW_DX, SHADOW_DY } from './building-geometry.ts';
 import { DISTRICT_ART, districtIcon } from './districts/index.ts';
+import { PLAY, STANDS, floodlit, lampHalo, pitchPlayers, seatedFans } from './arena/stands.ts';
 
 export const NIGHT_RGB = [12, 20, 48];
 export const NIGHT_MIX = 0.62;
@@ -937,9 +938,11 @@ function roundedRect(cx, cy, hx, hy, rr, k) {
   return pts;
 }
 
-// A bowl seen from any side: far stands, pitch, near stands, then the outer wall and rim.
-function drawStadiumBowl(p) {
-  const K = 6;
+// A bowl seen from any side: far stands, pitch, near stands, then the outer wall and rim. On a
+// match day (arena/stands.ts) fans fill the stands to `stands` and the teams take the pitch with
+// `play`; under the floodlights (the lit night sprite) the inside of the bowl keeps its colors.
+function drawStadiumBowl(p, stands = STANDS.EMPTY, play = PLAY.NONE) {
+  const K = 6, lit = p.night && p.lights;
   const rings = [
     [roundedRect(2, 2, 1.82, 1.55, 0.95, K), 0.55],
     [roundedRect(2, 2, 1.7, 1.43, 0.85, K), 0.55],
@@ -960,21 +963,28 @@ function drawStadiumBowl(p) {
     const [ra, za] = rings[i], [rb, zb] = rings[i + 1], k = (j + 1) % N;
     p.poly([ra[j][0], ra[j][1], za, ra[k][0], ra[k][1], za, rb[k][0], rb[k][1], zb, rb[j][0], rb[j][1], zb], fill);
   };
+  const fans = (i, j) => {
+    const [ra, za] = rings[i], [rb, zb] = rings[i + 1], k = (j + 1) % N;
+    seatedFans(p, ra[j], ra[k], za, rb[j], rb[k], zb, stands, play === PLAY.GOAL, lit, i * 64 + j);
+  };
   const seats = ['#c8473f', '#e6e0d4', '#3f6fb5'];
   for (let j = 0; j < N; j++) if (!front[j]) strip(0, j, p.col('#d8d2c6', FACE_TOP));
-  for (let i = 1; i <= 3; i++) for (let j = 0; j < N; j++) if (!front[j]) strip(i, j, p.col(seats[i - 1], 0.98 - (j % 2) * 0.04));
+  for (let i = 1; i <= 3; i++) for (let j = 0; j < N; j++) if (!front[j]) strip(i, j, floodlit(p, seats[i - 1], 0.98 - (j % 2) * 0.04, lit));
+  if (stands) for (let i = 1; i <= 3; i++) for (let j = 0; j < N; j++) if (!front[j]) fans(i, j);
   const pitch = rings[4][0], zp = rings[4][1], pitchPts = [];
   for (const [x, y] of pitch) pitchPts.push(x, y, zp);
-  const grass = p.night ? (hx, f) => p.lit(hx, f * 0.85) : (hx, f) => p.col(hx, f);
+  const grass = lit ? (hx, f) => p.lit(hx, f * 0.85) : (hx, f) => p.col(hx, f);
   p.poly(pitchPts, grass('#5aa64a', 1));
   for (let i = 0; i < 6; i += 2) p.poly([1.05 + i * 0.32, 1.25, zp, 1.37 + i * 0.32, 1.25, zp, 1.37 + i * 0.32, 2.75, zp, 1.05 + i * 0.32, 2.75, zp], grass('#66b356', 1));
-  const lineCol = p.night ? 'rgba(255,255,255,0.8)' : p.rgba('#ffffff', 0.85), lw = Math.max(0.6, p.B / 140);
+  const lineCol = lit ? 'rgba(255,255,255,0.8)' : p.rgba('#ffffff', 0.85), lw = Math.max(0.6, p.B / 140);
   p.strokePoly([1.05, 1.3, zp, 2.95, 1.3, zp, 2.95, 2.7, zp, 1.05, 2.7, zp], lineCol, lw, true);
   p.strokePoly([2, 1.3, zp, 2, 2.7, zp], lineCol, lw, false);
   const circle = [];
   for (let i = 0; i <= 16; i++) { const a = i / 16 * Math.PI * 2; circle.push(2 + Math.cos(a) * 0.22, 2 + Math.sin(a) * 0.22, zp); }
   p.strokePoly(circle, lineCol, lw, false);
-  for (let i = 3; i >= 1; i--) for (let j = 0; j < N; j++) if (front[j]) strip(i, j, p.col(seats[i - 1], 0.72 - (j % 2) * 0.04));
+  pitchPlayers(p, zp, play, lit);
+  for (let i = 3; i >= 1; i--) for (let j = 0; j < N; j++) if (front[j]) strip(i, j, floodlit(p, seats[i - 1], 0.72 - (j % 2) * 0.04, lit));
+  if (stands) for (let i = 3; i >= 1; i--) for (let j = 0; j < N; j++) if (front[j]) fans(i, j);
   const outer = rings[0][0];
   for (let j = 0; j < N; j++) {
     if (!front[j]) continue;
@@ -984,16 +994,20 @@ function drawStadiumBowl(p) {
   for (let j = 0; j < N; j++) if (front[j]) strip(0, j, p.col('#d8d2c6', FACE_TOP));
 }
 
+// A floodlight mast. Its lamps shine only in the lit night sprite, which a Stadium is drawn in
+// while a match is played (arena/stadium.ts): on any other night they stand dark.
 function drawFloodlight(p, x, y) {
-  const c = p.col('#7a8088'), lw = Math.max(1, p.B / 110);
+  const c = p.col('#7a8088'), lw = Math.max(1, p.B / 110), on = p.night && p.lights;
   p.line(x - 0.03, y - 0.03, 0, x, y, 1.74, c, lw);
   p.line(x + 0.03, y + 0.03, 0, x, y, 1.74, c, lw);
-  p.box(x - 0.09, y - 0.09, 1.72, 0.18, 0.18, 0.12, p.night ? '#fff6d0' : '#5a5f66', { glow: p.night });
+  p.box(x - 0.09, y - 0.09, 1.72, 0.18, 0.18, 0.12, on ? '#fff6d0' : '#5a5f66', { glow: on });
+  if (on) lampHalo(p, x, y, 1.8);
 }
 
-function modelStadium(m) {
+// stage and level are the match day's: how full the stands are and what is on the pitch.
+function modelStadium(m, vc, size, stage = STANDS.EMPTY, level = PLAY.NONE) {
   pad(m, 4, 0.04, '#cfcac0');
-  m.add(0.18, 0.45, 0, 3.82, 3.55, 0.55, (p) => drawStadiumBowl(p));
+  m.add(0.18, 0.45, 0, 3.82, 3.55, 0.55, (p) => drawStadiumBowl(p, stage, level));
   for (const [x, y] of [[0.3, 0.3], [3.7, 0.3], [0.3, 3.7], [3.7, 3.7]]) m.add(x - 0.1, y - 0.1, 0, x + 0.1, y + 0.1, 1.85, (p) => drawFloodlight(p, x, y));
 }
 
@@ -1035,9 +1049,10 @@ const BUILDING_MODELS = {
   [BT.RUINS]: modelRuins,
 };
 
-export function paintModel(p, type, vc, size) {
+// stage and level reach only the models that draw them (the Stadium's match day).
+export function paintModel(p, type, vc, size, stage = 0, level = 1) {
   const m = new SpriteModel();
-  BUILDING_MODELS[type](m, vc, size);
+  BUILDING_MODELS[type](m, vc, size, stage, level);
   for (const part of orderParts(m.parts, p.rot, size)) part.draw(p);
 }
 

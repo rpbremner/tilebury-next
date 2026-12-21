@@ -6,6 +6,7 @@ import type { SiteOperation } from '../core/operations.ts';
 import type { Building } from '../core/town.ts';
 import type { World } from '../core/world.js';
 import { ordinaryArt, treatedArt, withArt, type BuildingArt, type BuildingTreatment } from './building-art.ts';
+import { StadiumDriver, type StadiumHost } from './arena/stadium.ts';
 import { DistrictDriver } from './districts/driver.ts';
 import { FLOOR, FLOOR_LOOK, groveFor, ownsWoodsLook, woodsArt } from './districts/groves.ts';
 import { districtBuildingArt, frontFacing, STAGE, type DistrictKey } from './districts/index.ts';
@@ -29,13 +30,15 @@ export function stockArt(look: number): BuildingArt {
 }
 
 interface Host {
-  readonly world: Pick<World, 'districtFront' | 'version' | 'n' | 'deco'> & { readonly buildings: ReadonlyMap<number, Building> };
+  readonly world: Pick<World, 'districtFront' | 'version' | 'n' | 'deco' | 'seed' | 'idx'> & { readonly buildings: ReadonlyMap<number, Building> };
   readonly clock: number;
   readonly houses: HouseDriver;
   readonly farms: FarmDriver;
   // The town's simulation: each district site's operation (src/core/operations.ts) and the job
   // markets that staff it. Previews without one show every district site open.
   readonly sim?: { readonly operations?: ReadonlyMap<number, SiteOperation>; readonly figures?: TownFigures };
+  // The town, for a Stadium's fixtures (arena/stadium.ts). Without one a Stadium stands idle.
+  readonly town?: StadiumHost['town'];
   nightFactor?(): number;
 }
 
@@ -50,6 +53,7 @@ export class BuildingAppearance {
   private readonly modelIDs = new Map<BuildingTreatment, number>();
   private readonly treatments = new Map<number, Applied>();
   private readonly operated: DistrictDriver;
+  private readonly stadiums: StadiumDriver;
   private readonly preview = { type: 0, x: 0, y: 0, variant: 0, look: 0 };
   private readonly changed = new Set<Building>();
   private buildings: Host['world']['buildings'] | null = null;
@@ -69,6 +73,7 @@ export class BuildingAppearance {
           ? groveFor(world.deco, world.n, b.x, b.y, lookFacing(base), lookVariant(base) - FLOOR, prior) : null;
       },
     }, b => this.changed.add(b));
+    this.stadiums = new StadiumDriver(game);
   }
 
   readonly artFor = (look: number): BuildingArt => this.models.get(lookType(look)) ?? stockArt(look);
@@ -164,7 +169,7 @@ export class BuildingAppearance {
   }
 
   frameLook(b: Building): number {
-    const look = this.driver(b.type)?.look(b) || this.stockLook(b, false);
+    const look = this.driver(b.type)?.look(b) || (b.type === BT.STADIUM ? this.stadiums.look(b) : this.stockLook(b, false));
     return this.treatments.size ? this.apply(b, look, false) : look;
   }
 
@@ -173,9 +178,10 @@ export class BuildingAppearance {
     return this.treatments.size ? this.apply(b, look, true) : look;
   }
 
-  // The light a building is drawn in at night: a district site's from its operation, and
-  // otherwise lit while anyone lives or works there.
+  // The light a building is drawn in at night: a district site's from its operation, a Stadium's
+  // floodlit only during play, and otherwise lit while anyone lives or works there.
   frameLight(b: Building): number {
+    if (b.type === BT.STADIUM) return this.stadiums.light(b);
     this.syncSites();
     const site = this.operated.site(b);
     return site ? site.light : b.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
@@ -249,13 +255,16 @@ export class BuildingAppearance {
 
   prepare(n: number, rot: number, range: ViewRange): void {
     this.syncSites();
+    const night = this.game.nightFactor?.() ?? 0;
     this.game.farms.prepare(n, rot, range);
-    this.operated.prepare(n, rot, range, this.game.nightFactor?.() ?? 0);
+    this.operated.prepare(n, rot, range, night);
+    this.stadiums.prepare(n, rot, range, night);
   }
 
   emit(list: FrameList, d: number): void {
     this.game.farms.emit(list, d);
     this.operated.emit(list, d);
+    this.stadiums.emit(list, d);
   }
 
   streetLight(a: number, b: number, rot: number, n: number): number {

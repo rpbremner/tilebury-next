@@ -2,8 +2,10 @@
    the next level needs, what would help on its own street, and whether it is on course to drop a
    level. It words the live checklist from src/core/houses.ts and never decides growth itself. */
 import { BT, BUILDINGS, HOUSE_LEVEL_NAMES, HOUSE_LEVELS, type HouseLevel } from '../core/catalog.ts';
+import { scaleTax, type TaxRate } from '../core/economy.ts';
 import { effectNumbers } from '../core/effects.ts';
 import { assessHouse, type HouseCheck, type HouseProgress } from '../core/houses.ts';
+import type { Mode } from '../core/town.ts';
 import { taxText } from './inspector.ts';
 
 export const LEVELS: readonly HouseLevel[] = [1, 2, 3];
@@ -41,6 +43,7 @@ export interface Street {
   readonly jobsShort: number;    // job seekers on its roads beyond the jobs there, as the local note counts
   readonly shopsNearby: boolean; // the happiness chips show nearby shopping
   readonly parkNearby: boolean;  // the happiness chips show a park nearby
+  readonly temporaryDip?: boolean;
 }
 
 type Happiness = Extract<HouseCheck, { key: 'happiness' }>;
@@ -81,8 +84,9 @@ function shown(c: HouseCheck): boolean {
   return !c.met || (c.key !== 'road' && c.key !== 'occupied');
 }
 
-function checkView(c: HouseCheck): CheckView {
-  return { key: c.key, label: isHappiness(c) ? happinessLabel(c) : LABELS[c.key], met: c.met };
+function checkView(c: HouseCheck, temporaryDip?: boolean): CheckView {
+  const label = isHappiness(c) ? happinessLabel(c) + (temporaryDip ? ' (usual)' : '') : LABELS[c.key];
+  return { key: c.key, label, met: c.met };
 }
 
 type Next = NonNullable<HouseProgress['next']>;
@@ -165,7 +169,7 @@ function keepText(p: HouseProgress, burning: boolean, street: Street) {
   return { ...none, keep: `It keeps this level while ${list(conditions)}.` };
 }
 
-export function houseView(p: HouseProgress, b: { readonly fire: number }, street: Street): HouseView {
+export function houseView(p: HouseProgress, b: { readonly fire: number }, street: Street, mode: Mode = 'budget'): HouseView {
   const burning = b.fire > 0, next = p.next;
   const steps = LEVELS.map(level => ({ level, name: levelName(level), current: level === p.level }));
   const growth = next ? growthAdvice(p, next, burning, street) : { advice: '', coversNote: false };
@@ -174,10 +178,10 @@ export function houseView(p: HouseProgress, b: { readonly fire: number }, street
     level: `${levelName(p.level)}, level ${p.level} of ${TOP}`,
     steps,
     heading: next ? `Next: ${levelName(next.level)}` : 'Top level',
-    detail: next ? `Room for ${next.capacity} residents at ${taxText(next.taxPerResident)} each` : '',
+    detail: next ? `Room for ${next.capacity} residents` + (mode === 'budget' ? ` at ${taxText(next.taxPerResident)} each` : '') : '',
     months: next ? `${months} of ${next.months} months` : '',
     progress: next ? months / next.months : null,
-    checks: next && !burning ? next.checks.filter(shown).map(checkView) : [],
+    checks: next && !burning ? next.checks.filter(shown).map(c => checkView(c, street.temporaryDip)) : [],
     ...growth,
     ...keepText(p, burning, street),
   };
@@ -195,7 +199,7 @@ const NEEDS: Partial<Record<HouseCheck['key'], string>> = {
   park: 'a Park nearby', police: 'police cover', fire: 'fire cover',
 };
 
-export function houseHelp(): string {
+export function houseHelp(taxRate: TaxRate = 'normal'): string {
   const [first, second, third] = LEVELS.map(rulesAt);
   const grow = first.next!, top = second.next!, keep2 = second.keep!, keep3 = third.keep!;
   const minimum = (checks: readonly HouseCheck[]) => checks.find(isHappiness)!.minimum;
@@ -205,7 +209,7 @@ export function houseHelp(): string {
   const keepsShop = keep3.checks.some(c => c.key === 'shop');
   const access = ['road', 'notBurning'].every(key => keep2.checks.some(c => c.key === key));
   const [one, two, three] = LEVELS.map(level => levelName(level));
-  const rate = (level: HouseLevel) => taxText(HOUSE_LEVELS[level].taxPerResident);
+  const rate = (level: HouseLevel) => taxText(scaleTax(HOUSE_LEVELS[level].taxPerResident, taxRate));
   return `A House starts as a ${one} for ${HOUSE_LEVELS[1].capacity} residents and grows on its own into a ` +
     `${two} for ${grow.capacity}, then ${three} for ${top.capacity}. Residents pay ${rate(1)} a month each in taxes, ` +
     `${rate(2)} in a ${two} and ${rate(3)} in ${three}. ` +

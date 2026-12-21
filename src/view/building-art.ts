@@ -22,7 +22,7 @@ export function buildingSeed(look: number): number {
 export const ordinaryArt: BuildingArt = {
   height: look => BUILDINGS[lookType(look)].height,
   seed: buildingSeed,
-  paint: (p, look) => paintModel(p, lookType(look), lookVariant(look), lookSize(look)),
+  paint: (p, look) => paintModel(p, lookType(look), lookVariant(look), lookSize(look), lookStage(look), lookLevel(look)),
   geometry: ordinaryGeometry,
 };
 

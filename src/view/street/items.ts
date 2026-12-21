@@ -6,8 +6,8 @@
 import type { Role } from './looks.ts';
 
 export type StreetKind =
-  | 'form' | 'sheet' | 'neighbor' | 'artist' | 'rioter'
-  | 'truck' | 'paper' | 'line' | 'heat' | 'dust' | 'fire' | 'tomato';
+  | 'form' | 'sheet' | 'neighbor' | 'artist' | 'rioter' | 'fan'
+  | 'truck' | 'paper' | 'line' | 'heat' | 'dust' | 'fire' | 'tomato' | 'squirrel';
 
 export interface StreetItem {
   kind: StreetKind;
@@ -16,11 +16,13 @@ export interface StreetItem {
   z: number;           // height above the ground at (x, y), in world units
   heading: number;     // world angle atan2(dy, dx): the way a person faces or walks, a truck's cab
                        // points, a clothesline's house front faces, or a furnace wall faces out
-  raise: number;       // 0-1: a form or sheet lifted to the window, a thrower's windup (1 releases)
+  raise: number;       // 0-1: a form or sheet lifted to the window, a thrower's windup (1 releases),
+                       // a fan's FAN_PROP / 3
   stride: number;      // a walker's step phase in radians (the playtest used distance x 14)
-  seed: number;        // stable per person: the costume is seed & 7
+  seed: number;        // stable per person: the costume is seed & 7; a squirrel's coat is seed & 1
   role?: Role;         // rioters: ROLE.FIST, TORCH, FORK, SIGN or THROW
-  pose?: number;       // rioters: chant pose 0-3 (beat, between, beat, between)
+  pose?: number;       // rioters: chant pose 0-3 (beat, between, beat, between); fans: FAN_HOP, or
+                       // undefined to step with their stride; squirrels: SQUIRREL_POSE
   load?: number;       // truck: 0-1 forms in the bed
   tilt?: number;       // truck: bed angle in radians, 0 to TILT_MAX
   beacon?: boolean;    // truck: the beacon's flash is on

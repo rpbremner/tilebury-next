@@ -31,6 +31,16 @@ export const SCRAWL = ['#c0392b', '#1f2a38', '#c0392b'] as const;
 export const FLAME = ['#fff3a8', '#ffc94a', '#ff8a2a', '#e04a1a'] as const;
 export const TOMATO = '#d8362b';
 
+// Match days: the home club plays in red and white, the visitors in sky blue. Squirrels come in a
+// rusty fox coat and a gray one.
+export const HOME_RED = '#c8473f', HOME_DARK = '#8e2a24', HOME_WHITE = '#f4f1ea', AWAY_BLUE = '#6fb3e0';
+export const PAPER_BAG = '#c9a06a', PAPER_BAG_DARK = '#9a7444';
+export const SQUIRREL_COATS = [
+  { body: '#b5622d', back: '#8f4b1f', belly: '#f0d2a2', tail: '#c06c34', fringe: '#f3d29c', dark: '#3b2416' },
+  { body: '#8e8a86', back: '#6f6b67', belly: '#f2ebe0', tail: '#9d9893', fringe: '#e6e0d6', dark: '#2e2a28' },
+] as const;
+export const ACORN = '#8a5a2b', ACORN_CAP = '#5a3a1c';
+
 export const LOFT_BLACK = '#2a2b2f', STEEL = '#141518', LOFT_ROOF_TOP = '#34363b';
 export const CANVASES = ['#e8453c', '#f4c542', '#3f7fd6', '#f7f5ef', '#2fa36b', '#e98ad0'] as const;
 export const BULBS = ['#ffd36b', '#ffeaa8', '#ffb84d', '#fff3c9'] as const;

@@ -3,6 +3,7 @@ import { build } from 'esbuild';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../scripts/build.ts';
+import { temporaryGuide } from '../temporary-guide.ts';
 import { MUSIC_TRACKS } from '../../src/ui/audio.js';
 import { findSite, marketStreet, use } from '../../tests/fast/lib/towns.ts';
 import { SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
@@ -58,7 +59,7 @@ const result = await build({
   entryPoints: [join(here, 'play.js')], inject: [join(here, 'memory.js')],
   bundle: true, write: false, format: 'iife', target: 'es2022', minify: true,
 });
-let code = result.outputFiles[0].text;
+let code = temporaryGuide(result.outputFiles[0].text);
 if (/\b(localStorage|sessionStorage|indexedDB)\b/.test(code)) throw new Error('A browser storage binding escaped the preview');
 for (const song of MUSIC_TRACKS) {
   if (!code.includes(song.src)) throw new Error(`Missing song ${song.id}`);

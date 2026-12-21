@@ -53,13 +53,13 @@ export const CATALOG_COPY: Readonly<Record<ExpansionKey, CatalogCopy>> = {
   },
   cannery: {
     family: 'industry', name: 'Cannery', label: 'Cannery',
-    does: 'Cans produce, and does best near a working farm.',
-    build: 'Place it near a working Crop or Livestock Farm on the same roads.',
+    does: 'Cans produce, and does best paired with a working farm of its own nearby.',
+    build: 'Place it near a working Crop or Livestock Farm on the same roads, one farm per Cannery.',
   },
   fireworks_plant: {
     family: 'industry', name: 'Fireworks Plant', label: 'Fireworks',
     does: 'Makes fireworks, with an extreme fire risk.',
-    build: 'Place one at a time, apart from other buildings and trees, inside fire cover.',
+    build: 'A drag places just one. Keep it clear of other buildings and trees, inside fire cover.',
   },
   cement_works: {
     family: 'industry', name: 'Cement Works', label: 'Cement',
@@ -85,7 +85,7 @@ export const CATALOG_COPY: Readonly<Record<ExpansionKey, CatalogCopy>> = {
   town_plaza: {
     family: 'parks', name: 'Town Plaza', label: 'Plaza',
     does: 'A paved square where people meet and linger.',
-    build: 'Place it where shopping streets meet.',
+    build: 'Place it beside working shops, a short walk from homes.',
   },
   sports_field: {
     family: 'parks', name: 'Sports Field', label: 'Sports',
@@ -101,7 +101,7 @@ export const CATALOG_COPY: Readonly<Record<ExpansionKey, CatalogCopy>> = {
   clinic: {
     family: 'services', name: 'Neighborhood Clinic', label: 'Clinic',
     does: 'A small clinic whose ambulance drives to homes on its roads.',
-    build: 'Place it where its ambulance can reach busy blocks without long detours.',
+    build: 'Place it where its ambulance can reach busy or smoky blocks without long detours.',
   },
   public_pool: {
     family: 'services', name: 'Public Pool', label: 'Pool',
@@ -126,12 +126,12 @@ export const CATALOG_COPY: Readonly<Record<ExpansionKey, CatalogCopy>> = {
   amphitheater: {
     family: 'services', name: 'Amphitheater', label: 'Theater',
     does: 'An open-air stage for evening concerts.',
-    build: 'Place it beside shops.',
+    build: 'Place it within reach of homes, beside working shops.',
   },
   farmers_market: {
     family: 'services', name: 'Farmers Market', label: 'Market',
     does: 'Sells local farm produce from outdoor stalls.',
-    build: 'Connect it by road to working farms and busy blocks of homes.',
+    build: 'Place it near homes, on the same roads as a working farm.',
   },
   library: {
     family: 'services', name: 'Public Library', label: 'Library',

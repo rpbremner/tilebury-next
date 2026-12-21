@@ -13,10 +13,11 @@
    only in a LIGHT_LIT sprite. */
 import { ZK } from '../../core/config.js';
 import type { Painter } from '../farms/model.ts';
-import { ROLE, type Role } from './looks.ts';
+import { FAN_HOP, FAN_PROP, ROLE, type Role } from './looks.ts';
 import {
-  BAGS, BANDS, BOBS, CAPS, DENIM, DYE, FLAME, FORM, FORM_EDGE, FORM_INK, GOLD, GOLD_DARK, GREENS, HAIR,
-  IRON, IRON_DARK, PLACARDS, SCRAWL, SHIRTS, SKINS, SLACKS, STAINED, STAINED_EDGE, TOMATO, TROUSERS, WOOD,
+  BAGS, BANDS, BOBS, CAPS, DENIM, DYE, FLAME, FORM, FORM_EDGE, FORM_INK, GOLD, GOLD_DARK, GREENS, HAIR, HOME_DARK,
+  HOME_RED, HOME_WHITE, IRON, IRON_DARK, PAPER_BAG, PAPER_BAG_DARK, PLACARDS, SCRAWL, SHIRTS, SKINS, SLACKS, STAINED,
+  STAINED_EDGE, TOMATO, TROUSERS, WOOD,
 } from './palette.ts';
 
 export const FIGURE_RATIO = 0.335;
@@ -305,9 +306,99 @@ function rioter(g: G, ink: Ink, role: Role, i: number, away: boolean, pose: numb
   }
 }
 
+// ---- Fans ---------------------------------------------------------------------------------
+
+// Most fans wear the home shirt; a few the white one or whatever they came in.
+function fanShirt(i: number): string {
+  return i % 4 === 3 ? SHIRTS[(i * 3 + 1) % SHIRTS.length] : i % 4 === 1 ? HOME_WHITE : HOME_RED;
+}
+
+// A knitted scarf from (x0, y0) to (x1, y1), `width` across, in red with white bars.
+function scarf(g: G, ink: Ink, x0: number, y0: number, x1: number, y1: number, width: number): void {
+  const bars = 5, dx = (x1 - x0) / bars, dy = (y1 - y0) / bars;
+  g.lineCap = 'butt';
+  for (let k = 0; k < bars; k++) {
+    stroke(g, ink.col(k % 2 ? HOME_WHITE : HOME_RED), width, [x0 + dx * k, y0 + dy * k, x0 + dx * (k + 1) + dx * 0.02, y0 + dy * (k + 1) + dy * 0.02]);
+  }
+}
+
+function fan(g: G, ink: Ink, i: number, away: boolean, step: number, prop: number): void {
+  const glum = prop === FAN_PROP.GLUM;
+  legs(g, ink, i % 3 === 2 ? DENIM[i % 3] : TROUSERS[i % 4], 4.6, step, false);
+  for (const side of [-1, 1]) {
+    const foot = side * 5 + side * step * 3, bottom = -Math.max(0, side * step) * 3;
+    g.fillStyle = ink.col('#2a2420');
+    g.beginPath(); g.ellipse(foot, bottom - 0.6, 4.4, 1.8, 0, 0, Math.PI * 2); g.fill();
+  }
+  const shirt = ink.col(fanShirt(i)), skin = ink.col(SKINS[(i * 5 + 2) % 6]);
+  torso(g, ink, shirt, shirt);
+  // Arms first, so a raised scarf or a bag's handle sits over the sleeve.
+  switch (prop) {
+    case FAN_PROP.CHEER:
+      arm(g, ink, shirt, skin, -8, -10, -59);
+      arm(g, ink, shirt, skin, 8, 11, -59);
+      break;
+    case FAN_PROP.BAG:
+      arm(g, ink, shirt, skin, -8, -10.5, -21);
+      arm(g, ink, shirt, skin, 8, 11, -22);
+      break;
+    default:
+      arm(g, ink, shirt, skin, -8, glum ? -9 : -10.5, glum ? -19 : -21);
+      arm(g, ink, shirt, skin, 8, glum ? 9.5 : 10.5, glum ? -19 : -21);
+  }
+  // The scarf round the neck, its ends down the chest.
+  scarf(g, ink, -7.5, -34.5, 7.5, -34.5, 3.4);
+  if (!away && prop !== FAN_PROP.CHEER) {
+    scarf(g, ink, -3, -33, -3.6, glum ? -20 : -23, 2.6);
+    scarf(g, ink, 2.6, -33, 3.4, glum ? -21 : -24.5, 2.6);
+  }
+  const hy = glum ? -38.6 : -40;
+  circle(g, skin, 0.5, hy, 5.6);
+  if (i % 3 === 0) {
+    // A bobble hat in the club's colors.
+    g.fillStyle = ink.col(HOME_RED);
+    g.beginPath(); g.arc(0.5, hy - 2, 6, Math.PI, 2 * Math.PI); g.fill();
+    g.fillStyle = ink.col(HOME_WHITE);
+    g.fillRect(-5.5, hy - 3.4, 12, 2.2);
+    circle(g, ink.col(HOME_WHITE), 0.5, hy - 8.6, 2.3);
+  } else {
+    const hair = ink.col(HAIR[(i + 1) % 6]);
+    g.fillStyle = hair;
+    g.beginPath(); g.arc(0.5, hy - 2, 6, Math.PI * 0.95, Math.PI * 2.05);
+    if (away) g.lineTo(6.5, hy + 3);
+    g.closePath(); g.fill();
+    if (away) { g.beginPath(); g.ellipse(0.5, hy + 1, 6, 4.5, 0, 0, Math.PI * 2); g.fill(); }
+  }
+  if (!away) {
+    // A shout, a grin or a long face.
+    g.lineCap = 'round';
+    if (prop === FAN_PROP.CHEER) {
+      g.fillStyle = ink.col('#3a1212');
+      g.beginPath(); g.ellipse(1.6, hy + 2.6, 1.8, 1.9, 0, 0, Math.PI * 2); g.fill();
+    } else {
+      g.strokeStyle = ink.col('#3a1212'); g.lineWidth = 1.1;
+      g.beginPath();
+      if (glum) g.arc(1.6, hy + 4.6, 2, 1.2 * Math.PI, 1.8 * Math.PI);
+      else g.arc(1.6, hy + 1.6, 2, 0.2 * Math.PI, 0.8 * Math.PI);
+      g.stroke();
+    }
+  }
+  if (prop === FAN_PROP.CHEER) scarf(g, ink, -12, -62, 13, -62.5, 4.2);
+  if (prop === FAN_PROP.BAG) {
+    // A paper bag from the shop, by its handles.
+    g.fillStyle = ink.col(PAPER_BAG);
+    g.fillRect(8, -21, 8.5, 9.5);
+    g.fillStyle = ink.col(PAPER_BAG_DARK);
+    g.fillRect(8, -21, 8.5, 1.6);
+    g.strokeStyle = ink.col(HOME_DARK); g.lineWidth = 1;
+    g.beginPath(); g.arc(12.2, -21, 2.4, Math.PI, 2 * Math.PI); g.stroke();
+  }
+}
+
 // One person standing at local (x, y, z) of the painter's own (unturned) coordinates, as seen in
 // view `view`: 1 and 2 face the camera, 0 and 3 show the back; 2 and 3 face left. pose: walkers
-// 0, 1, 2 (left step, together, right step); rioters 0-3 (beat, between, beat, between).
+// 0, 1, 2 (left step, together, right step); rioters 0-3 (beat, between, beat, between); a fan's
+// FAN_HOP is a jump with both feet off the ground.
 export function drawFigure(p: Painter, x: number, y: number, z: number, role: Role, costume: number,
   raise: number, pose: number, view: number, ratio = FIGURE_RATIO): void {
   const g = p.g as G, ink = inkOf(p), u = ratio * p.B / UNITS;
@@ -323,14 +414,18 @@ export function drawFigure(p: Painter, x: number, y: number, z: number, role: Ro
     case ROLE.NEIGHBOR: karen(g, ink, i, away, step); break;
     case ROLE.FORM: karen(g, ink, i, away, step); form(g, ink, raise); break;
     case ROLE.SHEET: karen(g, ink, i, away, step); sheet(g, ink, raise); break;
+    case ROLE.FAN:
+      if (pose === FAN_HOP) g.translate(0, -5);
+      fan(g, ink, i, away, step, Math.round(raise * 3));
+      break;
     default: rioter(g, ink, role, i, away, pose, raise);
   }
   g.restore();
 }
 
 // The top of a figure's sprite above its feet, in world height units: walkers with a raised form,
-// rioters with a placard held high.
+// rioters with a placard held high, a hopping fan with the scarf overhead.
 export function figureHeadroom(role: Role, ratio = FIGURE_RATIO): number {
-  const units = role >= ROLE.FIST ? 98 : 56;
+  const units = role === ROLE.FAN ? 72 : role >= ROLE.FIST ? 98 : 56;
   return units * ratio / UNITS / ZK;
 }

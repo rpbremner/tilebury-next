@@ -1,8 +1,8 @@
 # Tilebury
 
-A small isometric city-building sandbox that runs in the browser. Shape a procedurally generated landscape of hills, rivers and coastline, lay roads, and build homes, workplaces and public services, then watch the town fill up with residents, traffic, crime and the occasional fire.
+A small isometric city-building sandbox that runs in the browser. Shape a procedurally generated landscape of hills, rivers and coastline, lay roads, and build homes, farms, workplaces and public services, then watch the town fill up with residents, traffic, crime and the occasional fire.
 
-**[Play Tilebury in your browser](https://tilebury.robbremner.com/)**
+**[Play the published version in your browser](https://tilebury.robbremner.com/)**, or [run this source locally](#run-locally).
 
 This repository is Tilebury's rebuild. The original version stays playable at https://rpbremner.github.io/tilebury/ (repository [rpbremner/tilebury](https://github.com/rpbremner/tilebury)).
 
@@ -11,27 +11,37 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 ## Features
 
 - **Procedural landscapes**: river valley, lakeland, coastline or island, on flat, rolling or hilly terrain, with forests, beaches and rock outcrops, on 48×48, 64×64 or 96×96 maps. Any seed recreates the same map.
-- **Building**: roads (drag an L-shaped path; roads climb slopes on ramps and cross water as bridges) and buildings from 1×1 to 4×4:
+- **Building**: roads (drag an L-shaped path; roads climb slopes on ramps and cross water on bridges with railings, piers and lamps at the banks) and buildings from 1×1 to 4×4, in menus that follow the demand bars:
   - Homes (R): House, Apartments, High-Rise (3×3);
+  - Agriculture (A): Crop and Livestock Farms (2×2, 3×3 or 4×4);
   - Commerce (C): Shop, Office Tower (2×2), Shopping Mall (3×3);
-  - Industry (I): Factory (2×2);
-  - Farms: Crop, Livestock and Sheep (2×2, 3×3 or 4×4);
-  - Services: Park, Town Hall (2×2), Stadium (4×4), Police Station (2×2), Fire Station (2×2).
-- **Sheep trading**: give a Sheep Farm workers and connect it to a Shop or another trading partner by road. Once the farm grows, watch the flock bring back goods. Select the farm to inspect its barn. Eventually the plot becomes something else, and you can still see its last trades.
-- **Houses that grow**: a House grows on its own from a Cottage into a Family Home and then Townhouses, with room for more residents and higher taxes, when its residents are happy, a working Shop or Shopping Mall is nearby and its roads have jobs. Townhouses also need a Park nearby and police and fire cover. Select a House to see its level, what the next level needs and what would help. After a year in a row of poor conditions, a House drops a level.
-- **Building cards**: point at or tap a building to see its effects, pollution output, placement tips and costs. Output is measured at the source. Select a home to see how much local exposure affects its happiness. A factory or park previews how many homes are in range. A station previews the buildings it would cover once staffed.
+  - Industry (I): nine kinds, from a one-tile Machine Shop to a 4×4 Shipyard;
+  - Services, on six shelves: Safety & Care, Transit, Parks & Recreation, Culture & Shows, Civic & Learning and Public Art.
+- **Demand bars**: R compares jobs with job seekers, with a head start for small towns. A high bar helps homes fill up. A compares food from working farms with what residents eat, before imports. C and I compare shop and office jobs and industrial jobs with the population. They're guides, not quotas. Bars below the line turn red. Select a bar for its numbers in City Statistics; the bars only show information and never open a build menu.
+- **Agriculture**: Crop and Livestock Farms grow on their own once they have a road and workers. Grocers cover any food shortfall with imports, automatically and at no cost, and any surplus leaves town. Neither changes funds, happiness or growth.
+- **Sheep trading**: some Livestock Farms turn out to be Sheep Farms as they finish growing. A staffed Sheep Farm's flock trades with occupied homes, Parks and staffed Shops, Office Towers, Shopping Malls, Factories, Town Halls, Police and Fire Stations and Stadiums on the farm's roads, and brings goods back to the barn. Select the farm to inspect its barn. Eventually the plot becomes something else, and you can still see its last trades.
+- **Houses that grow**: a House grows on its own from a Cottage into a Family Home and then Townhouses, with room for more residents and higher taxes, when its residents are happy, a working Shop or Shopping Mall is nearby and its roads have jobs. Townhouses also need a park nearby and police and fire cover. Select a House to see its level, what the next level needs and what would help. After a year in a row of poor conditions, a House drops a level. Houses come in 12 styles and face their street.
+- **Town titles**: the town's title follows the most residents it has ever had, from Hamlet to Metropolis. In Budget mode, some Industry and Services open with a new title; Sandbox opens them from the start.
+- **Industry**: besides the Factory, a Machine Shop, Wrecking Yard, Cannery, Fireworks Plant, Cement Works, Freight Yard, Shipyard and Optics Plant, each on its own kind of site. Each needs a road and workers. In Budget mode, each earns operating income for the crew on shift. A Cannery does best paired with its own nearby Crop or Livestock Farm, a Cement Works backed against rising ground and a Freight Yard with a road to the edge of the map, and a Shipyard earns only with a whole side on open water.
+- **Services**: a Neighborhood Clinic sends its ambulance to homes on its roads, a Bus Depot runs buses between homes and workplaces, and the Town Plaza, Sports Field, Woodland Park, Public Pool, Art School, City Museum, Amphitheater, Farmers Market, Public Library and Elementary School serve the occupied homes within reach. The placement preview shows who a site would serve and what helps it. In Budget mode, swim fees, admissions, concert tickets and stall rent bring in money.
+- **Stadium matches**: a staffed Stadium hosts home matches. Residents drive in from homes on its roads and must arrive by kickoff, nearby working shops get busy, the Stadium stays dark on nights without a match, and each result lifts or dents happiness across town for a while. In Budget mode, ticket money is paid when the match month closes.
+- **Town Hall taxes**: in Budget mode, select a working Town Hall to set taxes Low, Normal or High for residents and workers. Lower taxes lift happiness and higher taxes reduce it, while the Town Hall's own civic pride stays the same. Taxes return to Normal while all Town Halls are closed. Your choice resumes when one reopens. Removing the last Town Hall clears it.
+- **Factory smoke, Culture and Public Art**: smoke drifts over lived-in homes near a working Factory. After many months, artists may move in, and if a smoky home and a working Office Tower share the Factory's roads, residents may line up there to complain. Occupied artist lofts earn Culture, which unlocks Public Art in both Budget and Sandbox; placing art doesn't spend it. When city happiness falls below 10%, residents riot until it recovers.
+- **Odd events**: now and then something odd slows ordinary traffic on the road by a park for a while. Roads stay open and emergency vehicles aren't slowed. Odd events are on by default and have their own switch in the menu.
+- **Building cards**: point at or tap a building to see its effects, pollution output, placement tips and costs. Select a home to see how local exposure affects its happiness. Placement previews show which homes would receive more smoke or a bigger nearby bonus and which buildings would gain stronger station coverage. Farms show their mature harvest and its effect on imports. Industry and services preview their crew or reach and, in Budget mode, their income.
 - **Landscaping**: raise, lower and level the ground (nearby land slopes to meet it), plant trees, dig water, fill land and lay sand. Buildings need fairly level ground.
 - **Camera rotation**: turn the view a quarter at a time to see the city from all four sides.
 - **Simulation**: residents and workers need an adjacent road. People only take jobs on their own road network. Select a building to see the jobs and job seekers on its roads. Select a home to see how parks, shops, civic buildings, views, public safety, pollution, traffic and unemployment affect happiness.
-- **Demand bars**: R compares jobs with job seekers, with a head start for small towns. A high bar helps homes fill up. C and I compare shop and office jobs and factory jobs with the population. They're guides, not quotas. Bars below the line turn red. Click any bar to open its menu.
-- **Traffic**: residents drive by the quickest route to work, shops and parks, most of all in the morning and evening rush. Cars queue, give way at junctions and back up on busy roads.
+- **Traffic**: residents drive by the quickest route to work, shops, parks and public buildings, most of all in the morning and evening rush. Cars queue, give way at junctions and back up on busy roads, alongside buses, ambulances and freight trucks.
 - **Crime and police**: crime rises with crowding, joblessness and unhappiness. Police stations cut it nearby and send patrol cars where it is worst.
 - **Fires**: buildings now and then catch fire, much less often near a staffed fire station. Fire engines drive out from the nearest station on the same roads; an unattended fire can spread to neighboring buildings and trees and leaves ruins behind. Fires can be switched off in the menu.
-- **News**: open **Menu → News** for the last 32 reports, including sheep trades and transformations. Choose **Show on map** to visit a reported location, even if the building is gone.
-- **Data views**: color the map by traffic, crime, police cover, fire cover or happiness.
+- **News**: the News dock at the top right keeps the last 32 reports, from milestones, fires and sheep trades to matches and riots. Channel 3 and Channel 6 report the same events from opposite sides; switch between them at any time. Choose **Show on map** to visit a reported place, even if the building is gone, and **Previous view** to go back.
+- **City Statistics**: select population, jobs, happiness or funds at the top, or a demand bar, for pages on Population, Jobs, Residents, Finances and Demand.
+- **How to play and the Encyclopedia**: short help topics in groups, and an Encyclopedia of buildings, tools, levels, trade goods, transformations, songs and happiness effects that says what each does, whether it's unlocked and how to get it. Both are searchable.
+- **Data views**: color the map by traffic, crime, police cover, fire cover, happiness or smoke.
 - **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
-- **Living city**: cars, patrol cars and fire engines with flashing lights, smoke and flames, and a day and night cycle with lit windows and street lights.
-- **Music**: start with Meditative Drift, Liminal Drift and Gentle Drift. Earn 12 more instrumentals as Sheep Farms become Music Production Studios, one per distinct Studio, even with music off. Phase Drift is the second unlock and Phase Drift (Alternate) is the eighth. Open **Menu > Songs** to see the next unlock or play any song you've earned. Songs carry across cities in the same browser. Sandbox does not unlock songs.
+- **Living city**: cars, buses and freight trucks; patrol cars, ambulances and fire engines with flashing lights; smoke and flames; and a day and night cycle with lit windows and street lights.
+- **Music**: start with Meditative Drift, Liminal Drift and Gentle Drift. Earn 12 more instrumentals as Sheep Farms become Music Production Studios, one per distinct Studio, in either mode and even with music off. Phase Drift is the second unlock and Phase Drift (Alternate) is the eighth. In the menu, the Music switch, volume and **Songs** list work with the songs you've earned; the Encyclopedia lists every song and how to earn the next one. Songs carry across cities in the same browser.
 - **Undo and Redo**: reverse one edit at its original price without rewinding the calendar, earnings or the rest of the town. If a fire makes an earlier edit unsafe to reverse, newer independent edits remain available.
 - **Quality of life**: building inspector, a minimap that turns with the view, autosave in the browser, screenshots, and mouse, keyboard and touch support. Reopening a city restores active fires and building state without advancing the clock or settling another month.
 
@@ -42,7 +52,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 | Move the map | Drag with the Select tool, right- or middle-drag, or `W` `A` `S` `D` / arrow keys |
 | Zoom | Mouse wheel, pinch, or `+` / `-` |
 | Turn the view | `Q` / `E`, or the turn buttons at the top right |
-| Build | Choose Homes, Commerce, Industry, Farms or Services (under Build on narrow screens), or Landscape. Pick a tool, then click or drag on the map |
+| Build | Choose Homes, Agriculture, Commerce, Industry or Services (under Build on narrow screens), or Landscape. Pick a tool, then click or drag on the map |
 | Build on touch screens | Tap a building to read its card. Tap it again or tap outside to close the menu. The next tap on the map builds |
 | Cancel a drag | `Esc` or right-click |
 | Tools | `R` road, `B` bulldoze, `1`–`9` house, apartments, shop, office tower, factory, park, town hall, police station, fire station, `T` trees, `L` level, `Esc` select |
@@ -52,7 +62,9 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 | Grid lines | `G` |
 | Music on or off | `M` (volumes and songs are in the menu) |
 | Demolish selected building | `Delete` or `Backspace` |
-| Help | `H` or `?` |
+| How to play and the Encyclopedia | `H` or `?`, then `/` to search |
+| News | `C` switches channels; `[` shows a newer report and `]` an older one, opening News if needed; `J` shows the open report on the map |
+| City Statistics | Select population, jobs, happiness or funds at the top, or a demand bar |
 
 ## Publish on GitHub Pages
 
@@ -77,13 +89,13 @@ Then open http://127.0.0.1:8000/. The page reloads itself when a file changes. `
 
 Tilebury uses WebGL2 by default. If WebGL2 is unavailable, loses its context or runs out of texture space, Canvas draws the complete frame instead. To use Canvas from the start, open [the Canvas version](https://tilebury.robbremner.com/?renderer=canvas) or add `?renderer=canvas` to the local address.
 
-**Try automatic House growth locally:** run `node preview/market-street/build.ts` and open `preview/market-street/out/tilebury-market-street.html` in a browser. Choose **Play June** and compare the houses at opposite ends of the street. Try a Shop at the east end, then police and fire stations. **Explore Orchard Park** opens a larger Sandbox town with all six House styles. These towns use the real game but keep saves in memory. Reload to restart.
+**Try automatic House growth locally:** run `node preview/market-street/build.ts` and open `preview/market-street/out/tilebury-market-street.html` in a browser. Choose **Play June** and compare the houses at opposite ends of the street. Try a Shop at the east end, then police and fire stations. **Explore Orchard Park** opens a larger Sandbox town where Houses in many styles grow side by side. These towns use the real game but keep saves in memory. Reload to restart.
 
 `npm test` runs the fast tests, which run the town in Node without a browser (about a second), and `npm run test:browser` the characterization tests in the real game (about 2 minutes).
 
 Saves are kept in the browser's `localStorage`, separately for each site (so the published copy and a local copy have separate saves). This version stores its city and settings under keys of its own (`tilebury-next.…`), so it can never read or overwrite a city saved by the original Tilebury, even if the two are ever served from the same site.
 
-**Save upgrades:** Version 2, 3 and 4 cities open automatically and are saved in version 5. Existing Houses start at level 1. The storage key stays `tilebury-next.save.v2`. Only version 1 cities are set aside as `tilebury-next.save.v1.backup` instead of being converted. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
+**Save upgrades:** Cities saved by versions 2 through 5 open automatically and are saved in version 6. Houses from versions 2 through 4 start at level 1, and older Houses keep their original style. A Livestock Farm that was still growing in an older city finishes as a Livestock Farm, and existing Sheep Farms keep trading. The storage key stays `tilebury-next.save.v2`. Only version 1 cities are set aside as `tilebury-next.save.v1.backup` instead of being converted. If a save is damaged or from a newer version, the game explains why it can't open it and disables saving rather than writing over it.
 
 ## Project layout
 
@@ -98,7 +110,7 @@ src/main.js            The browser shell and entry point: settings and saves in 
 src/storage.ts         Browser save slot, backups and protection for unreadable or newer saves
 src/core/town.ts       The town: its state, tools, undo/redo, time, month close and saved form,
                        and the events it reports
-src/core/saves.ts      Version 5 save format, upgrades from versions 2 through 4 and validation before loading
+src/core/saves.ts      Version 6 save format, upgrades from versions 2 through 5 and validation before loading
 src/core/houses.ts     House growth, decline and the next level's neighborhood requirements
 src/core/farms.ts      Farm growth, trade receipts, transformations and launch schedule
 src/core/trade-items.ts  Trade goods and their sources

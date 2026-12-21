@@ -130,7 +130,7 @@ export const FARM_SIZES = { 2: 'Small', 3: 'Medium', 4: 'Large' } as const;
 const farmPurpose = {
   crop: 'A steady harvest. The land stays a farm.',
   livestock: 'Raises a mix of animals. As it finishes growing, it may turn out to be a Sheep Farm, whose flock can trade its way into a different business.',
-  sheep: 'Grows on its own, then every so often sends its flock to trade with an occupied home, a park or one of many staffed workplaces on its roads. Adds a few jobs and no pollution, and eventually turns into something else.',
+  sheep: 'Grows on its own, then every so often sends its flock out along its roads to trade. Adds a few jobs and no pollution, and eventually turns into something else.',
 };
 
 function farm(focus: FarmFocus, size: PlotSize) {
@@ -165,7 +165,7 @@ const outcomes = {
     notice: 'County airspace notice: "Vertical launches approved for this parcel. Please bring in outdoor livestock."',
   },
   lab: {
-    name: 'Evil Research Lab', does: `A rare result of a sheep farm's trading. Brings fog, flickering street lights, an odd hum, and a glow at night, with no effect on money, happiness, or growth.`,
+    name: 'Evil Research Lab', does: `A rare result of a sheep farm's trading. Brings fog, flickering street lights, an odd hum and a glow at night, with no effect on money, happiness or growth.`,
     notice: 'Night inspection memo: "Fog and hum logged within municipal tolerance. No further action."',
   },
 };
@@ -270,15 +270,15 @@ const catalog = {
     ...base, group: 'services', shelf: 'civic', label: 'Town Hall', shortcut: '7', art: BT.TOWNHALL,
     key: 'townhall', name: 'Town Hall', size: 2, cost: 5000, kind: 'civic', jobs: 20, upkeep: 50, variants: 1, height: 1.8, fireRisk: 0.5,
     effects: { map: 'civic', radius: 10, strength: 1 },
-    does: happiness,
+    does: `${happiness} In Budget mode, a working Town Hall lets you set taxes Low, Normal or High.`,
     build: 'Build where civic pride is low.',
   },
   [BT.STADIUM]: {
     ...base, group: 'services', shelf: 'culture', label: 'Stadium', art: BT.STADIUM,
     key: 'stadium', name: 'Stadium', size: 4, cost: 20000, kind: 'civic', jobs: 60, upkeep: 200, variants: 1, height: 2.0, fireRisk: 0.5,
     effects: { map: 'civic', radius: 16, strength: 1.2 },
-    does: happiness,
-    build: 'Cover several neighborhoods at once.',
+    does: `${happiness} While staffed, it hosts home matches: fans drive in from homes on its roads, and each result sways happiness across town for a while. In Budget mode, tickets bring in money.`,
+    build: 'Cover several neighborhoods, with homes and shops along its roads.',
   },
   [BT.RUINS]: {
     ...base, group: null, label: 'Ruins', art: BT.RUINS, needsRoad: false,

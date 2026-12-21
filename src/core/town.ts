@@ -8,7 +8,7 @@
    from the town's random streams. */
 import { clamp, fmtMoney, hashInt } from './util.js';
 import { TownRng } from './rng.ts';
-import { TOWN_TITLES, buildingLock } from './catalog.ts';
+import { BT, TOWN_TITLES, buildingLock } from './catalog.ts';
 import { BRIDGE_COST, BUILDINGS, DAY_LENGTH, GAME_TITLE, MAP_SIZES, POP_MILESTONES, RELIEF, ROAD_COST, SIM_STEP, START_FUNDS, TERRAFORM_COST, TERRAIN, TICKS_PER_MONTH, TOOL_BY_ID, isTreeDeco } from './config.js';
 import { World, treeDecoValue } from './world.js';
 import { planRoadGrades, planTerraform, planWaterTerrain, tileMax, tileMin } from './terrain.js';
@@ -169,6 +169,7 @@ export class Town {
   matches = new Map<number, MatchDay>();
   squirrels: SquirrelVisit | null = null;
   culture = 0;
+  private chosenRate: TaxRate = 'normal';
   readonly schedule = new Scheduler();
   private readonly history: ReturnType<typeof observeCity>;
   private closedThrough = 0;
@@ -248,6 +249,7 @@ export class Town {
     this.matches.clear();
     this.squirrels = null;
     this.culture = 0;
+    this.chosenRate = 'normal';
     this.closedThrough = 0;
     this.sim.reset();
     this.cars.clear();
@@ -284,8 +286,9 @@ export class Town {
       news: { ...this.news, items: this.news.items.map(item =>
         item.kind === 'trade' ? { ...item, receipt: { ...item.receipt } } : { ...item }) },
     };
-    const rate = this.taxRate;
-    if (rate !== 'normal') saved.taxRate = rate;
+    if (this.chosenRate !== 'normal' && saved.world.buildings.some(b => b.type === BT.TOWNHALL)) {
+      saved.taxRate = this.chosenRate;
+    }
     if (this.matches.size) {
       const days = saveMatches(this);
       if (days.length) saved.matches = days;
@@ -319,11 +322,11 @@ export class Town {
     if (saved.matches) for (const day of structuredClone(saved.matches)) this.matches.set(day.siteId, day);
     if (saved.squirrels && this.settings.oddEvents !== false) this.squirrels = structuredClone(saved.squirrels);
     this.culture = saved.culture;
+    this.chosenRate = saved.taxRate ?? 'normal';
     this.fires.restore(saved.fires);
     // Fires go out before the maps are built, so that a station that was burning covers its area.
     if (!this.settings.fires) this.fires.extinguishAll();
     this.sim.recompute();
-    if (saved.taxRate) this.applyRate(saved.taxRate);
     // The crime map from the buildings' own crime, which a tick rebuilds every four ticks.
     this.sim.computeCrimeMap();
     this.history.restore(saved.cityHistory);
@@ -425,20 +428,17 @@ export class Town {
     if (!enabled) endVisit(this, 'disabled');
   }
 
-  // The rate lives on the working bill. A lost last Hall discards the choice;
-  // restoring a road or a demolished Hall doesn't silently reimpose it.
+  // A temporary closure suspends the choice. Only the effective rate changes
+  // the bill and happiness. Removing the last Hall retires the choice.
+  get taxPreference(): TaxRate { return this.chosenRate; }
   get taxRate(): TaxRate { return this.sim.figures.tax?.rate ?? 'normal'; }
 
-  private applyRate(rate: TaxRate): boolean {
+  setTaxRate(rate: TaxRate): boolean {
     const next = withTaxRate(this.sim.figures, rate);
     if (next === this.sim.figures) return false;
+    this.chosenRate = rate;
     this.sim.figures = next;
     this.sim.stats.income = next.income;
-    return true;
-  }
-
-  setTaxRate(rate: TaxRate): boolean {
-    if (!this.applyRate(rate)) return false;
     this.emit({ type: 'changed' });
     return true;
   }
@@ -704,6 +704,11 @@ export class Town {
     this.fires.forgetGone();
     this.sim.markDirty();
     this.sim.recompute();
+    if (this.chosenRate !== 'normal' && !this.sim.figures.tax) {
+      let hall = false;
+      for (const b of this.world.buildings.values()) if (b.type === BT.TOWNHALL) { hall = true; break; }
+      if (!hall) this.chosenRate = 'normal';
+    }
     this.sim.computeCrimeMap();
     this.sim.rebuildTrips();
     this.cars.update(0);

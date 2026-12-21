@@ -29,9 +29,11 @@ function browserStorage() {
 }
 
 function loadSettings() {
-  const defaults = { sound: true, sfxLevel: 75, music: true, musicLevel: 50, musicTrack: 0, grid: false, dayNight: true, minimap: true, fires: true };
+  const defaults = { sound: true, sfxLevel: 75, music: true, musicLevel: 50, musicTrack: 0, grid: false, dayNight: true, minimap: true, fires: true, oddEvents: true };
   try {
-    return Object.assign(defaults, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+    const settings = Object.assign(defaults, JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'));
+    settings.oddEvents = settings.oddEvents !== false;
+    return settings;
   } catch (e) {
     return defaults;
   }
@@ -41,7 +43,7 @@ class Game {
   constructor() {
     this.settings = loadSettings();
     this.canvas = document.getElementById('view');
-    // The town reads its settings (fires, day and night) from this same object.
+    // The town reads its settings from this same object.
     this.town = new Town({ settings: this.settings });
     this.town.on((e) => this.onTownEvent(e));
     this.tool = 'inspect';
@@ -246,6 +248,8 @@ class Game {
     let camera = null;
     const opened = this.slot.open((d) => {
       this.town.fromSave(d);
+      // A saved visit discarded by the switch must stay gone, even on pause.
+      if (d.squirrels && !this.town.squirrels) this.markUnsaved();
       camera = d.camera;
     });
     if (opened !== 'loaded') {
@@ -295,7 +299,8 @@ class Game {
   // ---- Settings, speed, time, view --------------------------------------------
 
   setSetting(key, value) {
-    this.settings[key] = value;
+    if (key === 'oddEvents') this.town.setOddEvents(value);
+    else this.settings[key] = value;
     this.saveSettings();
     if (key === 'sound') this.sfx.enabled = value;
     if (key === 'music') this.music.setEnabled(value);

@@ -2,26 +2,48 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { Page } from 'playwright';
-import { SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
+import type { Locator, Page } from 'playwright';
+import { BT, LAND_Z, SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
 import { lookFamily, lookType, LOOK_STREET } from '../../src/core/look.ts';
+import type { SavedTown } from '../../src/core/saves.ts';
+import { Town } from '../../src/core/town.ts';
 import { SPRITE } from '../../src/view/frame.ts';
 import { RIOT_ROLES, ROLE, THING } from '../../src/view/street/looks.ts';
 import { launch, watch } from '../../tests/browser/lib/browser.ts';
+import { alderBend } from '../../tests/fast/fixtures/alder-bend.ts';
 import { factoryRow, millStreet } from '../../tests/fast/fixtures/factory-row.ts';
+import { parkStreet } from '../../tests/fast/fixtures/park-street.ts';
 
-const file = pathToFileURL(join(import.meta.dirname, 'dist', 'tilebury-factory-row.html')).href;
+const dist = join(import.meta.dirname, 'dist');
+const file = pathToFileURL(join(dist, 'tilebury-expansion.html')).href;
+
+// Compare the shell's first paused frame with an ordinary save reopened
+// in the core and played for three seconds. No extra month or payment.
+function withTraffic(save: SavedTown) {
+  const town = new Town({ settings: { fires: false, dayNight: true } });
+  town.fromSave(save);
+  while (town.clock < 3) town.update(1 / 16, 1);
+  assert.equal(town.funds, save.funds);
+  assert.equal(town.month, save.month);
+  return town.toSave();
+}
+
+const bend = alderBend(), { townHall, stadium, visit } = parkStreet();
 const { town, to } = factoryRow();
 to(14);
 const row = town.toSave();
 to(34);
 const mill = millStreet();
 for (let i = 0; i < 19; i++) mill.update(SIM_STEP, 1);
-const starts = [
-  ['Factory Row', row, THING.BILLOW],
-  ['Artist lofts', town.toSave(), ROLE.ARTIST],
-  ['Mill Street', mill.toSave(), THING.TRASH_FIRE],
-] as const;
+const starts: { label: string; expected: SavedTown; site?: number; sprite?: number }[] = [
+  { label: bend.name, expected: withTraffic(bend.toSave()), site: BT.FARMERS_MARKET },
+  { label: 'Town Hall', expected: withTraffic(townHall), site: BT.TOWNHALL },
+  { label: 'Stadium at night', expected: withTraffic(stadium), site: BT.STADIUM },
+  { label: 'Park Street', expected: withTraffic(visit), site: BT.PARK },
+  { label: 'Factory Row', expected: row, sprite: THING.BILLOW },
+  { label: 'Artist lofts', expected: town.toSave(), sprite: ROLE.ARTIST },
+  { label: 'Mill Street', expected: mill.toSave(), sprite: THING.TRASH_FIRE },
+];
 
 async function visibleStreet(page: Page) {
   const keys = await page.evaluate(kind => {
@@ -42,10 +64,13 @@ try {
   for (const viewport of [{ width: 1280, height: 800 }, { width: 360, height: 740 }]) {
     const phone = viewport.width === 360;
     const page = await browser.newPage({ viewport, hasTouch: phone, isMobile: phone, offline: true });
+    const shot = async (name: string) => {
+      if (process.argv.includes('--shots')) await page.screenshot({ path: join(dist, `${viewport.width}-${name}.png`) });
+    };
     const errors = watch(page);
     page.on('request', request => {
       const url = request.url();
-      if (!url.startsWith('data:') && url.split('#')[0] !== file) errors.push(url.slice(0, 150));
+      if (!url.startsWith('data:') && url.split(/[?#]/)[0] !== file) errors.push(url.slice(0, 150));
     });
     await page.addInitScript(() => {
       // Make even a caught attempt to access storage fail the run.
@@ -57,39 +82,85 @@ try {
       block(document, 'cookie');
       block(navigator, 'storage');
     });
-    const press = (name: string) => {
-      const button = page.getByRole('button', { name, exact: true });
-      return phone ? button.tap() : button.click();
-    };
-    await page.goto(file);
-    for (const [label, expected, sprite] of starts) {
-      if (label !== 'Factory Row') {
+    const use = (button: Locator) => phone ? button.tap() : button.click();
+    const press = (name: string) => use(page.getByRole('button', { name, exact: true }));
+    await page.goto(file + (phone ? '?renderer=canvas' : ''));
+    console.log(browser.version(), await page.evaluate(() => (window as any).tilebury.renderer.webgl ? 'WebGL2' : 'Canvas'));
+    for (const { label, expected, site, sprite } of starts) {
+      if (label !== bend.name) {
         await press('Menu');
+        await press('Choose a start…');
+        if (site === BT.TOWNHALL) await shot('starts');
         await Promise.all([page.waitForEvent('load'), press(label)]);
       }
-      await page.waitForFunction(step => (window as any).tilebury?.clock > step, SIM_STEP);
+      await page.waitForFunction(step => {
+        const g = (window as any).tilebury;
+        return g?.renderer.v && g.clock > step;
+      }, SIM_STEP);
       const state = await page.evaluate(() => {
         const g = (window as any).tilebury;
-        return { save: g.town.toSave(), speed: g.speedIndex, zoom: g.renderer.zoom, playlist: g.music.playlist,
-          hud: document.querySelector('#stHappy span')!.textContent, settings: Object.keys(g.settings) };
+        return { save: g.town.toSave(), speed: g.speedIndex, tool: g.tool, playlist: g.music.playlist,
+          hud: document.querySelector('#stHappy span')!.textContent, unlocked: g.allUnlocked,
+          tax: g.sim.figures.tax?.rate, night: g.nightFactor(), pop: g.sim.stats.pop,
+          crossing: g.cars.list.some((c: any) => c.task?.kind === 'delivery' && g.world.isWater(Math.floor(c.x), Math.floor(c.y))),
+          fans: g.cars.list.some((c: any) => c.task?.kind === 'fan' && c.alpha > 0),
+          byPark: g.cars.list.some((c: any) => g.town.squirrels?.tiles.includes(c.path[c.k])) };
       });
       assert.deepEqual(errors, []);
       assert.deepEqual(state.save, expected);
       assert.equal(state.speed, 0);
-      assert.equal(state.zoom, 40);
+      assert.equal(state.tool, 'inspect');
       assert.deepEqual(state.playlist, [0, 1, 2]);
-      assert.ok(!state.settings.includes('allBuildingsUnlocked'));
-      const types = await visibleStreet(page);
-      console.log(viewport.width, label, expected.tick, state.hud, 'visible street sprites', types.length);
-      assert.ok(types.includes(sprite));
-      if (expected.street.riot) {
-        assert.ok(RIOT_ROLES.some(role => types.includes(role)) && parseInt(state.hud!) < 10);
+      assert.equal(state.unlocked, false);
+      console.log(viewport.width, label, expected.tick, state.pop, state.hud, expected.funds);
+      const name = new URL(page.url()).hash.slice(1) || 'alder-bend';
+      await shot(name);
+      if (site) {
+        // A visible lot is only useful if the player can actually select it.
+        const id = expected.world.buildings.find(b => b.type === site)!.id;
+        const [x, y] = await page.evaluate(([id, z]) => {
+          const g = (window as any).tilebury, b = g.world.buildings.get(id);
+          return g.renderer.toScreen(b.x + b.size / 2, b.y + b.size / 2, z);
+        }, [id, LAND_Z + 0.35]);
+        if (phone) await page.touchscreen.tap(x, y);
+        else await page.mouse.click(x, y);
+        assert.equal(await page.evaluate(() => (window as any).tilebury.selectedId), id, label);
+        await press('Close inspector');
+        if (site === BT.FARMERS_MARKET) assert.ok(state.crossing);
+        if (site === BT.TOWNHALL) assert.equal(state.tax, 'normal');
+        if (site === BT.STADIUM) assert.ok(state.night === 1 && state.fans);
+        if (site === BT.PARK) assert.ok(expected.squirrels?.parkId === id && state.byPark);
+      } else {
+        const types = await visibleStreet(page);
+        assert.ok(types.includes(sprite!));
+        if (expected.street.riot) assert.ok(RIOT_ROLES.some(role => types.includes(role)) && parseInt(state.hud!) < 10);
       }
 
+      if (site === BT.FARMERS_MARKET) {
+        await press('Menu');
+        assert.doesNotMatch(await page.locator('#menu').innerText(), /Save now/);
+        await press('How to play');
+        await use(page.locator('#dialog nav [data-go="topic/saving"]'));
+        assert.match(await page.locator('#dialog article').innerText(), /Temporary town/);
+        await press('Close');
+      }
+      if (site === BT.FARMERS_MARKET || label === 'Artist lofts') {
+        await use(page.locator(`#toolbar [data-group=${phone ? 'build' : 'services'}]`));
+        if (phone) await page.getByRole('tab', { name: 'Services' }).tap();
+        await press('Public Art');
+        assert.equal(await page.locator('#serviceChoices [data-tool=street_sculpture]').getAttribute('aria-disabled'),
+          label === 'Artist lofts' ? 'false' : 'true');
+        await use(page.locator('#toolbar [data-tool=inspect]'));
+      }
       if (phone) await press('Normal speed');
       else await page.keyboard.press('Space');
       assert.equal(await page.evaluate(() => (window as any).tilebury.speedIndex), 1);
       await page.waitForFunction(tick => (window as any).tilebury.sim.tick > tick, expected.tick);
+      if (site === BT.STADIUM) {
+        const match = expected.matches![0];
+        await page.waitForFunction(m => (window as any).tilebury.town.matches.get(m.siteId).current.attendance >
+          m.current!.attendance, match);
+      }
       if (label === 'Factory Row') {
         await press('Fastest (4×)');
         await page.waitForFunction(tick => (window as any).tilebury.sim.tick >= tick, 16 * TICKS_PER_MONTH);
@@ -104,12 +175,12 @@ try {
     for (const mode of ['budget', 'sandbox']) {
       await press('Menu');
       await press('New city…');
-      await page.locator(`[data-value="${mode}"]`).click();
-      await page.locator('#ncCreate').click();
+      await use(page.locator(`[data-value="${mode}"]`));
+      await use(page.locator('#ncCreate'));
       assert.deepEqual(await page.evaluate(() => {
         const g = (window as any).tilebury;
-        return [g.mode, g.sim.tick, g.music.playlist];
-      }), [mode, 0, [0, 1, 2]]);
+        return [g.mode, g.sim.tick, g.allUnlocked, g.town.culture, g.music.playlist];
+      }), [mode, 0, mode === 'sandbox', 0, [0, 1, 2]]);
     }
     await page.goto('about:blank');
     assert.deepEqual(errors, []);
