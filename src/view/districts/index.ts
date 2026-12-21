@@ -44,6 +44,7 @@ import { FIREWORKS_PLANT, MACHINE_SHOP } from './industry-small.ts';
 import { FREIGHT_YARD, WRECKING_YARD } from './industry-yards.ts';
 import { SPORTS_FIELD, TOWN_PLAZA, WOODLAND_PARK } from './parks.ts';
 import { PUBLIC_POOL } from './pool.ts';
+import { FOUNTAIN, MONUMENT, SCULPTURE_GARDEN, STREET_SCULPTURE } from './public-art.ts';
 import { BUS_DEPOT, CLINIC, LIBRARY, SCHOOL } from './services-civic.ts';
 import { AMPHITHEATER, ART_SCHOOL, CITY_MUSEUM, FARMERS_MARKET } from './services-culture.ts';
 import { SHIPYARD } from './shipyard.ts';
@@ -56,6 +57,7 @@ const ARTS: readonly DistrictArt[] = [
   MACHINE_SHOP, WRECKING_YARD, CANNERY, FIREWORKS_PLANT, CEMENT_WORKS, FREIGHT_YARD, SHIPYARD, OPTICS_PLANT,
   TOWN_PLAZA, SPORTS_FIELD, WOODLAND_PARK, CLINIC, PUBLIC_POOL, BUS_DEPOT, ART_SCHOOL, CITY_MUSEUM,
   AMPHITHEATER, FARMERS_MARKET, LIBRARY, SCHOOL,
+  STREET_SCULPTURE, SCULPTURE_GARDEN, MONUMENT, FOUNTAIN,
 ];
 
 export const DISTRICT_ART = Object.freeze(Object.fromEntries(ARTS.map((a) => [a.key, a]))) as Readonly<Record<DistrictKey, DistrictArt>>;

@@ -111,10 +111,16 @@ function inside(s: { canvas: unknown }, what: string): Recorder {
 const fills = (s: { canvas: unknown }) => (s.canvas as Canvas).ctx.fills.join('|');
 const STAGES = [STAGE.OPEN, STAGE.BUSY, STAGE.CLOSED, STAGE.EVENT];
 
+// Night tinting keeps every channel under 130, so a brighter solid fill is a light: a lamp, a lit window.
+const bright = (painted: readonly string[]) => painted.some((f) => {
+  const c = /rgba?\((\d+),(\d+),(\d+)/.exec(f);
+  return !!c && Math.max(+c[1], +c[2], +c[3]) >= 200;
+});
+
 // ---- The map -------------------------------------------------------------------------------------
 
 test('the map holds the expansion roster with each footprint, and each entry describes its stages', () => {
-  assert.deepEqual([...DISTRICT_KEYS].sort(), Object.keys(ROSTER).filter((k) => DISTRICT_KEYS.includes(k as DistrictKey)).sort());
+  assert.deepEqual([...DISTRICT_KEYS].sort(), Object.keys(ROSTER).sort());
   for (const key of DISTRICT_KEYS) {
     const art = DISTRICT_ART[key];
     assert.equal(art.key, key);
@@ -189,6 +195,8 @@ test('every key paints inside its canvas in four views, by day, dark and lit, fo
           const dark = inside(districtSprite(key, 64, { stage, view, light: LIGHT_DARK }), `${key} s${stage} dark`);
           assert.notEqual(day.fills.join('|'), dark.fills.join('|'), `${key} darkens at night`);
           if (art.lit === 'staff' && stage !== STAGE.CLOSED) assert.notEqual(fills(lit), dark.fills.join('|'), `${key} s${stage}: lights come on when staffed`);
+          // Lamps that need no staff: Public Art is lit every night; the parks at least for their events.
+          if (art.lit === 'always' && (art.family === 'public_art' || stage === STAGE.EVENT)) assert.ok(bright(dark.fills), `${key} s${stage}: its lamps glow with nobody there`);
         }
       }
     }
