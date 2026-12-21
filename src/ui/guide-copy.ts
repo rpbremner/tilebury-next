@@ -212,7 +212,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         title: 'Demand',
         icon: 'raise',
         summary: 'What the demand bars at the top measure.',
-        keywords: ['demand bars', 'RCI', 'bars', 'wants more', 'red bar'],
+        keywords: ['demand bars', 'RCI', 'RACI', 'bars', 'wants more', 'red bar'],
         sections: [
           { kind: 'text', heading: 'Reading the bars', text: 'Each bar compares what the town has with what it needs. Above the middle line, the town wants more. Below it, the bar turns red.' },
           { kind: 'slot', heading: 'Each bar', slot: 'demand-bars' },
@@ -478,6 +478,7 @@ export const GUIDE_UI = {
   noResultsHint: 'Try a building, a tool, or a word like pollution.',
   seeAlso: 'See also',
   statsLink: 'City Statistics: {name}',
+  encyclopediaIntro: 'What everything in {gameTitle} does, and how to get it.',
   empty: 'Nothing here yet.',
 } as const;
 
@@ -672,8 +673,8 @@ export const EFFECTS: readonly { readonly key: EffectKey; readonly art: GuideArt
 
 export const NATURE_SOURCES = 'Trees and water';
 
-// City reactions arrive with their features. Until one has been seen, its entry keeps its name
-// and picture hidden and shows this instead.
+// City reactions arrive with their features; show the Reactions group only once the game has
+// one. Until a reaction has been seen, its entry keeps its name and picture hidden and shows this.
 export const REACTION_TEXT = {
   notSeenName: 'Not seen yet',
   notSeenText: 'It shows up here once you\u2019ve seen it happen.',

@@ -1,0 +1,692 @@
+/* Guide: How to play and the Encyclopedia in one dialog. Styles only. Load it after style.css,
+   whose colors, kbd, .icon, .icon-btn, .chip and .vh it reuses. The words and the structure of
+   topics, categories and entries come from src/ui/guide-copy.ts.
+
+   Example (on the shared #dialog, or any element with class guide):
+
+   <div class="dialog panel guide" role="dialog" aria-modal="true"
+        aria-label="How to play and the Encyclopedia" data-view="index">
+     <header class="guide-head">
+       <h2 class="vh">How to play</h2>
+       <div class="guide-tabs" role="tablist" aria-label="Guide">
+         <button type="button" role="tab" aria-selected="true">How to play</button>
+         <button type="button" role="tab" aria-selected="false">Encyclopedia</button>
+       </div>
+       <label class="guide-search"><span class="vh">Search How to play and the Encyclopedia</span>
+         <input type="search" placeholder="Search" autocomplete="off" spellcheck="false"></label>
+       <button type="button" class="icon-btn guide-close" aria-label="Close">(close icon)</button>
+     </header>
+     <div class="guide-main">
+       <nav class="guide-nav" aria-label="Topics">
+         <div class="guide-groups">
+           <section class="guide-group">
+             <h3>Basics</h3>
+             <ul class="guide-list">
+               <li><button type="button" class="guide-item" aria-current="page">(help icon)
+                 <span><b>First steps</b><small>Roads, homes and jobs in the first few minutes.</small></span>
+               </button></li>
+             </ul>
+           </section>
+         </div>
+       </nav>
+       <article class="guide-page" tabindex="-1" aria-labelledby="guideTitle">
+         <button type="button" class="guide-crumb">(chevl icon) Basics</button>
+         <h3 class="guide-title" id="guideTitle">First steps</h3>
+         <section class="guide-sec"><h4>Roads first</h4><p>Most buildings need a road...</p></section>
+         <details class="guide-more"><summary>Exact rules</summary><p>...</p></details>
+         <nav class="guide-see" aria-label="See also"><h4>See also</h4>
+           <div class="guide-links"><button type="button" class="guide-link">Jobs and roads</button></div>
+         </nav>
+       </article>
+     </div>
+   </div>
+
+   The small API
+   - Root: class guide, on the shared #dialog (toggle it in openModal, as data-kind changes) or on
+     an element of its own. Inside #modal it trims the backdrop's padding to fit phones.
+   - data-view on the root, always set: "index" (the compact index fills the dialog), "page" (a
+     topic, a category or an entry) or "search" (results). Below 760px wide one pane shows at a
+     time; from 760px a page keeps the index beside it as a sidebar.
+   - Index: .guide-groups > .guide-group > h3 + ul.guide-list > li > .guide-item (How to play), or
+     ul.guide-cats > li > .guide-cat with .guide-art, b and small (Encyclopedia). Mark the open
+     one with aria-current="page".
+   - Page: .guide-crumb, h3.guide-title, p.guide-intro, .guide-sec (h4 + p), details.guide-more,
+     ul.guide-keys (li > span + span; draw each [Key] part from keyParts() as kbd),
+     ul.guide-demand (li with --stripe: b letter + span), ul.guide-levels, nav.guide-see.
+   - Entries: h4.guide-subhead, ul.guide-grid > li > .guide-card (.guide-art, .guide-card-name,
+     .guide-card-sub). An entry page: .guide-entry > .guide-entry-head (.guide-art.guide-art-lg,
+     h3, p.guide-sub, .guide-badges > .guide-badge), dl.guide-facts > div > dt + dd, p,
+     blockquote.guide-quote (a notice), p.guide-how (how to get it). Effect points use .chip.
+   - Pictures: .guide-art holds an img, a canvas or an svg.icon. Left empty, it shows a question mark.
+   - States, on .guide-card, .guide-entry or .guide-result: data-state="locked" (dimmed, with a
+     lock), "unknown" (a silhouette; not found or seen yet) or "next" (the next song).
+     .guide-badge takes data-tone="good", "ok" or "accent"; p.guide-how takes data-tone="ok"
+     while the entry is locked.
+   - Search: h4.guide-subhead per group, ul.guide-results > li > .guide-result (.guide-art, b,
+     small, p with mark around matches), p.guide-empty when nothing matches.
+   - Custom properties on .guide: --guide-width, --guide-height, --guide-nav, --guide-pad,
+     --guide-art and --guide-art-lg.
+
+   Keyboard and scrolling
+   - The header stays put. The index and the page scroll separately and never move the town.
+     Set a new page's scrollTop to 0.
+   - On open, focus the search field with a keyboard or the first index item on touch, never a
+     button at the end. When a page opens, focus .guide-page so the arrow keys scroll it.
+   - Focus outlines sit inside scrolling panes, so they aren't clipped.
+
+   Designed for a phone held upright (320 by 640), a phone on its side (568 by 320) and desktop. */
+
+/* Phones get nearly the whole screen. */
+#modal:has(> .guide) {
+  padding: max(8px, var(--safe-top)) max(8px, var(--safe-right)) max(8px, var(--safe-bottom)) max(8px, var(--safe-left));
+}
+
+.guide {
+  --guide-width: 880px;
+  --guide-height: 720px;
+  --guide-nav: 236px;
+  --guide-pad: 16px;
+  --guide-art: 48px;
+  --guide-art-lg: 96px;
+}
+
+.guide,
+.dialog.guide {
+  width: min(var(--guide-width), 100%);
+  height: min(var(--guide-height), 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(19, 27, 39, 0.97);
+  line-height: 1.45;
+  color-scheme: dark;
+}
+
+/* ---- Header: tabs, search and close ---- */
+
+.guide-head {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "tabs close" "search search";
+  align-items: center;
+  gap: 8px;
+  padding: 10px 10px 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.guide-tabs {
+  grid-area: tabs;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.guide-tabs [role="tab"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.guide-tabs [role="tab"]:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+.guide-tabs [role="tab"][aria-selected="true"] { color: var(--accent); background: var(--accent-soft); }
+.guide-tabs [role="tab"]:focus-visible { outline-offset: -2px; }
+
+.guide-close { grid-area: close; }
+
+.guide-search {
+  grid-area: search;
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+/* A magnifying glass, drawn in the interface's own line style. */
+.guide-search::before,
+.guide-search::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+}
+.guide-search::before {
+  left: 11px;
+  top: calc(50% - 7px);
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+}
+.guide-search::after {
+  left: 21px;
+  top: calc(50% + 2px);
+  width: 2px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--muted);
+  transform: rotate(-45deg);
+}
+.guide-search input {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 12px 7px 34px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.guide-search input::placeholder { color: var(--muted); opacity: 1; }
+.guide-search input:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.guide-search input::-webkit-search-cancel-button { cursor: pointer; }
+
+/* ---- Panes ---- */
+
+.guide-main {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.guide-nav,
+.guide-page {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding: 12px var(--guide-pad) 20px;
+}
+.guide-page:focus { outline: none; }
+.guide-page:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
+
+/* One pane at a time until there's room for two. */
+.guide[data-view="index"] .guide-page,
+.guide:not([data-view="index"]) .guide-nav { display: none; }
+
+/* ---- How to play: the index ---- */
+
+.guide .guide-group > h3,
+.guide .guide-subhead,
+.guide .guide-see > h4 {
+  margin: 0 4px 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.guide-group + .guide-group { margin-top: 16px; }
+
+.guide-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-item {
+  width: 100%;
+  height: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  text-align: left;
+}
+.guide-item .icon { width: 18px; height: 18px; color: var(--muted); }
+.guide-item > span { min-width: 0; }
+.guide-item b { display: block; font-size: 13px; font-weight: 650; line-height: 1.25; }
+.guide-item small { display: none; margin-top: 2px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.guide-item:hover { background: rgba(255, 255, 255, 0.09); }
+.guide-item[aria-current="page"] { border-color: var(--accent); background: var(--accent-soft); }
+.guide-item[aria-current="page"] .icon { color: var(--accent); }
+
+/* ---- Encyclopedia: the categories ---- */
+
+.guide-cats {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-cat {
+  width: 100%;
+  height: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  text-align: left;
+}
+.guide-cat .guide-art { --size: 40px; }
+.guide-cat > span { min-width: 0; }
+.guide-cat b { display: block; font-size: 13.5px; font-weight: 650; line-height: 1.25; }
+.guide-cat small { display: block; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.guide-cat:hover { background: rgba(255, 255, 255, 0.09); }
+.guide-cat[aria-current="page"] { border-color: var(--accent); background: var(--accent-soft); }
+
+/* ---- Pictures ---- */
+
+.guide-art {
+  --size: var(--guide-art);
+  position: relative;
+  flex: none;
+  width: var(--size);
+  height: var(--size);
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+.guide-art > img,
+.guide-art > canvas { display: block; width: 100%; height: 100%; object-fit: contain; }
+.guide-art > .icon { width: 55%; height: 55%; color: var(--muted); }
+.guide-art:empty::before {
+  content: "?";
+  font-size: calc(var(--size) * 0.42);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--muted);
+}
+.guide-art-lg { --size: var(--guide-art-lg); border-radius: 14px; }
+[data-state="locked"] .guide-art > :is(img, canvas, .icon) { opacity: 0.42; }
+[data-state="locked"] .guide-art::after {
+  content: "\1F512";
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 11px;
+  line-height: 1;
+}
+/* Something not found or seen yet keeps its shape and nothing else. */
+[data-state="unknown"] .guide-art > :is(img, canvas) { filter: brightness(0) invert(1); opacity: 0.2; }
+
+/* ---- Pages ---- */
+
+.guide-crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 32px;
+  margin: -6px 0 2px -8px;
+  padding: 4px 10px 4px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.guide-crumb .icon { width: 16px; height: 16px; }
+.guide-crumb:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+
+.guide .guide-title { margin: 0 0 4px; font-size: 20px; line-height: 1.25; }
+.guide .guide-page p { margin: 0; max-width: 64ch; color: #d4dde5; }
+.guide .guide-page p + p { margin-top: 8px; }
+.guide p.guide-intro { margin: 0 0 12px; max-width: 64ch; color: #c4d0da; }
+.guide-page kbd { margin: 0 1px; }
+
+.guide-sec { margin-top: 14px; }
+.guide-sec > h4 { margin: 0 0 2px; font-size: 14px; line-height: 1.3; }
+
+.guide-more { margin-top: 14px; border-top: 1px solid var(--line); }
+.guide-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 2px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--accent);
+  font-weight: 600;
+}
+.guide-more > summary::-webkit-details-marker { display: none; }
+.guide-more > summary::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 3px 3px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.guide-more[open] > summary::before { margin-bottom: 5px; transform: rotate(45deg); }
+.guide-more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 8px; }
+.guide .guide-more > :not(summary) { margin: 0 0 10px; }
+
+.guide-keys { margin: 4px 0 0; padding: 0; list-style: none; }
+.guide-keys li {
+  display: grid;
+  grid-template-columns: minmax(8em, 40%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.guide-keys li > :first-child { color: var(--muted); }
+
+.guide-demand { display: grid; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.guide-demand li {
+  --stripe: var(--muted);
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 3px 0 var(--stripe);
+}
+.guide-demand li > b { font-size: 15px; text-align: center; color: var(--stripe); }
+.guide-demand li > span { color: #d4dde5; }
+.guide-demand li strong { margin-right: 4px; color: var(--text); }
+
+.guide-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-levels li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--muted);
+}
+.guide-levels :is(img, canvas) { width: 64px; height: 56px; object-fit: contain; }
+.guide-levels b { font-size: 13px; color: var(--text); }
+
+.guide-see { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--line); }
+.guide-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.guide-link {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--good);
+  font-size: 13px;
+  font-weight: 600;
+}
+.guide-link .icon { width: 15px; height: 15px; margin: -3px 4px -3px -2px; }
+.guide-link:hover { color: var(--text); }
+
+/* ---- Encyclopedia: entries ---- */
+
+.guide .guide-subhead { margin: 16px 2px 6px; }
+.guide .guide-subhead:first-child { margin-top: 0; }
+
+.guide-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.guide-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 4px 7px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  text-align: center;
+}
+.guide-card .guide-art { --size: 52px; background: none; }
+.guide-card-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.guide-card-sub { font-size: 11px; line-height: 1.2; color: var(--muted); }
+.guide-card:hover { background: rgba(255, 255, 255, 0.09); }
+.guide-card[aria-current="page"] { border-color: var(--accent); background: var(--accent-soft); }
+.guide-card:is([data-state="locked"], [data-state="unknown"]) .guide-card-name { font-weight: 500; color: var(--muted); }
+.guide-card[data-state="next"] { border-color: rgba(79, 195, 161, 0.45); }
+
+.guide-entry-head { display: flex; align-items: center; gap: 14px; margin: 2px 0 10px; }
+.guide-entry-head > div { min-width: 0; }
+.guide .guide-entry-head h3 { margin: 0; font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
+.guide p.guide-sub { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+.guide-badges { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.guide-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--line);
+  color: var(--text);
+  font-size: 11.5px;
+  font-weight: 650;
+  line-height: 1.5;
+}
+.guide-badge[data-tone="good"] { background: rgba(80, 200, 120, 0.16); color: var(--good); }
+.guide-badge[data-tone="ok"] { background: rgba(255, 210, 122, 0.14); color: var(--ok); }
+.guide-badge[data-tone="accent"] { background: var(--accent-soft); color: var(--accent); }
+
+.guide-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 112px), 1fr));
+  gap: 8px 14px;
+  margin: 12px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.guide-facts > div { min-width: 0; }
+.guide-facts dt {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.guide-facts dd {
+  margin: 1px 0 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.guide-facts .chip { display: inline-block; margin-top: 2px; }
+
+.guide-quote {
+  margin: 10px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #d4dde5;
+  font-size: 13px;
+}
+.guide p.guide-how {
+  margin: 12px 0 0;
+  padding: 2px 0 2px 10px;
+  border-left: 3px solid var(--accent);
+}
+.guide p.guide-how[data-tone="ok"] { border-left-color: var(--ok); }
+
+/* ---- Search ---- */
+
+.guide-results { margin: 0; padding: 0; list-style: none; }
+.guide-result {
+  width: 100%;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+.guide-result:hover { background: rgba(255, 255, 255, 0.05); }
+.guide-result .guide-art { --size: 36px; }
+.guide-result > span { min-width: 0; }
+.guide-result b { display: block; font-size: 13.5px; font-weight: 650; }
+.guide-result small { display: block; font-size: 12px; color: var(--muted); }
+.guide .guide-result p { margin: 2px 0 0; font-size: 12.5px; color: #c4d0da; }
+.guide mark { padding: 0 1px; border-radius: 3px; background: var(--accent-soft); color: inherit; }
+.guide p.guide-empty { max-width: 34ch; margin: 28px auto; text-align: center; color: var(--muted); }
+.guide-empty b { display: block; margin-bottom: 4px; color: var(--text); }
+
+/* ---- Focus inside the scrolling panes ---- */
+
+.guide :is(.guide-item, .guide-cat, .guide-card, .guide-result, .guide-link, .guide-crumb):focus-visible { outline-offset: -2px; }
+.guide :is(.guide-item, .guide-cat, .guide-card, .guide-result) { scroll-margin: 8px; }
+.guide-page :is(h3, h4, section, details) { scroll-margin-top: 12px; }
+
+/* ---- Wider: summaries in the index, then a sidebar beside each page ---- */
+
+@media (min-width: 560px) {
+  .guide[data-view="index"] .guide-groups { columns: 240px 3; column-gap: 20px; }
+  .guide[data-view="index"] .guide-group { break-inside: avoid; margin: 0 0 18px; }
+  .guide[data-view="index"] .guide-list { grid-template-columns: minmax(0, 1fr); }
+  .guide[data-view="index"] .guide-item { align-items: flex-start; padding: 8px 10px; }
+  .guide[data-view="index"] .guide-item .icon { margin-top: 1px; }
+  .guide[data-view="index"] .guide-item small { display: block; }
+  .guide[data-view="index"] .guide-nav { padding: 16px 20px 20px; }
+}
+
+@media (min-width: 760px) {
+  .guide-head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "tabs search close";
+    gap: 12px;
+    padding: 10px 10px 10px 14px;
+  }
+  .guide-tabs [role="tab"] { flex: 0 0 auto; padding: 6px 14px; }
+  .guide-search { max-width: 360px; justify-self: end; width: 100%; }
+
+  .guide:not([data-view="index"]) .guide-main { grid-template-columns: var(--guide-nav) minmax(0, 1fr); }
+  .guide:not([data-view="index"]) .guide-nav {
+    display: block;
+    padding: 10px 8px 16px;
+    border-right: 1px solid var(--line);
+  }
+  .guide:not([data-view="index"]) .guide-group + .guide-group { margin-top: 12px; }
+  .guide:not([data-view="index"]) .guide-list,
+  .guide:not([data-view="index"]) .guide-cats { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+  .guide:not([data-view="index"]) .guide-item { min-height: 34px; padding: 5px 8px; background: transparent; }
+  .guide:not([data-view="index"]) .guide-item b { font-weight: 600; }
+  .guide:not([data-view="index"]) .guide-cat { min-height: 40px; padding: 4px 8px; border-color: transparent; background: transparent; }
+  .guide:not([data-view="index"]) .guide-cat .guide-art { --size: 28px; background: none; }
+  .guide:not([data-view="index"]) :is(.guide-item, .guide-cat):hover { background: rgba(255, 255, 255, 0.07); }
+  .guide:not([data-view="index"]) :is(.guide-item, .guide-cat)[aria-current="page"] { background: var(--accent-soft); }
+  .guide:not([data-view="index"]) .guide-page { padding: 14px 24px 24px; }
+  .guide-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+}
+
+@media (min-width: 1400px) and (min-height: 900px) {
+  .guide { --guide-width: 960px; --guide-height: 780px; --guide-nav: 248px; }
+}
+
+/* ---- Narrow and short screens ---- */
+
+@media (max-width: 380px) {
+  .guide { --guide-pad: 12px; }
+  .guide-keys li { grid-template-columns: minmax(0, 1fr); }
+  .guide .guide-title,
+  .guide .guide-entry-head h3 { font-size: 18px; }
+}
+
+/* A phone on its side: one header row, smaller pictures and tighter spacing. */
+@media (max-height: 480px) {
+  .guide { --guide-pad: 12px; --guide-art: 40px; --guide-art-lg: 64px; }
+  .guide-head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "tabs search close";
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .guide-tabs [role="tab"] { flex: 0 0 auto; min-height: 32px; padding: 4px 10px; }
+  .guide-search input { min-height: 34px; padding-block: 5px; }
+  .guide-nav,
+  .guide-page { padding-top: 8px; padding-bottom: 14px; }
+  .guide[data-view="index"] .guide-nav { padding: 8px 12px 14px; }
+  .guide[data-view="index"] .guide-item small { display: none; }
+  .guide[data-view="index"] .guide-item { align-items: center; padding: 6px 8px; }
+  .guide[data-view="index"] .guide-group { margin-bottom: 12px; }
+  .guide .guide-title,
+  .guide .guide-entry-head h3 { font-size: 17px; }
+  .guide-sec { margin-top: 10px; }
+  .guide-entry-head { gap: 10px; margin-bottom: 6px; }
+  .guide-facts { margin: 8px 0; padding: 8px 10px; }
+  .guide-see { margin-top: 14px; padding-top: 8px; }
+}
+
+/* Touch: room for a fingertip, the sidebar included, and no zoom when the search field takes focus. */
+@media (pointer: coarse) {
+  .guide-search input { font-size: 16px; }
+  .guide-item,
+  .guide-link,
+  .guide-crumb,
+  .guide-more > summary,
+  .guide:not([data-view="index"]) :is(.guide-item, .guide-cat) { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide-page { animation: guide-in 0.16s ease-out; }
+  .guide-more > summary::before { transition: transform 0.15s; }
+}
+@keyframes guide-in {
+  from { opacity: 0; transform: translateY(4px); }
+}
+
+@media (forced-colors: active) {
+  .guide-tabs [role="tab"][aria-selected="true"],
+  .guide :is(.guide-item, .guide-cat, .guide-card)[aria-current="page"] { outline: 2px solid Highlight; outline-offset: -2px; }
+  .guide-demand li { border-left: 3px solid CanvasText; }
+}

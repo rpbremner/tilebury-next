@@ -1,0 +1,600 @@
+/* City Statistics: the town's numbers on five pages (Population, Jobs, Residents, Finances and
+   Demand). Styles only. Load it after style.css, whose colors, .icon, .icon-btn, .chip and .vh it
+   reuses. The words come from CITY_STATISTICS in src/ui/guide-copy.ts, and the figures from the
+   game: sim.figures, demandInfo() and the inspector's helpers, never recalculated here.
+
+   Example (on the shared #dialog, or any element with class city-stats):
+
+   <div class="dialog panel city-stats" role="dialog" aria-modal="true" aria-labelledby="cityStatsTitle">
+     <header class="stats-head">
+       <h2 id="cityStatsTitle">City Statistics</h2>
+       <div class="stats-tabs" role="tablist" aria-label="City Statistics">
+         <button type="button" role="tab" id="cityStatsTab-population" aria-selected="true"
+                 aria-controls="cityStatsPage">(people icon)<span>Population</span></button>
+         <button type="button" role="tab" id="cityStatsTab-demand" aria-selected="false" tabindex="-1"
+                 aria-controls="cityStatsPage"><i class="stats-glyph-demand" aria-hidden="true"></i><span>Demand</span></button>
+       </div>
+       <button type="button" class="icon-btn stats-close" aria-label="Close">(close icon)</button>
+     </header>
+     <div class="stats-page" id="cityStatsPage" role="tabpanel" aria-labelledby="cityStatsTab-population" tabindex="0">
+       <p class="stats-intro">Residents, room in homes and how Houses are growing.</p>
+       <div class="stats-kpis">
+         <div class="stats-kpi"><span>Residents</span><b>1,240</b><small>of 1,500 places</small></div>
+       </div>
+       <section class="stats-sec">
+         <h3>House levels <small>61 Houses</small></h3>
+         <dl class="stats-rows">
+           <div><dt>Cottage</dt><dd>32</dd><span class="stats-meter"><i style="width: 52%"></i></span></div>
+         </dl>
+       </section>
+       <section class="stats-sec">
+         <h3>Topics <small>420 residents in 61 homes</small></h3>
+         <ul class="stats-topics">
+           <li class="stats-topic"><b>Factory smoke</b><span class="stats-value">130 residents in 17 homes</span>
+             <button type="button" class="stats-go">Show on map</button></li>
+           <li class="stats-topic"><b>Crime and fire</b><span class="stats-value" data-state="na">Fires are off</span></li>
+         </ul>
+       </section>
+       <ul class="stats-demand">
+         <li class="stats-bar" style="--stripe: #6fd08c">
+           <b class="stats-bar-letter">R</b>
+           <div class="stats-bar-head"><b>Homes</b><strong>Wants homes</strong></div>
+           <span class="stats-gauge"><i style="width: 30%"></i></span>
+           <div class="stats-bar-text"><p class="stats-bar-numbers">(demandInfo numbers)</p><p>(meaning, advice)</p></div>
+         </li>
+       </ul>
+     </div>
+   </div>
+
+   The small API
+   - Root: class city-stats, on the shared #dialog (toggle it in openModal, as data-kind changes)
+     or on an element of its own. Inside #modal it trims the backdrop's padding to fit phones.
+   - Tabs: role="tab" buttons with an svg.icon (or i.stats-glyph-demand) and a span label;
+     aria-selected="true" on the open page. A roving tabindex and the arrow keys move between them.
+   - Page: .stats-page scrolls on its own; p.stats-intro under the tabs.
+   - Headline figures: .stats-kpis > .stats-kpi (span label, b value, small detail), and
+     .stats-score for City happiness (b value, span level, small note). data-tone="good", "ok" or
+     "bad" colors the value, using the HUD's bands.
+   - Sections: section.stats-sec > h3 (with an optional small count), p.stats-note.
+   - Rows: dl.stats-rows > div > dt + dd, with an optional span.stats-meter > i (width in %).
+     data-tone="bad" on the meter marks a figure where more is worse.
+   - Residents: ul.stats-changes > li.stats-change[data-tone] > p + .stats-go; ul.stats-topics >
+     li.stats-topic > b + .stats-value + .stats-go, with an optional .stats-about line;
+     ul.stats-chips holds .chip.good and .chip.bad from style.css.
+   - Values: .stats-value[data-state] for "locked", "unmodeled", "na" (not applicable) and "empty"
+     (no data yet) draws an outlined tag, so none of them can pass for a zero; "none" is plain text.
+   - Demand: ul.stats-demand > li.stats-bar with --stripe set to the bar's color and data-neg="1"
+     below the line. Inside: b.stats-bar-letter, .stats-bar-head (b name, strong state),
+     span.stats-gauge > i (width = |value| x 50%, data-neg="1" below the line, as in the HUD) and
+     .stats-bar-text (p.stats-bar-numbers, then meaning, advice and any split note).
+   - Comparisons: .stats-seg > button[aria-pressed] (By home type, By road network, History),
+     .stats-scroll > table.stats-table (thead th; tbody th for row names), .stats-history holding
+     an svg or canvas, and p.stats-empty when there is nothing to show.
+   - Layout: .stats-cols puts two sections side by side on wide screens.
+   - Custom properties on .city-stats: --stats-width, --stats-height and --stats-pad.
+
+   Keyboard and scrolling
+   - The header stays put and the page scrolls on its own without moving the town. Set scrollTop
+     to 0 on a new page and focus the selected tab when the dialog opens.
+   - Show on map closes the dialog and moves the camera, as News does. Nothing here needs doing.
+
+   Designed for a phone held upright (320 by 640), a phone on its side (568 by 320) and desktop. */
+
+/* Phones get nearly the whole screen. */
+#modal:has(> .city-stats) {
+  padding: max(8px, var(--safe-top)) max(8px, var(--safe-right)) max(8px, var(--safe-bottom)) max(8px, var(--safe-left));
+}
+
+.city-stats {
+  --stats-width: 820px;
+  --stats-height: 700px;
+  --stats-pad: 16px;
+}
+
+.city-stats,
+.dialog.city-stats {
+  width: min(var(--stats-width), 100%);
+  height: min(var(--stats-height), 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(19, 27, 39, 0.97);
+  line-height: 1.45;
+  color-scheme: dark;
+}
+
+/* ---- Header and tabs ---- */
+
+.stats-head {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "title close" "tabs tabs";
+  align-items: center;
+  gap: 2px 8px;
+  padding: 8px 8px 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+.city-stats .stats-head h2 { grid-area: title; margin: 0; font-size: 18px; line-height: 1.3; }
+.stats-close { grid-area: close; }
+
+.stats-tabs {
+  grid-area: tabs;
+  display: flex;
+  gap: 2px;
+  min-width: 0;
+  margin: 0 -4px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.stats-tabs::-webkit-scrollbar { display: none; }
+.stats-tabs [role="tab"] {
+  flex: 1 1 auto;
+  min-width: 52px;
+  min-height: 48px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px 6px 3px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 9px 9px 0 0;
+  background: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 650;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.stats-tabs [role="tab"] .icon { width: 18px; height: 18px; }
+.stats-tabs [role="tab"]:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.stats-tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text);
+}
+.stats-tabs [role="tab"][aria-selected="true"] :is(.icon, .stats-glyph-demand) { color: var(--accent); }
+.stats-tabs [role="tab"]:focus-visible { outline-offset: -2px; }
+
+/* The demand bars' own look as a tab icon: three bars of different heights. */
+.stats-glyph-demand {
+  display: inline-block;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  background:
+    linear-gradient(currentColor, currentColor) left 2px bottom 3px / 3px 9px no-repeat,
+    linear-gradient(currentColor, currentColor) left 7.5px bottom 3px / 3px 13px no-repeat,
+    linear-gradient(currentColor, currentColor) left 13px bottom 3px / 3px 6px no-repeat;
+}
+
+/* ---- The page ---- */
+
+.stats-page {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+  padding: 12px var(--stats-pad) 20px;
+}
+.stats-page:focus { outline: none; }
+.stats-page:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
+.city-stats .stats-intro { margin: 0 0 12px; max-width: 64ch; font-size: 12.5px; color: var(--muted); }
+
+/* ---- Headline figures ---- */
+
+.stats-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  gap: 8px;
+  margin: 0 0 6px;
+}
+.stats-kpi {
+  min-width: 0;
+  padding: 9px 12px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.stats-kpi > span {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.stats-kpi > b {
+  display: block;
+  margin-top: 2px;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.stats-kpi > small { display: block; margin-top: 2px; font-size: 12px; color: #b7c8d6; }
+
+.stats-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0 0 4px; }
+.stats-score > b { font-size: 30px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.stats-score > span { font-weight: 650; }
+.stats-score > small { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+
+.stats-kpi[data-tone="good"] > b,
+.stats-score[data-tone="good"] > :is(b, span) { color: var(--good); }
+.stats-kpi[data-tone="ok"] > b,
+.stats-score[data-tone="ok"] > :is(b, span) { color: var(--ok); }
+.stats-kpi[data-tone="bad"] > b,
+.stats-score[data-tone="bad"] > :is(b, span) { color: var(--bad); }
+
+/* ---- Sections and rows ---- */
+
+.stats-sec { margin-top: 18px; }
+.city-stats .stats-sec > h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  line-height: 1.3;
+}
+.city-stats .stats-sec > h3 small { font-size: 12px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.city-stats .stats-note { margin: 8px 0 0; font-size: 12px; color: var(--muted); }
+
+.stats-rows { margin: 0; }
+.stats-rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.stats-rows dt { min-width: 0; color: #d4dde5; }
+.stats-rows dd { margin: 0 0 0 auto; font-weight: 650; font-variant-numeric: tabular-nums; text-align: right; }
+.stats-rows > div > .stats-meter { flex-basis: 100%; margin-top: 3px; }
+
+/* The inspector's meter, so the same reading looks the same in both places. */
+.stats-meter {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.stats-meter > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, #3fb594, #8fe3a8);
+  transition: width 0.3s;
+}
+.stats-meter[data-tone="bad"] > i { background: linear-gradient(90deg, #e8b44a, #e8604f); }
+
+/* ---- Residents: changes, topics and chips ---- */
+
+.stats-changes,
+.stats-topics,
+.stats-chips { margin: 0; padding: 0; list-style: none; }
+
+.stats-changes { display: grid; gap: 6px; }
+.stats-change {
+  --tone: var(--line);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 3px 0 var(--tone);
+}
+.stats-change[data-tone="good"] { --tone: var(--good); }
+.stats-change[data-tone="bad"] { --tone: var(--bad); }
+.city-stats .stats-change > p { flex: 1; min-width: 0; margin: 0; font-size: 13px; }
+
+.stats-topic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "name go" "value go" "about about";
+  align-items: center;
+  gap: 1px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.stats-topic > b { grid-area: name; font-size: 13.5px; font-weight: 650; }
+.stats-topic > .stats-value { grid-area: value; justify-self: start; font-size: 12.5px; color: #c4d0da; }
+.stats-topic > .stats-go { grid-area: go; }
+.stats-topic > .stats-about { grid-area: about; font-size: 12px; color: var(--muted); }
+
+.stats-chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+
+.stats-go {
+  flex: none;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--good);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.stats-go:hover { color: var(--text); }
+.stats-go:focus-visible { outline-offset: -2px; }
+
+/* Locked, not modeled, not applicable and no data are tags, never mistaken for a zero. */
+.stats-value { font-variant-numeric: tabular-nums; }
+.stats-value .icon { width: 14px; height: 14px; vertical-align: -2px; }
+.stats-value[data-state] { color: var(--muted); }
+.stats-value:is([data-state="locked"], [data-state="unmodeled"], [data-state="na"], [data-state="empty"]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border: 1px dashed rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.stats-value[data-state="locked"] { border-style: solid; border-color: rgba(255, 210, 122, 0.45); color: var(--ok); }
+
+/* ---- Demand ---- */
+
+.stats-demand { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.stats-bar {
+  --stripe: var(--muted);
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  grid-template-areas: "letter head" "letter gauge" "text text";
+  gap: 6px 10px;
+  padding: 10px 12px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 3px var(--stripe);
+}
+.stats-bar-letter {
+  grid-area: letter;
+  align-self: start;
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--stripe);
+}
+.stats-bar-head {
+  grid-area: head;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 10px;
+}
+.stats-bar-head > b { font-size: 14px; }
+.stats-bar-head > strong { font-size: 12.5px; font-weight: 650; }
+.stats-bar[data-neg="1"] .stats-bar-head > strong { color: var(--bad); }
+.stats-gauge {
+  grid-area: gauge;
+  position: relative;
+  display: block;
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+.stats-gauge::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.35);
+}
+.stats-gauge > i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 0;
+  background: var(--stripe);
+  transition: width 0.35s;
+}
+.stats-gauge > i[data-neg="1"] { left: auto; right: 50%; background: #e8796d; }
+.stats-bar-text { grid-area: text; font-size: 12.5px; color: #c4d0da; }
+.city-stats .stats-bar-text > p { margin: 3px 0 0; }
+.city-stats .stats-bar-text > .stats-bar-numbers { margin-top: 0; color: #b7c8d6; font-variant-numeric: tabular-nums; }
+
+/* ---- Comparisons and history ---- */
+
+.stats-seg {
+  display: flex;
+  gap: 3px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 0 10px;
+  padding: 3px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.05);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.stats-seg > button {
+  flex: none;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.stats-seg > button:hover { color: var(--text); }
+.stats-seg > button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--accent-soft); color: var(--accent); }
+.stats-seg > button:focus-visible { outline-offset: -2px; }
+
+.stats-scroll {
+  margin: 0 calc(-1 * var(--stats-pad));
+  padding: 0 var(--stats-pad);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.stats-table {
+  width: 100%;
+  min-width: 22em;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+.stats-table th,
+.stats-table td { padding: 7px 8px; border-bottom: 1px solid var(--line); }
+.stats-table thead th {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.stats-table tbody th { font-weight: 600; text-align: left; }
+.stats-table :is(th, td):first-child { padding-left: 0; }
+.stats-table :is(th, td):not(:first-child) { text-align: right; }
+
+.stats-history {
+  position: relative;
+  height: 84px;
+  margin-top: 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  overflow: hidden;
+}
+.stats-history > :is(svg, canvas) { display: block; width: 100%; height: 100%; }
+.stats-history :is(polyline, path) {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.city-stats .stats-empty { margin: 16px 0; font-size: 13px; text-align: center; color: var(--muted); }
+.city-stats .stats-history > .stats-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; }
+
+.stats-page :is(.stats-go, .stats-seg > button) { scroll-margin: 8px; }
+
+/* ---- Wider screens ---- */
+
+@media (min-width: 640px) {
+  .stats-tabs [role="tab"] {
+    flex: 0 0 auto;
+    flex-direction: row;
+    gap: 6px;
+    min-height: 44px;
+    padding: 6px 12px 5px;
+    font-size: 13px;
+  }
+  .stats-tabs [role="tab"] .icon { width: 17px; height: 17px; }
+  .stats-topic {
+    grid-template-columns: minmax(9em, 12em) minmax(0, 1fr) auto;
+    grid-template-areas: "name value go" "about about about";
+  }
+}
+
+@media (min-width: 900px) {
+  .stats-head {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "title tabs close";
+    gap: 16px;
+    padding: 6px 8px 0 20px;
+  }
+  .stats-tabs { margin: 0; }
+  .stats-page { padding: 16px 24px 24px; }
+  .stats-cols {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 0 28px;
+  }
+}
+
+@media (min-width: 1400px) and (min-height: 900px) {
+  .city-stats { --stats-width: 900px; --stats-height: 760px; }
+}
+
+/* ---- Narrow and short screens ---- */
+
+@media (max-width: 400px) {
+  .city-stats { --stats-pad: 12px; }
+  .stats-head { padding-left: 12px; }
+  .stats-tabs { gap: 0; }
+  .stats-tabs [role="tab"] { min-width: 48px; padding-inline: 3px; font-size: 10.5px; }
+  .stats-kpi { padding: 8px 10px; }
+  .stats-kpi > b { font-size: 20px; }
+}
+
+/* A phone on its side: one header row with the title kept for screen readers only. */
+@media (max-height: 480px) {
+  .city-stats { --stats-pad: 12px; }
+  .stats-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "tabs close";
+    padding: 4px 6px 0 8px;
+  }
+  .city-stats .stats-head h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .stats-tabs { margin: 0; }
+  .stats-tabs [role="tab"] {
+    flex: 0 1 auto;
+    flex-direction: row;
+    gap: 5px;
+    min-height: 40px;
+    padding: 4px 8px 3px;
+    font-size: 12px;
+  }
+  .stats-tabs [role="tab"] .icon { width: 16px; height: 16px; }
+  .stats-page { padding-top: 8px; padding-bottom: 14px; }
+  .stats-kpis { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); }
+  .stats-kpi { padding: 6px 10px 7px; }
+  .stats-kpi > b { font-size: 19px; }
+  .stats-score > b { font-size: 24px; }
+  .stats-sec { margin-top: 12px; }
+}
+
+/* Touch: room for a fingertip. */
+@media (pointer: coarse) {
+  .stats-go { min-height: 44px; }
+  .stats-seg > button { min-height: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stats-meter > i,
+  .stats-gauge > i { transition: none; }
+}
+
+@media (forced-colors: active) {
+  .stats-tabs [role="tab"][aria-selected="true"] { border-bottom-color: Highlight; }
+  .stats-meter > i,
+  .stats-gauge > i,
+  .stats-glyph-demand { forced-color-adjust: none; }
+  .stats-bar { border-top: 3px solid CanvasText; }
+}
