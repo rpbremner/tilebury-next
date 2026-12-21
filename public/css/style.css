@@ -114,6 +114,28 @@ kbd {
 #stNet { font-size: 11.5px; font-weight: 600; margin-left: 2px; }
 #stNet[data-sign="pos"] { color: var(--good); }
 #stNet[data-sign="neg"] { color: var(--bad); }
+/* Population carries the town's title above the count, and the count it needs for the next title
+   beside it (ui.js buildHud): a small gold caption, the number, then the goal in muted figures. */
+#stPop .population {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  align-items: baseline;
+  column-gap: 2px;
+  line-height: 1.15;
+}
+#stPop .population > div { grid-column: 1 / -1; min-width: 0; line-height: 1; }
+#townTitle {
+  display: block;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #f1d48c;
+}
+/* As wide as the figure beside it was before the title came, so the HUD keeps to one row. */
+#nextTitle { font-size: 0.84em; font-weight: 600; }
+#nextTitle:empty { display: none; }
 
 #rciPanel { display: flex; align-items: center; padding: 4px; }
 .rci {
@@ -318,6 +340,78 @@ kbd {
 .card-cost { color: var(--ok); font-weight: 600; margin-top: 2px; font-size: 12.5px; }
 .tool-card p { margin: 7px 0 0; }
 .lock-line { color: var(--ok); margin-bottom: 6px; }
+/* Services (ui.js buildShelves): a shelf picker, a jump between Parks and Public Art, and the
+   town's Culture, on one row above the shelf's choices. */
+.service-picker #menuHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+/* Room for the longest shelf's name, the jump and Culture on one row. */
+@media (max-width: 480px), (min-height: 541px) {
+  #flyout:not(.list):has(.service-picker) { width: 404px; }
+}
+#serviceShelf {
+  flex: 1 0 auto;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 5px 30px 5px 11px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.07) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23c3d0db' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center / 10px 6px;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  color-scheme: dark;
+}
+#serviceShelf:hover { background-color: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.28); }
+#serviceShelf:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#serviceShelf option { background: var(--panel-solid); color: var(--text); }
+#serviceJump {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 4px 12px 4px 13px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12.5px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+/* A chevron: the other shelf is a step away. */
+#serviceJump::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: -1px;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0.7;
+}
+#serviceJump:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.3); }
+#menuCulture {
+  margin-left: auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(196, 140, 255, 0.15);
+  color: #e3c2ff;
+  font-size: 12.5px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#menuCulture:empty { display: none; }
 .build-tabs {
   --stripe: transparent;
   display: flex;
@@ -403,8 +497,8 @@ kbd {
   padding: 9px 11px;
   font-size: 12.5px;
   line-height: 1.45;
-  background: rgba(10, 16, 24, 0.96);
-  border: 1px solid var(--line);
+  background: #0b1119;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
   pointer-events: none;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
@@ -705,6 +799,8 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   .build-tabs b { display: block; }
   #flyout:not(.list) { padding: 12px; }
   #flyout .choices { gap: 4px; }
+  /* The title in its own words, no wider than the figures under it. */
+  #townTitle { font-size: 11.5px; letter-spacing: 0.01em; text-transform: none; }
 }
 
 @media (max-width: 480px) {
@@ -735,6 +831,7 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   .build-tabs button { font-size: 10.5px; }
   #flyout .tool { width: min(54px, 15vw); }
   #flyout .tool .label { font-size: 9px; }
+  #flyout .service-picker .tool .label { font-size: 10px; letter-spacing: -0.01em; }
   .rci { min-width: 24px; }
   #rciPanel { padding: 2px; }
   #statsPanel { gap: 6px; padding: 5px 6px; }
@@ -785,6 +882,11 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   .farm-picker .farm-size b { display: inline; }
   .farm-picker .card-title { font-size: 13px; }
   .farm-picker .card-title span, .farm-picker .card-cost { font-size: 11px; }
+  /* Services: the shelf picker across the top, its choices and card beside each other below; a
+     shelf of few choices leaves its card the room. */
+  #buildPanel.service-picker { grid-template-columns: fit-content(46%) minmax(0, 1fr); grid-template-areas: "header header" "choices card"; }
+  #flyout:has(.service-picker) { padding-block: 6px; }
+  .service-picker #menuHeader { margin-bottom: 4px; }
 }
 
 /* Fit the HUD and controls in one row above the tabbed landscape palette. */
@@ -792,6 +894,13 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #flyout:has(.farm-picker) { padding: 4px 8px; }
   #flyout:has(.farm-picker) .build-tabs { margin-bottom: 3px; }
   #flyout:has(.farm-picker) .close-build { top: 1px; }
+  /* Services: the shelf picker, two rows of choices and the card in the same height. */
+  #flyout:has(.service-picker) { padding: 4px 8px; }
+  #flyout:has(.service-picker) .build-tabs { margin-bottom: 3px; }
+  #flyout:has(.service-picker) .close-build { top: 1px; }
+  .service-picker #menuHeader { margin-bottom: 4px; }
+  #serviceShelf, #serviceJump { min-height: 30px; }
+  #buildPanel.service-picker .choices { padding-bottom: 0; }
   /* Stack the size labels and give the description room to wrap in wider system fonts. */
   #buildPanel.farm-picker { grid-template-columns: max(220px, 43%) 1fr; column-gap: 6px; }
   .farm-picker .cards { padding-left: 6px; }
@@ -810,4 +919,12 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #rciPanel { order: -1; padding: 2px; }
   .rci { min-width: 24px; }
   .rci .bar { height: 20px; }
+}
+
+/* Touch: room for a fingertip on the services picker, a little less on a phone on its side. */
+@media (pointer: coarse) {
+  #serviceShelf, #serviceJump { min-height: 44px; }
+}
+@media (pointer: coarse) and (max-height: 400px) {
+  #serviceShelf, #serviceJump { min-height: 34px; }
 }
