@@ -108,6 +108,8 @@ test('Help opens at the top; keyboard, search and touch can browse the v5 city w
     assert.ok(await article.locator('.guide-result[data-go="topic/controls"]').isVisible());
     assert.equal(await article.locator('[data-go="topic/controls"] p').innerText(), 'Undo Ctrl+Z');
     await search.fill('locked songs');
+    assert.equal(await article.locator('.guide-result[data-go^="songs/"]').count(),
+      MUSIC_TRACKS.filter(track => track.unlock && track.id !== granted.id).length);
     assert.equal(await article.locator(`.guide-result[data-go="songs/${granted.id}"]`).count(), 0);
     assert.ok(await article.locator(`.guide-result[data-go="songs/${locked.id}"]`).isVisible());
     await guide.getByRole('button', { name: GUIDE_UI.close, exact: true }).tap();

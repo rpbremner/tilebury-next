@@ -81,6 +81,11 @@ export function installHarness(): void {
         for (const a of [w.terrain, w.deco, w.road, w.bld, w.h, w.waterDist]) h.typed(a);
       }),
       buildings: hashOf((h) => { for (const b of blds) for (const k of BUILDING_FIELDS) h.any(b[k]); }),
+      town: hashOf((h) => {
+        const saved = game.town.toSave();
+        h.any([saved.street, saved.culture, saved.cityHistory, saved.news]);
+        for (const b of blds) h.any([b.house, b.farm, b.tradeHistory, s.operations.get(b.id)]);
+      }),
       economy: hashOf((h) => h.any([game.mode, game.funds, game.month, game.year, game.milestone, s.tick, game.timeOfDay, game.clock])),
       stats: hashOf((h) => h.any(s.stats)),
       maps: hashOf((h) => { if (s.maps) for (const k of MAPS) h.typed(s.maps[k]); }),

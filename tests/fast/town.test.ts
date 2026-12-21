@@ -154,7 +154,7 @@ test('a town saved a tick before December closes reopens as it was, and the next
     run(town, ledger, 0.5, 1, () => town.sim.tick >= 12 * TICKS_PER_MONTH - 1);
     assert.equal(town.month, 11, mode);
     const saved = JSON.parse(JSON.stringify(town.toSave()));
-    const shown = figuresNow(town.world.buildings, town.sim.compCount, town.sim.stats.roads, town.sim.stats.bridges);
+    const shown = figuresNow(town.world.buildings, town.sim.compCount, town.sim.stats.roads, town.sim.stats.bridges, town);
 
     // Reopening, twice, then refreshing again: no tick, payment, event or random draw, and the
     // figures for the town as it was saved.

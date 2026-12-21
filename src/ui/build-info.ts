@@ -1,4 +1,4 @@
-import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, buildingLock, type BuildingDef } from '../core/catalog.ts';
+import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, SERVICE_SHELVES, buildingLock, type BuildingDef, type BuildProgress } from '../core/catalog.ts';
 import type { Tool } from '../core/config.js';
 import { POINTS, VIEW_REACH, effectNumbers } from '../core/effects.ts';
 import { farmCapacity, foodBalance, jobGap, type Demand, type TownFigures } from '../core/economy.ts';
@@ -26,11 +26,14 @@ function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'foo
 
 export function buildingCard(def: BuildingDef) {
   const group = CATEGORIES.find(g => g.id === (def.kind === 'farm' ? 'farms' : def.group));
+  const shelf = def.shelf && SERVICE_SHELVES.find(s => s.id === def.shelf);
   const capacity = capacityText(def);
   const requirement = def.needsStaff ? 'Needs a road and staff' : group && !def.needsRoad ? 'No road needed' : '';
   const price = fmtMoney(def.cost);
   const upkeep = def.upkeep ? `${fmtMoney(def.upkeep)}/mo` : 'free to run';
   const output = def.effects?.map === 'poll' ? def.effects.strength : 0;
+  const effect = def.art === BT.CEMENT_WORKS ? ' While operating, homes within {reach} tiles lose up to {closest} happiness points.'
+    : def.kind === 'park' && def.art !== BT.PARK ? ' Homes within {reach} tiles gain up to {closest} happiness points.' : '';
   const tokens: Record<string, string | number | undefined> = {
     ...effectNumbers(def), residents: def.residents, jobs: def.jobs,
     vehicles: def.kind === 'service' ? def.vehicles : undefined, price, upkeep,
@@ -41,10 +44,11 @@ export function buildingCard(def: BuildingDef) {
     return typeof value === 'number' ? fmtInt(value) : value;
   });
   return {
-    name: def.name, category: group?.name, facts: [capacity, requirement].filter(Boolean).join(' \u00b7 '),
+    name: def.name, category: group?.name, menu: shelf ? `${group!.name} \u203a ${shelf.name}` : group?.name,
+    facts: [capacity, requirement].filter(Boolean).join(' \u00b7 '),
     size: `${def.size}\u00d7${def.size}`,
     pollution: group ? `Pollution output: ${output}` : '',
-    does: def.kind === 'farm' ? `${fill(def.does)} ${farmForecast(def)}` : fill(def.does),
+    does: def.kind === 'farm' ? `${fill(def.does)} ${farmForecast(def)}` : fill(def.does + effect),
     build: fill(def.build), price, upkeep,
   };
 }
@@ -87,8 +91,8 @@ export function placementHint(plan: Plan, world: World, figures?: Pick<TownFigur
 }
 
 // If nothing can be picked, the first tool still supplies the thumbnail and card.
-export function menuChoice(tools: readonly Tool[], last: string | undefined, allUnlocked: boolean) {
-  const available = (t: Tool) => !buildingLock(t.building, allUnlocked);
+export function menuChoice(tools: readonly Tool[], last: string | undefined, town: BuildProgress) {
+  const available = (t: Tool) => !buildingLock(t.building, town);
   return tools.find(t => t.id === last && available(t)) ?? tools.find(available) ?? tools[0];
 }
 
@@ -128,7 +132,7 @@ export function demandInfo(bar: keyof Demand, f: TownFigures) {
     };
   }
   const commerce = bar === 'c';
-  const supply = commerce ? `Shop and office jobs ${fmtInt(f.comJobs)}` : `Factory jobs ${fmtInt(f.indJobs)}`;
+  const supply = commerce ? `Shop and office jobs ${fmtInt(f.comJobs)}` : `Industrial jobs ${fmtInt(f.indJobs)}`;
   return {
     state: up ? '\u25b2 Wants more' : down ? '\u25bc More than needed' : '\u2248 About right',
     numbers: `${supply} \u00b7 Wanted about ${fmtInt(jobGap(bar, f.pop, 0))} (for ${fmtInt(f.pop)} residents)`,

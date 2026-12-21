@@ -13,6 +13,10 @@ import { clamp } from './util.js';
 import { BT, HOUSE_LEVELS, type BuildingDef, type HouseLevel } from './catalog.ts';
 import { BRIDGE_UPKEEP, BUILDINGS, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER } from './config.js';
 import type { FarmState } from './farms.ts';
+import { baseIndustryIncome, quoteIndustry } from './industry.ts';
+import { quoteServices } from './services.ts';
+import type { Operations } from './operations.ts';
+import type { Town } from './town.ts';
 
 // Share of residents who look for work.
 export const LABOR_SHARE = 0.55;
@@ -90,19 +94,17 @@ export interface NetworkFigures {
 // staffing, and the bill from both, so a month close pays income - upkeep. After a change with no
 // tick since (an edit, a building burning down, a load or a new city), they are the same figures
 // for the town as it stands: the market the next tick will start from, and the workers at work now.
-export interface TownFigures {
+export interface TownFigures extends Bill {
   readonly pop: number;        // residents, in homes with or without a road
   readonly cap: number;        // room in all homes
   readonly labor: number;      // residents who look for work, on every road network
   readonly jobs: number;       // job slots at workplaces with a road that aren't burning, of every kind
   readonly comJobs: number;    // of those, in commerce: shops, office towers and malls
-  readonly indJobs: number;    // of those, in industry: factories
+  readonly indJobs: number;    // of those, in industry
   readonly workers: number;    // people at work, with any still leaving a workplace that lost its road or caught fire
   readonly unemp: number;      // share of the labor that no job on its own road network can take
   readonly food: FoodBalance;
   readonly demand: Demand;
-  readonly income: number;     // a month's taxes and operating income at these figures
-  readonly upkeep: number;     // a month's upkeep of buildings, roads and bridges
   readonly networks: readonly NetworkFigures[];
 }
 
@@ -126,6 +128,9 @@ export interface Market {
 }
 
 export interface Bill {
+  readonly residentTaxes: number;
+  readonly workerTaxes: number;
+  readonly operatingIncome: number;
   readonly income: number;
   readonly upkeep: number;
 }
@@ -180,8 +185,10 @@ export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: numb
 
 // Operating income, like taxes on workers, comes from staff after hiring.
 export function quoteBill(market: Market, workers: number, roads: number, bridges: number, operatingIncome = 0): Bill {
+  const residentTaxes = market.residentTax, workerTaxes = workers * TAX_PER_WORKER;
   return {
-    income: Math.round(market.residentTax + workers * TAX_PER_WORKER) + operatingIncome,
+    residentTaxes, workerTaxes, operatingIncome,
+    income: Math.round(residentTaxes + workerTaxes) + operatingIncome,
     upkeep: Math.round(market.upkeep + roads * ROAD_UPKEEP + bridges * (BRIDGE_UPKEEP - ROAD_UPKEEP)),
   };
 }
@@ -201,15 +208,19 @@ export function townFigures(market: Market, workers: number, staffed: Float64Arr
   return Object.freeze({
     pop: market.pop, cap: market.cap, labor: market.labor, jobs: market.jobs, comJobs: market.comJobs,
     indJobs: market.indJobs, workers, unemp: market.unemp, food: foodBalance(pop, local), demand: Object.freeze({ r, a, c, i }),
-    income: bill.income, upkeep: bill.upkeep, networks: Object.freeze(networks),
+    ...bill, networks: Object.freeze(networks),
   });
 }
 
-// The figures for the town as it stands, without advancing time: the market as the next tick will
-// sample it, the workers at work now, and the bill from both.
-export function figuresNow(buildings: ReadonlyMap<number, MarketBuilding>, networks: number, roads: number, bridges: number): TownFigures {
-  const market = sampleMarket(buildings.values(), networks);
-  const staffed = new Float64Array(networks);
+// Use the tick's original market after hiring, or sample now for a paused forecast.
+// Supply the town for real lots. Location-free market examples can earn the base
+// return, but cannot establish a farm link, hillside, edge exit or waterfront.
+export function figuresNow(
+  buildings: ReadonlyMap<number, MarketBuilding>, networks: number | Market, roads: number, bridges: number,
+  town?: Town, sites: Operations = new Map(),
+): TownFigures {
+  const market = typeof networks === 'number' ? sampleMarket(buildings.values(), networks) : networks;
+  const staffed = new Float64Array(market.fill.length);
   let workers = 0, operatingIncome = 0, local = 0;
   for (const b of buildings.values()) {
     const def = BUILDINGS[b.type];
@@ -218,6 +229,12 @@ export function figuresNow(buildings: ReadonlyMap<number, MarketBuilding>, netwo
     if (b.comp >= 0) staffed[b.comp] += b.occ;
     if (b.farm) local += farmFood(b, market.fill[b.comp]);
     if (def.kind === 'outcome' && def.income && hasStaff(b, market.fill[b.comp])) operatingIncome += def.income;
+    if (!town && def.kind === 'ind') operatingIncome += baseIndustryIncome(b, market.fill[b.comp]);
+  }
+  sites.clear();
+  if (town) {
+    operatingIncome += quoteIndustry(town, market.fill, sites);
+    operatingIncome += quoteServices(town, market.fill, sites);
   }
   return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome), local);
 }

@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BT, BUILDINGS, DISTRICT_TYPES, FARM_NAMES, type BuildingDef } from '../../src/core/catalog.ts';
+import { BT, BUILDINGS, DISTRICT_TYPES, FARM_NAMES, buildingLock, type BuildingDef } from '../../src/core/catalog.ts';
 import * as config from '../../src/core/config.js';
 import { BASE_HAPPINESS, POINTS, effectNumbers } from '../../src/core/effects.ts';
 import { World, treeDecoValue } from '../../src/core/world.js';
 import { buildingCard, placementHint } from '../../src/ui/build-info.ts';
 import { CATALOG_COPY, type ExpansionKey } from '../../src/ui/catalog-copy.ts';
 import { Town } from '../../src/core/town.ts';
+import { factoryRow } from './fixtures/factory-row.ts';
 import { city } from './fixtures/sheep-trade.ts';
 import { assertRules, budgetTown, findSite, Ledger, use } from './lib/towns.ts';
 
@@ -52,16 +53,102 @@ test('the district cards use the catalog copy and every Services choice is on ex
     const copy = CATALOG_COPY[key], type = DISTRICT_TYPES[key], def = BUILDINGS[type], card = buildingCard(def);
     assert.equal(config.TOOL_BY_ID[key].building, type);
     assert.equal(card.category, copy.family === 'industry' ? 'Industry' : 'Services');
-    assert.deepEqual([card.name, def.label, card.does, card.build], [copy.name, copy.label, copy.does, copy.build]);
+    assert.deepEqual([card.name, def.label, def.does, card.build], [copy.name, copy.label, copy.does, copy.build]);
+    assert.ok(card.does.startsWith(copy.does));
     if (def.needsStaff) assert.match(card.facts, /jobs .*Needs a road and staff/);
     else assert.equal(card.facts, 'No road needed');
   }
 });
 
+test('Budget earns Village in play; the title and its tools survive a population loss and an old save', () => {
+  const { town, to } = factoryRow();
+  const drag = { tool: 'fireworks_plant', sx: 19, sy: 23, ex: 19, ey: 23 };
+  const before = town.toSave(), lock = buildingLock(BT.FIREWORKS_PLANT, town);
+  assert.match(lock, /Village.*250 residents/);
+  assert.equal(town.plan(drag, true)?.label, lock);
+  assert.equal(town.commit(drag), false);
+  assert.deepEqual(town.toSave(), before);
+  assert.equal(town.title.name, 'Hamlet');
+  for (const t of config.TOOLS) {
+    if (t.building && t.building <= BT.CANNERY) assert.equal(buildingLock(t.building, town), '', t.id);
+  }
+  to(2);
+  assert.equal(town.reached, 500);
+  assert.equal(town.title.name, 'Village');
+  assert.equal(town.nextTitle?.residents, 1000);
+  assert.ok(town.commit(drag) && town.undo() && town.redo() && town.undo());
+  assert.ok(use(town, 'bulldoze', 0, 0, town.world.n - 1, town.world.n - 1));
+  const { street, culture, cityHistory, ...old } = town.toSave();
+  const copy = new Town();
+  copy.fromSave({ ...old, v: 5 });
+  copy.update(10, 0);
+  assert.equal(copy.sim.figures.pop, 0);
+  assert.equal(copy.title.name, 'Village');
+  assert.deepEqual(copy.news, old.news);
+  assert.ok(copy.commit(drag));
+  assert.match(buildingLock(BT.FREIGHT_YARD, copy), /Town.*1,000 residents/);
+  assert.match(buildingLock(BT.STREET_SCULPTURE, copy), /Culture/);
+});
+
+test('Sandbox opens ordinary tools only; Redo checks access but restoring an existing lot does not', () => {
+  const town = new Town();
+  town.newCity({ ...city, mode: 'sandbox' });
+  const { x, y } = findSite(town, 4, 4);
+  for (const t of config.TOOLS) {
+    if (!t.building) continue;
+    const lock = buildingLock(t.building, town);
+    if (BUILDINGS[t.building].kind !== 'art') assert.equal(lock, '', t.id);
+    else {
+      assert.match(lock, /Culture/);
+      assert.equal(use(town, t.id, x, y), false, t.id);
+    }
+  }
+  assert.ok(use(town, 'optics_plant', x, y));
+  const saved = town.toSave();
+  assert.ok(town.undo());
+  town.settings.allBuildingsUnlocked = false;
+  assert.equal(town.redo(), false);
+  assert.equal(town.world.buildings.size, 0);
+  town.fromSave(saved);
+  assert.ok(town.demolish(saved.world.buildings[0].id) && town.undo());
+  assert.deepEqual(town.toSave(), saved);
+  assert.match(buildingLock(BT.OPTICS_PLANT, town), /City.*5,000 residents/);
+});
+
+test('Public Art uses earned Culture, not exposure, current tenants, the clock or an art purchase', () => {
+  const { town, to } = factoryRow();
+  const drag = { tool: 'street_sculpture', sx: 19, sy: 24, ex: 19, ey: 24 };
+  to(28);
+  assert.equal(town.culture, 0);
+  assert.match(town.plan(drag)?.reason ?? '', /Culture/);
+  assert.equal(town.commit(drag), false);
+  to(34);
+  assert.equal(town.culture, 8);
+  const lofts = town.street.blocks[0].homes.filter(h => h.moved);
+  assert.ok(lofts.length);
+  for (const h of lofts) assert.ok(town.demolish(h.homeId));
+  to(35);
+  const saved = town.toSave(), copy = new Town({ settings: town.settings });
+  copy.fromSave(saved);
+  copy.update(60, 0);
+  assert.deepEqual(copy.toSave(), saved);
+  assert.equal(copy.culture, 8);
+  const { figures } = copy.sim, smoke = copy.sim.maps!.poll.slice();
+  assert.ok(smoke.some(n => n > 0));
+  assert.ok(copy.commit(drag) && copy.undo() && copy.redo());
+  assert.equal(copy.funds, saved.funds - BUILDINGS[BT.STREET_SCULPTURE].cost);
+  assert.equal(copy.culture, 8);
+  assert.deepEqual(copy.sim.figures, figures);
+  assert.deepEqual(copy.sim.maps!.poll, smoke);
+  assert.match(buildingLock(BT.SCULPTURE_GARDEN, copy), /Culture/);
+});
+
 test('only buildable types have tools, each placing its own footprint at the catalog price', () => {
-  const town = new Town(), reopened = new Town();
-  town.newCity(city);
+  const { town, to } = factoryRow(), reopened = new Town();
+  to(42); // Real Culture and calendar for all four Public Art saves.
+  town.milestone = config.POP_MILESTONES.indexOf(5000) + 1;
   const { x, y } = findSite(town, 4, 5);
+  use(town, 'bulldoze', x, y, x + 3, y + 4);
   assert.ok(use(town, 'water', x, y + 4, x + 3, y + 4)); // One legal shore for the Shipyard.
   const missing = new Set<number>(Object.values(BT).filter(type => BUILDINGS[type].group !== null));
   for (const tool of config.TOOLS) {
@@ -125,6 +212,7 @@ test('only Crop and Livestock are sold, by plot area, with no Sheep or outcome t
 
 test('a Fireworks Plant drag buys only the last lot, unlike a row of Machine Shops', () => {
   const { town, ledger } = budgetTown(), { x, y } = findSite(town, 3, 1), funds = town.funds;
+  town.milestone = config.POP_MILESTONES.indexOf(250) + 1;
   assert.ok(use(town, 'fireworks_plant', x, y, x + 2, y));
   assert.equal(town.funds, funds - BUILDINGS[BT.FIREWORKS_PLANT].cost);
   assert.equal(town.world.buildings.size, 1);
@@ -136,6 +224,7 @@ test('a Fireworks Plant drag buys only the last lot, unlike a row of Machine Sho
 
 test('a Shipyard needs an entire unbridged shore at purchase, not forever after', () => {
   const { town, ledger } = budgetTown();
+  town.milestone = config.POP_MILESTONES.indexOf(2500) + 1;
   const w = town.world = new World(48, 4242, 'river');
   const plot = { tool: 'shipyard', sx: 10, sy: 10, ex: 10, ey: 10 };
   const blocked = () => {
@@ -168,6 +257,7 @@ test('a Shipyard needs an entire unbridged shore at purchase, not forever after'
 test('parks preserve tree clusters but not rocks through placement, Undo, Redo and reopening', () => {
   for (const type of [BT.PARK, BT.TOWN_PLAZA, BT.SPORTS_FIELD, BT.WOODLAND_PARK]) {
     const { town, ledger } = budgetTown(), def = BUILDINGS[type];
+    town.milestone = config.POP_MILESTONES.indexOf(1000) + 1;
     const w = town.world = new World(48, 4242, 'river');
     const tree = w.idx(10, 10), rock = w.idx(10 + def.size - 1, 10 + def.size - 1);
     w.deco[rock] = config.DECO_ROCK_MIN;
@@ -234,11 +324,14 @@ test('the cards agree with the influence of each building on a neighboring House
     if (!def.group) continue;
     const numbers = effectNumbers(def);
     const { town } = budgetTown();
+    town.milestone = config.POP_MILESTONES.indexOf(5000) + 1;
+    town.culture = BUILDINGS[BT.FOUNTAIN].requiredCulture;
     // Bare, flat land isolates one source, with a road for the house and one for the station.
     const w = town.world = new World(48, 4242, 'river');
     const sim = town.sim, x = 20 + def.size, y = 20 + (def.size >> 1);
     if (type === BT.SHIPYARD) assert.ok(use(town, 'water', 20, 19, 23, 19));
     w.addRoad(19, 20);
+    if (type === BT.CEMENT_WORKS) w.addBuilding(BT.APARTMENT, 18, 20, 0, 52);
     w.addRoad(x + 1, y);
     const home = w.addBuilding(BT.HOUSE, x, y, 0, 0);
     const plan = town.plan({ tool: def.key, sx: 20, sy: 20, ex: 20, ey: 20 }, true);
@@ -267,8 +360,8 @@ test('the cards agree with the influence of each building on a neighboring House
     const map = sim.maps![factor], center = 20 + def.size / 2;
     for (let i = 0; i < map.length; i++) {
       const distance = Math.hypot(i % w.n + 0.5 - center, Math.floor(i / w.n) + 0.5 - center);
-      assert.equal(map[i] > 0, def.needsStaff ? distance < numbers.reach : distance <= numbers.reach, `${def.name} at ${distance}`);
-      if (def.needsStaff && distance <= numbers.fullReach!) assert.equal(map[i], 1, def.name);
+      assert.equal(map[i] > 0, def.kind === 'service' ? distance < numbers.reach : distance <= numbers.reach, `${def.name} at ${distance}`);
+      if (def.kind === 'service' && distance <= numbers.fullReach!) assert.equal(map[i], 1, def.name);
     }
   }
 });

@@ -8,7 +8,7 @@
    from the town's random streams. */
 import { clamp, fmtMoney, hashInt } from './util.js';
 import { TownRng } from './rng.ts';
-import { buildingLock } from './catalog.ts';
+import { TOWN_TITLES, buildingLock } from './catalog.ts';
 import { BRIDGE_COST, BUILDINGS, DAY_LENGTH, GAME_TITLE, MAP_SIZES, POP_MILESTONES, RELIEF, ROAD_COST, SIM_STEP, START_FUNDS, TERRAFORM_COST, TERRAIN, TICKS_PER_MONTH, TOOL_BY_ID, isTreeDeco } from './config.js';
 import { World, treeDecoValue } from './world.js';
 import { planRoadGrades, planTerraform, planWaterTerrain, tileMax, tileMin } from './terrain.js';
@@ -329,7 +329,7 @@ export class Town {
     if (this.sim.tick % TICKS_PER_MONTH === 0) this.endMonth(income - upkeep);
     else updateRiot(this, this);
     if (this.milestone !== milestone) {
-      const residents = POP_MILESTONES[this.milestone - 1];
+      const residents = this.reached;
       const text = this.recordNews({ kind: 'milestone', residents }, undefined, { month, year });
       this.emit({ type: 'toast', text, kind: 'good' });
       this.emit({ type: 'sound', name: 'milestone' });
@@ -387,6 +387,10 @@ export class Town {
 
   // ---- Tools ---------------------------------------------------------------
 
+  get reached(): number { return POP_MILESTONES[this.milestone - 1] ?? 0; }
+  get title() { return TOWN_TITLES.findLast(t => t.residents <= this.reached)!; }
+  get nextTitle() { return TOWN_TITLES.find(t => t.residents > this.reached); }
+
   get allUnlocked(): boolean {
     return this.mode === 'sandbox' && this.settings.allBuildingsUnlocked !== false;
   }
@@ -396,7 +400,7 @@ export class Town {
   plan(d: Drag, hover = false): Plan | null {
     const t = TOOL_BY_ID[d.tool], w = this.world, n = w.n;
     if (!Object.hasOwn(TOOL_BY_ID, d.tool)) return null;
-    const lock = buildingLock(t.building, this.allUnlocked);
+    const lock = buildingLock(t.building, this);
     if (lock) return {
       kind: 'hover', tool: t.id, type: t.building, x: d.ex, y: d.ey, size: BUILDINGS[t.building!].size,
       ok: false, bad: true, cost: 0, count: 0, reason: lock, label: lock,
@@ -669,15 +673,17 @@ export class Town {
   undo(): boolean { return this.replay('undo'); }
   redo(): boolean { return this.replay('redo'); }
 
+  // Each placement edit adds one type, even for a rectangle. Undoing a
+  // demolition restores existing buildings and is not a new purchase.
+  get redoLock(): string { return buildingLock(this.redoStack.at(-1)?.added[0]?.type, this); }
+
   private replay(type: 'undo' | 'redo'): boolean {
     const undo = type === 'undo';
     const source = undo ? this.undoStack : this.redoStack, target = undo ? this.redoStack : this.undoStack;
     const edit = source.at(-1);
     if (!edit) return false;
-    if (!undo && edit.added.length) {
-      const lock = buildingLock(edit.added[0].type, this.allUnlocked);
-      if (lock) { this.refuse(lock, 'warn'); return false; }
-    }
+    const lock = undo ? '' : this.redoLock;
+    if (lock) { this.refuse(lock, 'warn'); return false; }
     if (!undo && !this.affords(edit.paid)) {
       this.refuse(`Not enough money: that costs ${fmtMoney(edit.paid)}`, 'bad');
       return false;

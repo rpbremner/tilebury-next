@@ -61,7 +61,7 @@ test('excess factory jobs do not trigger a recommendation for a different buildi
   const f = figuresNow(new Map([[1, factory]]), 1, 1, 0);
   const industry = demandInfo('i', f);
   assert.match(industry.state, /More than needed/);
-  assert.match(industry.numbers, /Factory jobs 80 .* 8 \(for 0 residents\)/);
+  assert.match(industry.numbers, /Industrial jobs 80 .* 8 \(for 0 residents\)/);
   assert.doesNotMatch(JSON.stringify(industry), /office|commerce|shop/i);
 });
 
@@ -97,26 +97,27 @@ test('a station still hiring is not told to add homes unless its own roads are s
 
 test('only populated groups appear and a fully locked group still has a thumbnail but not a usable tool', () => {
   assert.ok(TOOL_GROUPS.every(g => g.tools.length));
+  const { town } = budgetTown(), { x, y } = findSite(town, 2, 1);
+  const sandbox = { allUnlocked: true, reached: 0, culture: 0 };
   const farms = TOOL_GROUPS.find(g => g.id === 'farms')!.tools;
-  assert.equal(menuChoice(farms, 'sheep_farm_3', true).id, 'crop_farm_2');
-  assert.equal(menuChoice(farms, 'livestock_farm_3', false).id, 'livestock_farm_3');
+  assert.equal(menuChoice(farms, 'sheep_farm_3', sandbox).id, 'crop_farm_2');
+  assert.equal(menuChoice(farms, 'livestock_farm_3', town).id, 'livestock_farm_3');
   const homes = TOOL_GROUPS.find(g => g.id === 'homes')!.tools;
   const industry = TOOL_GROUPS.find(g => g.id === 'industry')!.tools;
   const original = [BT.HOUSE, ...industry.map(t => t.building!)].map(type => BUILDINGS[type]);
   const locks = original.map(def => def.unlock);
   try {
-    // Exercise future locks on real tools without introducing progression to the game.
+    // Exercise the fallback when even the group's starting tools are locked.
     Object.assign(BUILDINGS[BT.HOUSE], { unlock: 'Try another home.' });
     for (const tool of industry) Object.assign(BUILDINGS[tool.building!], { unlock: 'Build a road.' });
-    assert.equal(menuChoice(homes, 'house', false).id, 'apartment');
-    assert.equal(menuChoice(homes, 'tower', false).id, 'tower');
-    const picture = menuChoice(industry, undefined, false);
+    assert.equal(menuChoice(homes, 'house', town).id, 'apartment');
+    assert.equal(menuChoice(homes, 'tower', town).id, 'tower');
+    const picture = menuChoice(industry, undefined, town);
     assert.equal(picture.id, 'factory');
-    assert.equal(buildingLock(picture.building, false), 'Locked: Build a road.');
-    assert.equal(buildingLock(picture.building, true), '');
-    const { town } = budgetTown(), { x, y } = findSite(town, 2, 1);
+    assert.equal(buildingLock(picture.building, town), 'Locked: Build a road.');
+    assert.equal(buildingLock(picture.building, sandbox), '');
     const row = { tool: 'house', sx: x, sy: y, ex: x + 1, ey: y }, before = town.toSave();
-    assert.equal(town.plan(row)?.reason, buildingLock(BT.HOUSE, false));
+    assert.equal(town.plan(row)?.reason, buildingLock(BT.HOUSE, town));
     assert.equal(town.commit(row), false);
     assert.deepEqual(town.toSave(), before);
     town.mode = 'sandbox';

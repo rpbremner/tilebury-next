@@ -8,7 +8,7 @@ import { pathways } from '../../bench/balance/mayors.ts';
 import { board, COLUMNS, exposedHomes, openingBudget, siteMenu } from '../../bench/balance/siting.ts';
 import { budgetTown, findSite, Ledger, twoNetworkTown } from './lib/towns.ts';
 import { BT, BUILDINGS } from '../../src/core/catalog.ts';
-import { TICKS_PER_MONTH } from '../../src/core/config.js';
+import { POP_MILESTONES, TICKS_PER_MONTH } from '../../src/core/config.js';
 import { SAVE_VERSION } from '../../src/core/saves.ts';
 import { NEWS_LIMIT } from '../../src/core/news.ts';
 import { Town } from '../../src/core/town.ts';
@@ -188,6 +188,8 @@ test('the event trace retains every story after the bounded news log rolls over'
 
 test('the catalog menu offers every buildable type, using the current names and real prices', () => {
   const t = city(42, 'budget', false);
+  t.milestone = POP_MILESTONES.indexOf(5000) + 1;
+  t.culture = BUILDINGS[BT.FOUNTAIN].requiredCulture;
   const { x, y } = findSite(t, 4, 5);
   assert.ok(t.commit(at(x, y)('water', 0, 4, 3, 4))); // Include the required Shipyard frontage.
   const entries = projectsAt(x, y, 'catalog').filter(p => p.id !== 'wait');

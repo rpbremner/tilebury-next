@@ -102,8 +102,9 @@ export function counted(shown: string, n: number, noun: readonly [string, string
 
 export type GuideTopicId =
   | 'start' | 'camera' | 'building'
-  | 'demand' | 'jobs' | 'homes' | 'happiness' | 'money' | 'safety' | 'traffic' | 'land'
+  | 'demand' | 'jobs' | 'homes' | 'titles' | 'happiness' | 'money' | 'safety' | 'traffic' | 'land'
   | 'farms' | 'music'
+  | 'industry' | 'services' | 'art'
   | 'views' | 'statistics' | 'news' | 'saving' | 'controls';
 
 export type EncyclopediaCategoryId = 'buildings' | 'tools' | 'levels' | 'goods' | 'outcomes' | 'songs' | 'effects';
@@ -183,7 +184,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'Move, zoom and turn the view.',
         keywords: ['camera', 'pan', 'scroll', 'zoom', 'rotate', 'turn', 'pinch', 'speed'],
         sections: [
-          { kind: 'text', heading: 'Move and zoom', text: 'Drag with the Select tool or the right mouse button to move the map, with one finger on a touch screen. Scroll or pinch to zoom.' },
+          { kind: 'text', heading: 'Move and zoom', text: 'Drag with the Select tool or the right mouse button to move the map. On a touch screen, drag one finger with the Select tool, or two fingers with any tool. Scroll or pinch to zoom.' },
           { kind: 'text', heading: 'Turn and pause', text: 'The buttons at the top right turn the view and set the speed: pause, normal, 2\u00d7 or 4\u00d7.' },
         ],
         links: [{ topic: 'controls' }],
@@ -195,7 +196,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'Place, cancel, undo and bulldoze.',
         keywords: ['build', 'place', 'menu', 'card', 'undo', 'redo', 'bulldoze', 'demolish', 'cancel', 'touch'],
         sections: [
-          { kind: 'text', heading: 'Place', text: 'Choose a building, then click or tap the map. Drag to fill an area with small buildings, and press [Esc] or right-click to cancel.' },
+          { kind: 'text', heading: 'Place', text: 'Choose a building, then click or tap the map. Drag to fill an area with one-tile buildings; a larger building or a Fireworks Plant goes where the drag ends. Press [Esc] or right-click to cancel.' },
           { kind: 'text', heading: 'Read first', text: 'Point at or tap a building in its menu to read its card. On a touch screen, tap the map once to close the menu, then again to build.' },
           { kind: 'text', heading: 'Undo and clear', text: 'Undo takes back your last edit and refunds it, without turning back time. Bulldoze and Demolish are free, even in debt.' },
         ],
@@ -217,6 +218,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
           { kind: 'text', heading: 'Reading the bars', text: 'Each bar compares what the town has with what it needs. Above the middle line the town wants more, and below it the bar turns red.' },
           { kind: 'slot', heading: 'Each bar', slot: 'demand-bars' },
           { kind: 'text', heading: 'The numbers', text: 'The bars only show information. Select one for its numbers in City Statistics.' },
+          { kind: 'text', heading: 'No bar', text: '{servicesMenu}, including Public Art, have no demand bar.' },
         ],
         links: [{ stats: 'demand' }, { topic: 'jobs' }],
       },
@@ -228,7 +230,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         keywords: ['work', 'workers', 'job seekers', 'unemployment', 'commute', 'road network'],
         sections: [
           { kind: 'text', heading: 'Your own roads', text: 'People only take jobs on their own road network. Roads that don\u2019t connect make separate job markets.' },
-          { kind: 'text', heading: 'Job seekers', text: 'Job seekers are {laborShare} of residents. Most buildings other than homes and parks offer jobs.' },
+          { kind: 'text', heading: 'Job seekers', text: 'Job seekers are {laborShare} of the residents in homes with a road. Most buildings other than homes, parks and Public Art offer jobs.' },
           { kind: 'text', heading: 'Short of work', text: 'If homes show Unemployment, add workplaces on their roads or connect them to the rest of town. Select a building to see the jobs on its roads.' },
         ],
         links: [{ topic: 'demand' }, { stats: 'jobs' }],
@@ -249,16 +251,29 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         links: [{ category: 'levels' }, { topic: 'happiness' }],
       },
       {
+        id: 'titles',
+        title: 'Town titles',
+        icon: 'raise',
+        summary: 'From Hamlet to Metropolis, and what a new title opens.',
+        keywords: ['title', 'titles', 'hamlet', 'village', 'city', 'metropolis', 'rank', 'progress', 'unlock', 'unlocks'],
+        sections: [
+          { kind: 'text', heading: 'Earning a title', text: 'Your town\u2019s title follows the most residents it has ever had, from Hamlet up to Metropolis. It never drops when people move away.' },
+          { kind: 'text', heading: 'What it opens', text: 'In Budget mode, some buildings open with a new title. Until then they stay in their menus with a lock and say what they need. Sandbox opens every building in the menus except Public Art.' },
+        ],
+        links: [{ category: 'buildings' }, { topic: 'art' }, { stats: 'population' }],
+      },
+      {
         id: 'happiness',
         title: 'Happiness',
         icon: 'happy',
         summary: 'What lifts a home, what drags it down and when riots start.',
-        keywords: ['happy', 'unhappy', 'mood', 'chips', 'points', 'pollution', 'views', 'smoke', 'complaints', 'artists', 'lofts', 'riot', 'riots'],
+        keywords: ['happy', 'unhappy', 'mood', 'chips', 'points', 'pollution', 'views', 'smoke', 'factory', 'idle', 'complaints', 'artists', 'lofts', 'riot', 'riots'],
         sections: [
           { kind: 'text', heading: 'The score', text: 'Each home scores 0 to 100, worked out from a baseline of {baseHappiness}. The figure at the top is the town\u2019s average.' },
           { kind: 'text', heading: 'What changes it', text: 'Parks, shops, civic pride, nice views, and police and fire cover add points. Pollution, crime, traffic and unemployment take them away. The shopping bonus includes Office Towers and idle shops.' },
           { kind: 'text', heading: 'See why', text: 'Select a home to see each effect in points, or happiness at the top for Residents in City Statistics.' },
-          { kind: 'text', heading: 'Factory smoke', text: 'After many months in a working Factory\u2019s smoke, residents may line up to complain at a working Office Tower on the Factory\u2019s roads, and artists may move in. The Smoke data view shows which homes it reaches.' },
+          { kind: 'text', heading: 'Factory smoke', text: 'Every Factory spreads smoke over the land around it, even with no workers, and homes in it lose points. The Smoke data view shows where it reaches.' },
+          { kind: 'text', heading: 'Smoke you can see', text: 'Smoke drifts only over lived-in homes near a working Factory. After many months, if the Factory shares roads with a smoky home and a working Office Tower, residents may line up at the tower to complain. Artists may move in too.' },
           { kind: 'text', heading: 'Riots', text: 'Residents riot while city happiness at the top is below 10%. They stop once it recovers.' },
         ],
         links: [{ category: 'effects' }, { stats: 'residents' }],
@@ -272,6 +287,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         sections: [
           { kind: 'text', heading: 'Two modes', text: 'Sandbox has unlimited money. Budget starts with {startFunds} and charges for what you build.' },
           { kind: 'text', heading: 'The monthly bill', text: 'In Budget mode, residents pay {taxResident} a month each, more as Houses grow, and workers pay {taxWorker}. Roads cost {roadUpkeep} a tile, bridges {bridgeUpkeep} and buildings their listed upkeep.' },
+          { kind: 'text', heading: 'Operating income', text: 'Some workplaces, such as industry and a Casino, also earn money each month they have workers. Finances in City Statistics lists it.' },
           { kind: 'text', heading: 'In the red', text: 'The figure beside your funds is the monthly change. You can\u2019t buy what you can\u2019t afford, and News warns you about debt.' },
         ],
         links: [{ stats: 'finances' }, { topic: 'homes' }],
@@ -283,8 +299,8 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'Police, fire engines and what a fire leaves behind.',
         keywords: ['crime', 'police', 'patrol', 'fire', 'fires', 'fire engine', 'ruins', 'safety'],
         sections: [
-          { kind: 'text', heading: 'Crime', text: 'Crime rises with crowding, joblessness and unhappiness. A Police Station cuts it nearby and sends patrol cars where it\u2019s worst.' },
-          { kind: 'text', heading: 'Fires', text: 'Fires break out now and then, far less often near a staffed Fire Station. Engines come from the nearest stations on the same roads. Left burning, a fire can spread and bring the building down.' },
+          { kind: 'text', heading: 'Crime', text: 'Crime rises with crowding, joblessness and unhappiness. A staffed Police Station cuts it nearby and sends patrol cars to buildings within its reach on its own roads, most often where crime is worst.' },
+          { kind: 'text', heading: 'Fires', text: 'Fires break out now and then, far less often near a staffed Fire Station. Engines come from the nearest staffed stations that can reach the fire by road. Left burning, a fire can spread and bring the building down.' },
           { kind: 'text', heading: 'Afterward', text: 'Stations need a road and workers. Ruins clear for free, and the menu can turn fires off.' },
         ],
         links: [{ category: 'buildings', entry: 'police' }, { category: 'buildings', entry: 'fire' }, { topic: 'views' }],
@@ -294,9 +310,9 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         title: 'Traffic',
         icon: 'road',
         summary: 'Rush hours and jams.',
-        keywords: ['jam', 'jams', 'rush hour', 'cars', 'commute', 'congestion'],
+        keywords: ['jam', 'jams', 'rush hour', 'cars', 'commute', 'congestion', 'day and night'],
         sections: [
-          { kind: 'text', heading: 'Rush hour', text: 'Residents drive to work, shops and parks by the quickest route, busiest in the morning and evening rush.' },
+          { kind: 'text', heading: 'Rush hour', text: 'Residents drive to work, shops, parks and public buildings by the quickest route. With the day and night cycle on, traffic peaks in the morning and evening rush; with it off, traffic stays steady.' },
           { kind: 'text', heading: 'Jams', text: 'Busy roads back up, and homes beside jammed streets are less happy. Give traffic more than one way through.' },
         ],
         links: [{ category: 'tools', entry: 'traffic' }, { category: 'tools', entry: 'road' }],
@@ -329,8 +345,8 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
           { kind: 'text', heading: 'Growing', text: 'Build Crop and Livestock Farms from the {farmsMenu} menu. They grow on their own once they have a road and workers, and come in {farmSizes}.' },
           { kind: 'text', heading: 'Food', text: 'The {farmsMenu} bar compares food from working farms with what residents eat. Crop and Livestock Farms of the same size feed the same number of people.' },
           { kind: 'text', heading: 'Imports', text: 'Grocers cover any shortfall automatically, at no cost, and any surplus leaves town. Neither one changes your funds, happiness or growth.' },
-          { kind: 'text', heading: 'Sheep Farms', text: '{sheepSource} Grown Sheep Farms still grow food, and their flocks trade with working buildings on their roads.' },
-          { kind: 'text', heading: 'Finds', text: 'Every trade brings a find home to the barn. Each kind of building trades different things, and more kinds turn up as the town grows.' },
+          { kind: 'text', heading: 'Sheep Farms', text: '{sheepSource} Grown Sheep Farms still grow food.' },
+          { kind: 'text', heading: 'Finds', text: 'Flocks trade with occupied homes, parks and many staffed workplaces along the farm\u2019s roads, and bring a find home to the barn each time. More kinds turn up as the town grows.' },
           { kind: 'text', heading: 'A new use', text: 'After a few trades, a Sheep Farm becomes something else and stops growing food. What\u2019s in its barn can tip the result but never decides it.' },
         ],
         links: [{ category: 'goods' }, { category: 'outcomes' }, { category: 'levels' }],
@@ -342,12 +358,72 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'Free songs, earned songs and the music controls.',
         keywords: ['songs', 'soundtrack', 'studio', 'unlock', 'locked', 'volume'],
         sections: [
-          { kind: 'text', heading: 'Earning songs', text: 'The first {freeSongs} songs are free. Each new Music Production Studio unlocks one more of the other {earnedSongs}, even with the music off. Studios can\u2019t be built: a Sheep Farm can turn into one.' },
+          { kind: 'text', heading: 'Earning songs', text: 'The first {freeSongs} songs are free. Each Music Production Studio unlocks the next locked one of the other {earnedSongs}, one song at a time, even with the music off. Studios can\u2019t be built: a Sheep Farm can turn into one.' },
+          { kind: 'text', heading: 'One song per spot', text: 'A Studio earns a song once for its spot on the map. Rebuilding there, or a new city with the same seed and size, won\u2019t earn it again.' },
           { kind: 'text', heading: 'Kept for good', text: 'Earned songs stay unlocked in this browser, even in a new city. Reloading never earns a song twice, and Sandbox doesn\u2019t skip the locks.' },
           { kind: 'text', heading: 'Listening', text: 'Press [M] or use the Music switch in the menu to turn music on or off. With music on, pick a song under Songs or step through them with the arrows, and set the volume where your device allows.' },
           { kind: 'text', heading: 'Locked songs', text: 'The Songs list in the menu shows only the songs you can play. The Encyclopedia lists every song and how to earn the next one.' },
         ],
         links: [{ category: 'songs' }, { category: 'outcomes' }],
+      },
+    ],
+  },
+  {
+    id: 'works',
+    title: '{industryMenu} and {servicesMenu}',
+    topics: [
+      {
+        id: 'industry',
+        title: '{industryMenu}',
+        icon: 'jobs',
+        summary: 'Each kind of industry, where it goes and what it needs.',
+        keywords: ['industry', 'industrial', 'factory', 'machine shop', 'wrecking yard', 'cannery', 'fireworks', 'cement', 'freight', 'shipyard', 'optics', 'operating income', 'shore', 'water', 'staff', 'workers'],
+        sections: [
+          { kind: 'text', heading: 'Your choice', text: 'Industry adds jobs, and nothing in town requires it. There\u2019s no supply chain to keep running: each kind does its own job on its own kind of site.' },
+          { kind: 'text', heading: 'Workers', text: 'Every one needs a road and workers from homes on the same roads. In Budget mode, a working one earns operating income each month, the most with a full staff.' },
+          {
+            kind: 'keys',
+            heading: 'Each kind',
+            rows: [
+              { action: 'Factory', how: 'Jobs, with smoke over the land around it and a high fire risk.' },
+              { action: 'Machine Shop', how: 'A few clean jobs on a one-tile lot between homes.' },
+              { action: 'Wrecking Yard', how: 'A small crew on a big lot of spare land.' },
+              { action: 'Cannery', how: 'Optional. Does best beside a working farm on its roads.' },
+              { action: 'Fireworks Plant', how: 'One at a time, clear of buildings and trees, inside fire cover.' },
+              { action: 'Cement Works', how: 'Does best backed against rising ground.' },
+              { action: 'Freight Yard', how: 'No smoke. Does best with a road to the edge of the map.' },
+              { action: 'Shipyard', how: 'Needs open water, with no bridges, along all four tiles of one side.' },
+              { action: 'Optics Plant', how: 'A small, clean crew for a busy town with few spare workers.' },
+            ],
+          },
+          { kind: 'text', heading: 'Food', text: 'A Cannery never uses the food your residents eat, and no farm needs one.' },
+        ],
+        links: [{ category: 'buildings', entry: 'factory' }, { category: 'buildings', entry: 'shipyard' }, { topic: 'jobs' }, { stats: 'jobs' }],
+      },
+      {
+        id: 'services',
+        title: '{servicesMenu}',
+        icon: 'shield',
+        summary: 'Safety, transit, parks, culture and learning in one menu.',
+        keywords: ['services', 'shelf', 'shelves', 'police', 'fire station', 'clinic', 'pool', 'bus depot', 'transit', 'museum', 'amphitheater', 'library', 'school', 'market', 'plaza', 'sports field', 'woodland', 'parks', 'town hall', 'stadium'],
+        sections: [
+          { kind: 'text', heading: 'One button', text: 'Every service, park and piece of Public Art is under the {servicesMenu} button, sorted onto shelves by purpose. Public Art has a shelf of its own.' },
+          { kind: 'text', heading: 'No demand bar', text: 'Services have no demand bar. Each card says what the building does, where it works best and whether it needs a road and workers. Parks and Public Art need neither.' },
+        ],
+        links: [{ category: 'buildings' }, { topic: 'safety' }, { topic: 'art' }],
+      },
+      {
+        id: 'art',
+        title: 'Public Art',
+        icon: 'people',
+        summary: 'Culture from artists, and the art it unlocks.',
+        keywords: ['culture', 'public art', 'art', 'artists', 'lofts', 'sculpture', 'sculpture garden', 'monument', 'fountain', 'unlock'],
+        sections: [
+          { kind: 'text', heading: 'Culture', text: 'Artists who move into smoky homes near a working Factory earn Culture each month their loft stays lived in and the Factory keeps working. Nothing else earns it, in Sandbox too.' },
+          { kind: 'text', heading: 'Placing art', text: 'Culture unlocks Public Art, on its own shelf of the {servicesMenu} menu, from street sculptures up to grand monuments and fountains. Art needs no road or workers.' },
+          { kind: 'text', heading: 'No demand bar', text: 'Culture has no demand bar, and finished art doesn\u2019t clear the smoke.' },
+        ],
+        links: [{ topic: 'happiness' }, { topic: 'services' }, { category: 'buildings', entry: 'street_sculpture' }],
       },
     ],
   },
@@ -384,11 +460,12 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         title: 'News',
         icon: 'news',
         summary: 'The news dock, its two channels and Show on map.',
-        keywords: ['reports', 'headlines', 'milestones', 'channel 3', 'channel 6', 'feed', 'show on map', 'previous view'],
+        keywords: ['reports', 'headlines', 'milestones', 'channel 3', 'channel 6', 'feed', 'show on map', 'previous view', 'keys', 'shortcuts'],
         sections: [
-          { kind: 'text', heading: 'The news dock', text: 'News sits at the top right and shows how many reports are new. Select it to read one report at a time, step through older ones or open the full feed of the last {newsLimit}.' },
+          { kind: 'text', heading: 'The news dock', text: 'News sits at the top right and shows how many reports are new. Select it to read one report at a time, step through newer and older ones or open the full feed of the last {newsLimit}.' },
           { kind: 'text', heading: 'Two channels', text: 'Channel 3 and Channel 6 report the same events from opposite sides. Switch between them at any time. Anything neither station covers appears as a plain town record.' },
           { kind: 'text', heading: 'Show on map', text: 'Reports with a place offer Show on map, even if the building is gone. Previous view takes you back.' },
+          { kind: 'text', heading: 'Keys', text: 'Press [C] to switch channels. [Left bracket] opens News or shows a newer report, [Right bracket] opens it or shows an older one, and [J] shows the open report on the map.' },
         ],
         links: [{ topic: 'money' }, { topic: 'farms' }],
       },
@@ -410,7 +487,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         title: 'Keys and settings',
         icon: 'cursor',
         summary: 'Every shortcut, and the switches in the menu.',
-        keywords: ['keyboard', 'shortcuts', 'keys', 'hotkeys', 'settings', 'options', 'grid', 'day and night', 'minimap', 'sound'],
+        keywords: ['keyboard', 'shortcuts', 'keys', 'hotkeys', 'settings', 'options', 'grid', 'day and night', 'minimap', 'sound', 'news', 'channel', 'search'],
         sections: [
           {
             kind: 'keys',
@@ -427,6 +504,11 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
               { action: 'Grid lines', how: '[G]' },
               { action: 'Music on or off', how: '[M]' },
               { action: 'How to play', how: '[H] or [?]' },
+              { action: 'Search', how: '[/] in How to play or the Encyclopedia' },
+              { action: 'News channel', how: '[C]' },
+              { action: 'Newer report', how: '[Left bracket], opening News if needed' },
+              { action: 'Older report', how: '[Right bracket], opening News if needed' },
+              { action: 'Report on the map', how: '[J] with a report open' },
             ],
           },
           { kind: 'slot', heading: 'Tool keys', slot: 'tool-keys' },
@@ -446,7 +528,7 @@ export const HELP_TOPICS: readonly GuideTopic[] = HELP_GROUPS.flatMap(group => g
 // growing; never name the odds.
 export const SHEEP_SOURCE = {
   build: 'Build Sheep Farms from the {farmsMenu} menu.',
-  livestock: 'Sheep Farms can\u2019t be built. Some Livestock Farms become one as they finish growing, and the rest stay Livestock Farms for good.',
+  livestock: 'Sheep Farms can\u2019t be built. Some Livestock Farms become one as they finish growing, and the rest stay Livestock Farms for good. The same spot always turns out the same way.',
 } as const;
 
 // The welcome on a first visit. Its tips are the First steps sections, so the two never differ.
@@ -454,9 +536,9 @@ export const SHEEP_SOURCE = {
 // whole tip with no {token}. Lead and footer are shown unfilled too.
 export const WELCOME = {
   title: 'Welcome to {gameTitle}',
-  lead: 'A small city-building sandbox. Shape the hills, lay roads and fill your town with homes, shops and workplaces.',
+  lead: 'A small city-building sandbox. Shape the hills, lay roads and fill your town with homes, farms, shops and workplaces.',
   tips: 'start' as GuideTopicId,
-  footer: 'Drag with the Select tool or the right mouse button to move, scroll or pinch to zoom, and press [Q] or [E] to turn the view. Press [H] for How to play.',
+  footer: 'Drag with the Select tool or the right mouse button to move, and scroll or pinch to zoom. [Q] and [E], or the buttons at the top right, turn the view. How to play in the menu, or [H], explains the rest.',
   start: 'Start building',
 } as const;
 
@@ -500,7 +582,7 @@ export const ENCYCLOPEDIA_CATEGORIES: readonly EncyclopediaCategory[] = [
     art: { building: 'shop' },
     intro: 'What each building does, what it costs and where it works best.',
     count: '{count} buildings',
-    keywords: ['homes', 'shops', 'commerce', 'industry', 'services', 'farms', 'agriculture', 'cards'],
+    keywords: ['homes', 'shops', 'commerce', 'industry', 'services', 'farms', 'agriculture', 'public art', 'cards'],
   },
   {
     id: 'tools',
@@ -602,7 +684,7 @@ export const HOW_TO_GET = {
   building: 'Build it from the {menu} menu.',
   ruins: 'Left behind when a fire burns a building down.',
   outcome: 'A Sheep Farm can turn into this after a few trades.',
-  good: 'A grown Sheep Farm\u2019s flock can bring this back from a working building of this kind.',
+  good: 'A grown Sheep Farm\u2019s flock can bring this back from a building of this kind.',
   goodLater: 'Turns up once the town has more residents.',
 } as const;
 
@@ -621,8 +703,8 @@ export type OutcomeId = 'wool_mill' | 'petting_farm' | 'casino' | 'studio' | 'sp
 export const OUTCOME_TEXT: Readonly<Record<OutcomeId, string>> = {
   wool_mill: 'Keeps the farm\u2019s jobs.',
   petting_farm: 'Keeps the farm\u2019s jobs.',
-  casino: 'Keeps the farm\u2019s jobs and, in Budget mode, earns income each month it has workers.',
-  studio: 'Keeps the farm\u2019s jobs and unlocks the next locked song, if one is left.',
+  casino: 'Keeps the farm\u2019s jobs and, in Budget mode, earns operating income each month it has workers.',
+  studio: 'Keeps the farm\u2019s jobs and unlocks the next locked song, if one is left. Each spot on a map earns a song only once.',
   space_center: 'Keeps the farm\u2019s jobs.',
   lab: 'Keeps the farm\u2019s jobs, with no effect on money, happiness or growth.',
 };
@@ -638,7 +720,7 @@ export const HOUSE_LEVEL_TEXT: Readonly<Record<1 | 2 | 3, string>> = {
 export const FARM_STAGES = [
   { name: 'New plot', text: 'Just placed. It starts growing once it has a road and workers.' },
   { name: 'Growing', text: 'On its way. Sheep Farms don\u2019t trade yet.' },
-  { name: 'Grown', text: 'Fully grown. Some Livestock Farms turn out to be Sheep Farms here, and a grown Livestock Farm never changes later. A staffed Sheep Farm trades with working buildings on its roads.' },
+  { name: 'Grown', text: 'Fully grown. Some Livestock Farms turn out to be Sheep Farms here, the same way every time on the same spot, and a grown Livestock Farm never changes later. A staffed Sheep Farm trades with occupied homes, parks and many staffed workplaces along its roads.' },
 ] as const;
 
 // Data views by OVERLAYS ID. Their legend ends are OVERLAY_ENDS in src/ui/ui.js.
@@ -650,7 +732,7 @@ export const DATA_VIEW_TEXT: Readonly<Record<DataViewId, string>> = {
   police: 'Colors the land by police cover from staffed stations.',
   fire: 'Colors the land by fire cover from staffed stations.',
   happy: 'Colors homes by how happy their residents are.',
-  smoke: 'Shows where factory smoke reaches homes. Darker red means more exposure.',
+  smoke: 'Shows the smoke every Factory spreads over the land, even one with no workers. Each home shows the smoke it gets, and darker red means more.',
 };
 
 // Happiness effects by POINTS key (src/core/effects.ts). Name each with its happiness chip label
@@ -668,7 +750,7 @@ export const EFFECTS: readonly { readonly key: EffectKey; readonly art: GuideArt
   { key: 'nature', art: { icon: 'trees' }, text: 'Trees or water within {viewReach} tiles give a home a nice view.' },
   { key: 'police', art: { building: 'police' }, text: 'Homes covered by a staffed Police Station feel safer.' },
   { key: 'fire', art: { building: 'fire' }, text: 'Homes covered by a staffed Fire Station feel safer, and fires break out less often there.' },
-  { key: 'poll', art: { building: 'factory' }, text: 'Pollution reaches homes near factories. It fades with distance and adds up when several factories are close.' },
+  { key: 'poll', art: { building: 'factory' }, text: 'Every Factory pollutes the homes around it, even with no workers. Pollution fades with distance and adds up when several factories are close.' },
   { key: 'crime', art: { icon: 'shield' }, text: 'Crime in the neighborhood makes homes less happy. Crowding, joblessness and unhappiness raise it, and police cover cuts it.' },
   { key: 'traffic', art: { icon: 'road' }, text: 'Heavy traffic on the road beside a home makes it less happy.' },
   { key: 'jobless', art: { icon: 'jobs' }, text: 'When job seekers on a home\u2019s roads can\u2019t find work, the home is less happy.' },

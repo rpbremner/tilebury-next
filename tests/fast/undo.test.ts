@@ -32,7 +32,7 @@ test('undoing a road after two months and redoing it a month later moves only it
   assert.equal(town.clock, clock);
   assert.ok(w.version > version && home.comp !== shop.comp);
   assert.equal(w.buildings.get(home.id), home);
-  assert.deepEqual(town.sim.figures, figuresNow(w.buildings, town.sim.compCount, w.countRoads().roads, w.countRoads().bridges));
+  assert.deepEqual(town.sim.figures, figuresNow(w.buildings, town.sim.compCount, w.countRoads().roads, w.countRoads().bridges, town));
   for (const c of town.cars.list) assert.ok(w.road[c.path[c.k]]);
   run(town, ledger, 0.5, 1, () => ledger.months.length === start + 3);
   const apart = town.toSave();

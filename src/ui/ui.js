@@ -2,7 +2,7 @@
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
 import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
-import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES } from '../core/catalog.ts';
+import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES, titleRequirement } from '../core/catalog.ts';
 import { farmCapacity, farmFood, hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { observeCity } from '../core/city-history.ts';
@@ -24,6 +24,7 @@ import { housePicture, houseStyle } from './house-pictures.ts';
 import { MUSIC_TRACKS } from './audio.js';
 import { escapeHtml, toolName } from './markup.ts';
 import { addGuideMenu, openHelp } from './guide.ts';
+import { streetReactions } from './guide-catalog.ts';
 import { CITY_STATISTICS, HELP_TOPICS, WELCOME, fillGuide, keyParts } from './guide-copy.ts';
 import { openCityStatistics } from './city-statistics.ts';
 import { happinessTone } from './statistics-markup.ts';
@@ -93,13 +94,11 @@ function toolCostText(t) {
   return '';
 }
 
-function toolCardHtml(t, allUnlocked) {
+function toolCardHtml(t) {
   const card = t.building && buildingCard(BUILDINGS[t.building]);
-  const lock = buildingLock(t.building, allUnlocked);
   const cost = card ? `${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep} \u00b7 ${card.pollution}` : toolCostText(t);
   const text = card ? `${card.does} ${card.build}` : landscapeHint(t.id, t.hint);
-  return (lock ? `<div class="lock-line">${escapeHtml(lock)}</div>` : '') +
-    `<div class="card-title"><strong>${escapeHtml(toolName(t))}</strong><span>${escapeHtml(card?.facts || '')}</span></div>` +
+  return `<div class="card-title"><strong>${escapeHtml(toolName(t))}</strong><span>${escapeHtml(card?.facts || '')}</span></div>` +
     `<div class="card-cost">${escapeHtml(cost)}</div>` +
     `<p>${escapeHtml(text)}</p>`;
 }
@@ -217,6 +216,9 @@ export class UI {
   // ---- HUD ---------------------------------------------------------------
 
   buildHud() {
+    // The city name panel is hidden on phones; keep the title with Population.
+    this.$('stPop').innerHTML = '<div class="population"><div><small id="townTitle"></small></div>' +
+      '<span></span><small class="muted" id="nextTitle"></small></div>';
     const set = (id, iconName, tab) => {
       const stat = this.$(id);
       stat.insertAdjacentHTML('afterbegin', svgIcon(iconName));
@@ -287,6 +289,31 @@ export class UI {
     this.$(id).setAttribute('aria-label', fillGuide(CITY_STATISTICS.opens, { name, value }));
   }
 
+  updateProgress() {
+    const { game, shown } = this, { town } = game;
+    this.setText('pop', this.$('stPop').querySelector('span'), fmtInt(town.sim.figures.pop));
+    const changed = shown.milestone !== town.milestone || shown.culture !== town.culture || shown.allUnlocked !== town.allUnlocked;
+    if (shown.milestone !== town.milestone) {
+      const title = town.title.name, next = town.nextTitle, requirement = next ? titleRequirement(next) : '';
+      this.$('townTitle').textContent = title;
+      this.$('nextTitle').textContent = next ? `\u2192${fmtInt(next.residents)}` : '';
+      this.$('nextTitle').title = requirement;
+      shown.rank = next ? `${title}. Next: ${requirement}` : title;
+    }
+    this.statLabel('stPop', this.$('stPop').title, `${shown.pop}, ${shown.rank}`);
+    if (!changed) return;
+    // A different city or a change of Sandbox settings can invalidate a
+    // remembered tool, even if the player is using another group right now.
+    if (shown.milestone > town.milestone || shown.culture > town.culture || (shown.allUnlocked && !town.allUnlocked)) {
+      if (buildingLock(TOOL_BY_ID[game.tool].building, town)) game.setTool('inspect');
+      else this.onToolChanged();
+    }
+    shown.milestone = town.milestone;
+    shown.culture = town.culture;
+    shown.allUnlocked = town.allUnlocked;
+    if (this.flyout && this.flyout !== 'data') this.updateMenuLocks();
+  }
+
   update() {
     const game = this.game, s = game.sim.figures;
     this.news.update();
@@ -310,7 +337,7 @@ export class UI {
       clockEl.hidden = false;
     } else clockEl.hidden = true;
 
-    this.setText('pop', this.$('stPop').querySelector('span'), fmtInt(s.pop));
+    this.updateProgress();
     this.setText('jobs', this.$('stJobs').querySelector('span'), `${fmtInt(s.workers)} / ${fmtInt(s.jobs)}`);
     const happyEl = this.$('stHappy'), happy = game.sim.stats.happy;
     this.setText('happy', happyEl.querySelector('span'), happy === null ? '\u2013' : `${Math.round(happy)}%`);
@@ -328,7 +355,6 @@ export class UI {
       netEl.dataset.sign = net >= 0 ? 'pos' : 'neg';
     }
     fundsEl.dataset.neg = game.mode === 'budget' && game.funds < 0 ? '1' : '';
-    this.statLabel('stPop', this.$('stPop').title, this.shown.pop);
     this.statLabel('stJobs', this.$('stJobs').title, this.shown.jobs);
     this.statLabel('stHappy', CITY_STATISTICS.residents.happiness, happy === null ? CITY_STATISTICS.states.noData : this.shown.happy);
     this.statLabel('stFunds', CITY_STATISTICS.finances.funds,
@@ -336,7 +362,7 @@ export class UI {
     if (this.placementEffect && s !== this.lastFigures) this.updateCursor(game.currentPlan(), game.hoverScreen);
     this.updateDemand(s);
     this.$('btnUndo').disabled = !game.undoStack.length;
-    this.$('btnRedo').disabled = !game.redoStack.length;
+    this.$('btnRedo').disabled = !game.redoStack.length || !!game.town.redoLock;
     if (this.inspected) this.updateInspector();
     if (game.settings.minimap) this.drawMinimap();
   }
@@ -452,13 +478,14 @@ export class UI {
     const game = this.game;
     this.hideTooltip();
     if (this.flyout === g && !event.currentTarget.matches('[role="tab"]')) { this.closeFlyout(); return; }
-    const choice = menuChoice(GROUPS[g].tools, game.groupTool[g], game.allUnlocked);
-    if (choice.id !== game.tool && !buildingLock(choice.building, game.allUnlocked)) game.setTool(choice.id);
+    const choice = menuChoice(GROUPS[g].tools, game.groupTool[g], game.town);
+    if (choice.id !== game.tool && !buildingLock(choice.building, game.town)) game.setTool(choice.id);
     this.touchMenu = this.isTouch(event);
     this.openFlyout(g);
     if (event.detail === 0) {
       const fly = this.$('flyout');
-      (fly.querySelector('[role="tab"][aria-selected="true"]') || fly.querySelector('.tool.active') || fly.querySelector('.tool')).focus();
+      (fly.querySelector('[role="tab"][aria-selected="true"]') || fly.querySelector('#serviceShelf') ||
+        fly.querySelector('.tool.active') || fly.querySelector('.tool')).focus();
     }
     game.sfx.play('click');
   }
@@ -546,27 +573,66 @@ export class UI {
     if (tabs) this.buildTabs(fly, group);
     const panel = document.createElement('div');
     panel.id = 'buildPanel';
+    panel.dataset.group = group.id;
     if (tabs) {
       panel.setAttribute('role', 'tabpanel');
       panel.setAttribute('aria-labelledby', `tab-${group.id}`);
     }
     panel.innerHTML = `<div id="menuHeader"></div><div class="choices" role="menu" aria-label="${group.name}"></div><div class="cards"></div>`;
     fly.appendChild(panel);
+    if (group.shelves) return this.buildShelves(panel, group);
     this.updateMenuHeader(group, group.bar && demandInfo(group.bar, game.sim.figures));
+    this.fillChoices(panel, group, group.tools);
+  }
+
+  buildShelves(panel, group) {
+    const { game } = this, { shelves } = group;
+    panel.classList.add('service-picker');
+    panel.querySelector('.choices').id = 'serviceChoices';
+    this.$('menuHeader').innerHTML =
+      `<select id="serviceShelf" aria-label="${escapeHtml(group.name)}" aria-controls="serviceChoices"></select> ` +
+      '<button type="button" class="advice-link" id="serviceJump" aria-controls="serviceChoices"></button> ' +
+      '<span id="menuCulture"></span>';
+    const select = this.$('serviceShelf'), jump = this.$('serviceJump');
+    for (const shelf of shelves) select.add(new Option(shelf.name, shelf.id));
+    const art = shelves.find(s => s.id === 'public_art');
+    const show = id => {
+      const shelf = shelves.find(s => s.id === id);
+      select.value = panel.dataset.shelf = shelf.id;
+      this.$('serviceChoices').setAttribute('aria-label', shelf.name);
+      jump.dataset.shelf = shelf === art ? 'parks' : art.id;
+      jump.textContent = shelf === art ? BUILDINGS[BT.PARK].name : art.name;
+      this.fillChoices(panel, group, shelf.tools);
+    };
+    const change = id => {
+      show(id);
+      const choice = TOOL_BY_ID[this.cardTool];
+      // A shelf can be entirely locked. Never leave the previous shelf's
+      // brush armed behind it.
+      game.setTool(buildingLock(choice.building, game.town) ? 'inspect' : choice.id);
+      this.positionFlyout();
+    };
+    select.addEventListener('change', () => change(select.value));
+    jump.addEventListener('click', () => change(jump.dataset.shelf));
+    show(menuChoice(group.tools, game.groupTool[group.id], game.town).shelf);
+  }
+
+  fillChoices(panel, group, tools) {
+    const { game } = this;
     const choices = panel.querySelector('.choices'), cards = panel.querySelector('.cards');
-    this.cardTool = menuChoice(group.tools, game.groupTool[group.id], game.allUnlocked).id;
+    choices.replaceChildren();
+    cards.replaceChildren();
+    this.cardTool = menuChoice(tools, game.tool, game.town).id;
     this.tappedTool = null;
-    let tools = group.tools;
     if (group.id === 'farms') {
       panel.classList.add('farm-picker');
       choices.innerHTML = '<span aria-hidden="true"></span>' + Object.entries(FARM_SIZES).map(([size, name]) =>
         `<span class="farm-size" aria-hidden="true">${name} <b>${size}\u00d7${size}</b></span>`).join('');
       tools = Object.keys(FARM_NAMES).flatMap(focus => group.tools.filter(t => BUILDINGS[t.building].focus === focus));
     }
-    let safety = false;
     let row;
     for (const t of tools) {
-      const btn = this.makeToolButton(t), lock = buildingLock(t.building, game.allUnlocked);
+      const btn = this.makeToolButton(t);
       btn.setAttribute('role', 'menuitemradio');
       btn.setAttribute('aria-describedby', `card-${t.id}`);
       if (group.id === 'farms') {
@@ -582,18 +648,14 @@ export class UI {
         btn.dataset.size = def.size;
         btn.querySelector('.label').textContent = fmtMoney(def.cost);
       }
-      if (t.building && BUILDINGS[t.building].kind === 'service' && !safety) {
-        btn.classList.add('safety');
-        safety = true;
-      }
-      if (lock) {
-        btn.setAttribute('aria-disabled', 'true');
-        btn.insertAdjacentHTML('beforeend', '<span class="lock" aria-hidden="true">&#128274;</span>');
-      }
       const card = document.createElement('div');
       card.id = `card-${t.id}`;
       card.className = 'tool-card';
-      card.innerHTML = toolCardHtml(t, game.allUnlocked);
+      card.innerHTML = toolCardHtml(t);
+      if (t.building && BUILDINGS[t.building].unlock) {
+        btn.insertAdjacentHTML('beforeend', '<span class="lock" aria-hidden="true">&#128274;</span>');
+        card.insertAdjacentHTML('afterbegin', '<div class="lock-line"></div>');
+      }
       cards.appendChild(card);
       btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.showCard(t.id); });
       btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') this.showCard(this.cardTool); });
@@ -603,7 +665,7 @@ export class UI {
         this.cardTool = t.id;
         this.showCard(t.id);
         if (this.isTouch(e) && !repeat) card.scrollIntoView({ block: 'nearest' });
-        if (lock) return;
+        if (buildingLock(t.building, game.town)) { this.tappedTool = null; return; }
         game.setTool(t.id);
         if (!this.isTouch(e) || repeat) this.closeFlyout();
         else this.tappedTool = t.id;
@@ -611,7 +673,23 @@ export class UI {
       });
       choices.appendChild(btn);
     }
+    this.updateMenuLocks();
     this.showCard(this.cardTool);
+  }
+
+  // The city keeps running behind a flyout. Refresh in place, without
+  // moving focus, replacing a touch preview or selecting the new tool.
+  updateMenuLocks() {
+    const { town } = this.game;
+    if (this.flyout === 'services') this.$('menuCulture').textContent = `Culture: ${fmtInt(town.culture)}`;
+    for (const icon of this.$('flyout').querySelectorAll('.tool .lock')) {
+      const btn = icon.parentElement, t = TOOL_BY_ID[btn.dataset.tool];
+      const lock = buildingLock(t.building, town);
+      btn.setAttribute('aria-disabled', String(!!lock));
+      const line = this.$(`card-${t.id}`).querySelector('.lock-line');
+      line.textContent = lock;
+      icon.hidden = line.hidden = !lock;
+    }
   }
 
   showCard(id) {
@@ -640,6 +718,11 @@ export class UI {
 
   onFlyoutKey(e) {
     const target = e.target, row = target.closest('[role="menu"], [role="tablist"]');
+    if (target.id === 'serviceShelf' && e.key === 'Escape') {
+      e.preventDefault();
+      this.closeFlyout();
+      return;
+    }
     if (!row || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
     const items = [...row.querySelectorAll('button')];
@@ -735,8 +818,9 @@ export class UI {
   showGroupTooltip(g, btn) {
     const names = g.id === 'farms'
       ? Array.from(new Set(g.tools.map(t => FARM_NAMES[BUILDINGS[t.building].focus]))).join(', ') + ' \u00b7 ' + Object.values(FARM_SIZES).join(', ')
-      : g.tools.map(toolName).join(', ');
-    this.showTip(`<div class="tt-head"><b>${escapeHtml(g.name)}</b></div><div>${escapeHtml(names)}</div><div class="muted">${escapeHtml(g.header)}</div>`, btn);
+      : g.shelves ? g.shelves.map(s => s.name).join(', ') : g.tools.map(toolName).join(', ');
+    const header = g.shelves ? `Culture: ${fmtInt(this.game.town.culture)}` : g.header;
+    this.showTip(`<div class="tt-head"><b>${escapeHtml(g.name)}</b></div><div>${escapeHtml(names)}</div><div class="muted">${escapeHtml(header)}</div>`, btn);
   }
 
   hideTooltip() { this.tipGroup = null; this.$('tooltip').classList.add('hidden'); }
@@ -753,7 +837,7 @@ export class UI {
     if (tool.building) this.buildGroup = tool.group;
     for (const [id, btn] of this.catButtons) {
       const g = GROUPS[id === 'build' ? this.buildGroup : id];
-      const t = menuChoice(g.tools, game.groupTool[g.id], game.allUnlocked);
+      const t = menuChoice(g.tools, game.groupTool[g.id], game.town);
       game.groupTool[g.id] = t.id;
       btn.classList.toggle('active', tool.group === g.id);
       if (btn.dataset.shows !== t.id) {
@@ -869,7 +953,8 @@ export class UI {
     this.addMenuItem('plus', 'New city\u2026', () => this.openModal('newcity'));
     this.addMenuItem('save', 'Save now', () => this.game.saveNow());
     this.addMenuItem('camera', 'Screenshot', () => this.game.screenshot());
-    addGuideMenu(this, { svgIcon, toolCostText, overlayEnds: OVERLAY_ENDS, openStats: tab => this.openCityStatistics(tab) });
+    addGuideMenu(this, { svgIcon, toolCostText, overlayEnds: OVERLAY_ENDS, reactions: streetReactions,
+      openStats: tab => this.openCityStatistics(tab) });
     menu.appendChild(Object.assign(document.createElement('div'), { className: 'menu-sep' }));
     const toggles = [['grid', 'Grid lines (G)'], ['dayNight', 'Day & night cycle'], ['fires', 'Fires'], ['sound', 'Sound effects', 'sfxLevel'], ['music', 'Music (M)', 'musicLevel'], ['minimap', 'Minimap']];
     for (const [key, label, volume] of toggles) {
@@ -1042,7 +1127,7 @@ export class UI {
     const house = b.type === BT.HOUSE && !!b.house;
     const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}`
       : farm ? `${converted ? 'Formerly Sheep Farm' : GROUPS.farms.name} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
-      : `${card.category} \u00b7 ${card.pollution}`;
+      : `${card.menu} \u00b7 ${card.pollution}`;
     const description = converted && def.outcome === 'studio' && this.game.music.playlist.length === MUSIC_TRACKS.length
       ? 'All available songs are unlocked.' : card.does;
     this.inspected = b.id;

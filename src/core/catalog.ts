@@ -1,4 +1,5 @@
 import { CATALOG_COPY, type ExpansionKey } from './catalog-copy.ts';
+import { fmtInt } from './util.js';
 
 // Never renumber: saves store these IDs, including the original type of a building in ruins.
 export const BT = {
@@ -45,12 +46,28 @@ export const SERVICE_SHELVES = [
 ] as const;
 export type ServiceShelf = (typeof SERVICE_SHELVES)[number]['id'];
 
+// Titles use a subset of the population milestones, not today's census.
+export const TOWN_TITLES = [
+  { name: 'Hamlet', residents: 0 },
+  { name: 'Village', residents: 250 },
+  { name: 'Town', residents: 1000 },
+  { name: 'Large Town', residents: 2500 },
+  { name: 'City', residents: 5000 },
+  { name: 'Metropolis', residents: 10000 },
+] as const;
+export type TownTitle = (typeof TOWN_TITLES)[number];
+const [, VILLAGE, TOWN, LARGE_TOWN, CITY] = TOWN_TITLES;
+
+export function titleRequirement(title: TownTitle): string {
+  return `${title.name} (${fmtInt(title.residents)} residents)`;
+}
+
 export const CATEGORIES = [
   { id: 'homes', name: 'Homes', bar: 'r', color: '#6fd08c', header: 'Residents need road access to jobs.' },
   { id: 'farms', name: 'Agriculture', bar: 'a', color: '#cacf6c', header: 'Farms grow on their own.' },
   { id: 'commerce', name: 'Commerce', bar: 'c', color: '#5aa9f0', header: 'Local jobs and a happiness boost for nearby homes.' },
-  { id: 'industry', name: 'Industry', bar: 'i', color: '#f0c94a', header: 'Industrial jobs and local pollution.' },
-  { id: 'services', name: 'Services', header: 'Happiness and public safety', shelves: SERVICE_SHELVES },
+  { id: 'industry', name: 'Industry', bar: 'i', color: '#f0c94a', header: 'Industrial jobs on very different sites. Each card lists its pollution.' },
+  { id: 'services', name: 'Services', header: 'Public services, parks and Public Art', shelves: SERVICE_SHELVES },
   { id: 'land', name: 'Landscape', header: 'Terrain, water and trees' },
 ] as const;
 
@@ -70,7 +87,7 @@ type KindFields =
   | { kind: 'outcome'; outcome: FarmOutcome; notice: string; income: number; jobs: number; residents?: never; upkeep?: never; radius?: never }
   | { kind: 'com' | 'ind'; residents?: never; jobs: number; upkeep?: never; radius?: never }
   | { kind: 'park'; residents?: never; jobs?: never; upkeep: number; radius?: never }
-  | { kind: 'art'; residents?: never; jobs?: never; upkeep?: never; radius?: never }
+  | { kind: 'art'; requiredCulture: number; residents?: never; jobs?: never; upkeep?: never; radius?: never }
   | { kind: 'civic'; residents?: never; jobs: number; upkeep: number; radius?: never }
   | { kind: 'service'; residents?: never; jobs: number; upkeep: number; cover: 'police' | 'fire'; radius: number; vehicles: number }
   | { kind: 'ruins'; residents?: never; jobs?: never; upkeep?: never; radius?: never };
@@ -83,6 +100,7 @@ export type BuildingDef = Readonly<{
   placement?: 'single'; // Opt a 1x1 lot out of the rectangle brush.
   levels: 1 | 2 | 3 | 4;
   unlock: string | null;
+  requiredTitle?: TownTitle;
   size: 1 | 2 | 3 | 4;  // Footprint in tiles. Ruins take the size of the building that burned down.
   cost: number;
   art: BuildingType;     // Model ID for the building look, not a sprite cache key.
@@ -111,8 +129,8 @@ export const FARM_NAMES = { crop: 'Crop', livestock: 'Livestock', sheep: 'Sheep'
 export const FARM_SIZES = { 2: 'Small', 3: 'Medium', 4: 'Large' } as const;
 const farmPurpose = {
   crop: 'A steady harvest. The land stays a farm.',
-  livestock: 'Raises a mix of animals. May become a Sheep Farm. Its flock can trade its way into a different business.',
-  sheep: 'Grows on its own, then periodically sends its flock by road to trade with a reachable building. Adds a few jobs and no pollution, and eventually turns into something else.',
+  livestock: 'Raises a mix of animals. As it finishes growing, it may turn out to be a Sheep Farm, whose flock can trade its way into a different business.',
+  sheep: 'Grows on its own, then every so often sends its flock to trade with an occupied home, a park or one of many staffed workplaces on its roads. Adds a few jobs and no pollution, and eventually turns into something else.',
 };
 
 function farm(focus: FarmFocus, size: PlotSize) {
@@ -135,11 +153,11 @@ const outcomes = {
     notice: 'Gate sign: "Petting Farm. Open daily. The sheep have agreed to this in writing."',
   },
   casino: {
-    name: 'Casino', does: `A rare result of a sheep farm's trading. Pays monthly income.`,
+    name: 'Casino', does: `A rare result of a sheep farm's trading. In Budget mode, pays monthly income while it has workers.`,
     notice: 'Gaming register: "License issued. Applicant signed with a hoofprint; clerk\'s notary seal attached."',
   },
   studio: {
-    name: 'Music Production Studio', does: `A rare result of a sheep farm's trading. Unlocks the next locked song and its genre in the song picker.`,
+    name: 'Music Production Studio', does: `A rare result of a sheep farm's trading. Unlocks the next locked song, if one is left. Each spot on a map earns a song only once, even if rebuilt.`,
     notice: `Neighbor's noise complaint, amended: "Withdrawn. Also, are they hiring backup singers?"`,
   },
   space_center: {
@@ -162,18 +180,23 @@ function result(outcome: FarmOutcome, size: PlotSize) {
   } as const;
 }
 
-function district<K extends ExpansionKey>(key: K) {
+function district<K extends ExpansionKey>(key: K, requiredTitle?: TownTitle) {
   const { name, label, does, build } = CATALOG_COPY[key];
-  return { ...base, key, art: DISTRICT_TYPES[key], name, label, does, build } as const;
+  return { ...base, key, art: DISTRICT_TYPES[key], name, label, does, build,
+    requiredTitle, unlock: requiredTitle ? titleRequirement(requiredTitle) : null } as const;
 }
 
-// Provisional construction and staffing figures. Leave effects null until the
-// simulation can supply the corresponding placement stamp (including kiln smoke).
+// Provisional construction and staffing figures.
 // Only police and fire stations have the dispatch contract (kind 'service').
 const industry = { group: 'industry', kind: 'ind', needsStaff: true } as const;
 const park = { group: 'services', shelf: 'parks', kind: 'park', needsRoad: false, fireRisk: 0 } as const;
 const civic = { group: 'services', kind: 'civic', needsStaff: true, fireRisk: 0.5 } as const;
-const publicArt = { group: 'services', shelf: 'public_art', kind: 'art', needsRoad: false, fireRisk: 0 } as const;
+
+// Provisional thresholds. Culture is earned once, not spent on each placement.
+function publicArt(requiredCulture: number) {
+  return { group: 'services', shelf: 'public_art', kind: 'art', needsRoad: false, fireRisk: 0,
+    requiredCulture, unlock: `${fmtInt(requiredCulture)} Culture (occupied artist lofts)` } as const;
+}
 
 const catalog = {
   [BT.HOUSE]: {
@@ -219,7 +242,7 @@ const catalog = {
     ...base, group: 'industry', label: 'Factory', shortcut: '5', art: BT.FACTORY,
     key: 'factory', name: 'Factory', size: 2, cost: 1500, kind: 'ind', jobs: 80, variants: 3, height: 2.6, fireRisk: 4,
     effects: { map: 'poll', radius: 7, strength: 1.2 },
-    does: 'Homes within {reach} tiles lose up to {closest} happiness points. High fire risk.',
+    does: 'Homes within {reach} tiles lose up to {closest} happiness points, even while it has no workers. High fire risk.',
     build: 'Choose an outlying site with fire cover.',
   },
   [BT.PARK]: {
@@ -233,7 +256,7 @@ const catalog = {
     ...base, group: 'services', shelf: 'safety', label: 'Police', shortcut: '8', art: BT.POLICE, needsStaff: true,
     key: 'police', name: 'Police Station', size: 2, cost: 2500, kind: 'service', jobs: 20, upkeep: 80, variants: 1, height: 1.7, fireRisk: 0.5,
     cover: 'police', radius: 14, vehicles: 2,
-    does: 'Cuts crime within {reach} tiles, strongest within {fullReach}. Up to {vehicles} patrol cars halve crime at each stop. Nearby homes gain up to {closest} happiness points.',
+    does: 'Cuts crime within {reach} tiles, strongest within {fullReach}. Up to {vehicles} patrol cars visit buildings in that range on its roads, halving crime at each stop. Nearby homes gain up to {closest} happiness points.',
     build: 'Target red areas in the Crime view.',
   },
   [BT.FIRE]: {
@@ -300,67 +323,71 @@ const catalog = {
     ...district('cannery'), ...industry, size: 2, height: 1.4, variants: 3, cost: 1150, jobs: 36, fireRisk: 2.5,
   },
   [BT.FIREWORKS_PLANT]: {
-    ...district('fireworks_plant'), ...industry, size: 1, placement: 'single', height: 1.85, variants: 2, cost: 900, jobs: 12, fireRisk: 40,
+    ...district('fireworks_plant', VILLAGE), ...industry, size: 1, placement: 'single', height: 1.85, variants: 2, cost: 900, jobs: 12, fireRisk: 40,
   },
   [BT.CEMENT_WORKS]: {
-    ...district('cement_works'), ...industry, size: 3, height: 2.65, variants: 2, cost: 2600, jobs: 90, fireRisk: 3,
+    ...district('cement_works', VILLAGE), ...industry, size: 3, height: 2.65, variants: 2, cost: 2600, jobs: 90, fireRisk: 3,
+    effects: { map: 'poll', radius: 6, strength: 1 },
   },
   [BT.FREIGHT_YARD]: {
-    ...district('freight_yard'), ...industry, size: 3, height: 1.2, variants: 2, cost: 3200, jobs: 54, fireRisk: 2.5,
+    ...district('freight_yard', TOWN), ...industry, size: 3, height: 1.2, variants: 2, cost: 3200, jobs: 54, fireRisk: 2.5,
   },
   [BT.SHIPYARD]: {
-    ...district('shipyard'), ...industry, size: 4, height: 2.4, variants: 2, cost: 8800, jobs: 200, fireRisk: 4.5,
+    ...district('shipyard', LARGE_TOWN), ...industry, size: 4, height: 2.4, variants: 2, cost: 8800, jobs: 200, fireRisk: 4.5,
   },
   [BT.OPTICS_PLANT]: {
-    ...district('optics_plant'), ...industry, size: 2, height: 1.95, variants: 1, cost: 6200, jobs: 20, fireRisk: 1.2,
+    ...district('optics_plant', CITY), ...industry, size: 2, height: 1.95, variants: 1, cost: 6200, jobs: 20, fireRisk: 1.2,
   },
   [BT.TOWN_PLAZA]: {
     ...district('town_plaza'), ...park, size: 2, height: 1, variants: 2, cost: 700, upkeep: 25,
+    effects: { map: 'park', radius: 7, strength: 0.85 },
   },
   [BT.SPORTS_FIELD]: {
-    ...district('sports_field'), ...park, size: 3, height: 1.45, variants: 2, cost: 1800, upkeep: 55,
+    ...district('sports_field', VILLAGE), ...park, size: 3, height: 1.45, variants: 2, cost: 1800, upkeep: 55,
+    effects: { map: 'park', radius: 10, strength: 1.05 },
   },
   [BT.WOODLAND_PARK]: {
-    ...district('woodland_park'), ...park, size: 4, height: 1, variants: 2, cost: 2600, upkeep: 60,
+    ...district('woodland_park', TOWN), ...park, size: 4, height: 1, variants: 2, cost: 2600, upkeep: 60,
+    effects: { map: 'park', radius: 14, strength: 1.2 },
   },
   [BT.CLINIC]: {
-    ...district('clinic'), ...civic, shelf: 'safety', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 65,
+    ...district('clinic', VILLAGE), ...civic, shelf: 'safety', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 65,
   },
   [BT.PUBLIC_POOL]: {
-    ...district('public_pool'), ...civic, shelf: 'parks', size: 3, height: 0.7, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('public_pool', VILLAGE), ...civic, shelf: 'parks', size: 3, height: 0.7, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
   },
   [BT.BUS_DEPOT]: {
-    ...district('bus_depot'), ...civic, shelf: 'transit', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('bus_depot', TOWN), ...civic, shelf: 'transit', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
   },
   [BT.ART_SCHOOL]: {
-    ...district('art_school'), ...civic, shelf: 'culture', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('art_school', TOWN), ...civic, shelf: 'culture', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
   },
   [BT.CITY_MUSEUM]: {
-    ...district('city_museum'), ...civic, shelf: 'culture', size: 3, height: 1.4, variants: 2, cost: 3800, jobs: 18, upkeep: 55,
+    ...district('city_museum', LARGE_TOWN), ...civic, shelf: 'culture', size: 3, height: 1.4, variants: 2, cost: 3800, jobs: 18, upkeep: 55,
   },
   [BT.AMPHITHEATER]: {
-    ...district('amphitheater'), ...civic, shelf: 'culture', size: 3, height: 2, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('amphitheater', TOWN), ...civic, shelf: 'culture', size: 3, height: 2, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
   },
   [BT.FARMERS_MARKET]: {
-    ...district('farmers_market'), ...civic, shelf: 'civic', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('farmers_market', VILLAGE), ...civic, shelf: 'civic', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
   },
   [BT.LIBRARY]: {
-    ...district('library'), ...civic, shelf: 'civic', size: 2, height: 1, variants: 2, cost: 3000, jobs: 18, upkeep: 55,
+    ...district('library', VILLAGE), ...civic, shelf: 'civic', size: 2, height: 1, variants: 2, cost: 3000, jobs: 18, upkeep: 55,
   },
   [BT.SCHOOL]: {
-    ...district('school'), ...civic, shelf: 'civic', size: 2, height: 0.85, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('school', TOWN), ...civic, shelf: 'civic', size: 2, height: 0.85, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
   },
   [BT.STREET_SCULPTURE]: {
-    ...district('street_sculpture'), ...publicArt, size: 1, height: 1, variants: 4, cost: 150,
+    ...district('street_sculpture'), ...publicArt(4), size: 1, height: 1, variants: 4, cost: 150,
   },
   [BT.SCULPTURE_GARDEN]: {
-    ...district('sculpture_garden'), ...publicArt, size: 2, height: 1.1, variants: 2, cost: 700,
+    ...district('sculpture_garden'), ...publicArt(12), size: 2, height: 1.1, variants: 2, cost: 700,
   },
   [BT.MONUMENT]: {
-    ...district('monument'), ...publicArt, size: 3, height: 2.7, variants: 2, cost: 1800,
+    ...district('monument'), ...publicArt(24), size: 3, height: 2.7, variants: 2, cost: 1800,
   },
   [BT.FOUNTAIN]: {
-    ...district('fountain'), ...publicArt, size: 4, height: 1.6, variants: 2, cost: 2600,
+    ...district('fountain'), ...publicArt(40), size: 4, height: 1.6, variants: 2, cost: 2600,
   },
 } as const satisfies Record<BuildingType, BuildingDef>;
 
@@ -381,8 +408,18 @@ export function lockText(instruction: string | null | undefined, granted: boolea
   return instruction && !granted ? `Locked: ${instruction}` : '';
 }
 
-export function buildingLock(type: number | undefined, allUnlocked: boolean): string {
-  return type ? lockText(BUILDINGS[type].unlock, allUnlocked) : '';
+export interface BuildProgress {
+  readonly reached: number;
+  readonly culture: number;
+  readonly allUnlocked: boolean; // Ordinary tools only.
+}
+
+export function buildingLock(type: number | undefined, town: BuildProgress): string {
+  if (!type) return '';
+  const def = BUILDINGS[type];
+  const granted = def.kind === 'art' ? town.culture >= def.requiredCulture
+    : town.allUnlocked || (!!def.requiredTitle && town.reached >= def.requiredTitle.residents);
+  return lockText(def.unlock, granted);
 }
 
 // Dispatch checks eligibility separately. Even a skeleton crew can send one vehicle.

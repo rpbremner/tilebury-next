@@ -42,8 +42,8 @@ export function serviceLocks(town: Town) {
   const present = new Set<number>();
   for (const b of town.world.buildings.values()) present.add(b.type);
   const allLocked = (types: number[]) => {
-    if (types.some(type => present.has(type) || !buildingLock(type, town.allUnlocked))) return '';
-    return [...new Set(types.map(type => buildingLock(type, town.allUnlocked)))].join(' ');
+    if (types.some(type => present.has(type) || !buildingLock(type, town))) return '';
+    return [...new Set(types.map(type => buildingLock(type, town)))].join(' ');
   };
   return {
     smoke: allLocked(Object.values(BT).filter(t => BUILDINGS[t].effects?.map === 'poll')),

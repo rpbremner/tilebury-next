@@ -158,9 +158,10 @@ export function guidePages(ui: UI, options: GuideOptions) {
   function chapterHtml(c: Chapter) {
     const grid = grouped(c.entries, e => e.group ?? '', e => {
       const key = keyOf({ category: c.id, entry: e.id });
+      const caption = e.name === e.status ? e.how : e.status ?? e.sub;
       return `<button type="button" class="guide-card" data-go="${h(key)}"${state(e)}>${art(e.art)}` +
         `<span class="guide-card-name">${h(e.name)}</span>` +
-        `<span class="guide-card-sub">${h(e.status ?? e.sub ?? '')}</span></button>`;
+        `<span class="guide-card-sub">${h(caption ?? '')}</span></button>`;
     }, 'guide-grid');
     const next = c.id === 'songs' && c.entries.find(e => e.state === 'next');
     const progress = ['goods', 'songs', 'outcomes'].includes(c.id) ? `<b>${h(c.count)}.</b> ` : '';
@@ -173,7 +174,7 @@ export function guidePages(ui: UI, options: GuideOptions) {
 
   function entryHtml(e: Entry) {
     const tone = e.state === 'next' ? 'accent' : e.state === 'locked' ? 'ok' : e.state ? '' : 'good';
-    const badge = e.status ? `<div class="guide-badges"><span class="guide-badge" data-tone="${tone}">${h(e.status)}</span></div>` : '';
+    const badge = e.status && e.name !== e.status ? `<div class="guide-badges"><span class="guide-badge" data-tone="${tone}">${h(e.status)}</span></div>` : '';
     const rows = e.facts?.map(([name, value, style]) => {
       const text = style === 'key' ? `<kbd>${h(value)}</kbd>` : style
         ? `<span class="chip ${style}">${h(value)}</span>` : h(value);
@@ -240,8 +241,14 @@ export function guidePages(ui: UI, options: GuideOptions) {
   function search(query: string) {
     const phrase = normalize(query.trim()), terms = phrase.split(/\s+/);
     const rank = (name: string) => name === phrase ? 0 : name.startsWith(phrase) ? 1 : name.includes(phrase) ? 2 : 3;
-    // "Locked" shouldn't return every unlocked building in town.
-    const hits = index.filter(i => terms.every(term => term === 'locked' ? /\blocked\b/.test(i.text) : i.text.includes(term)))
+    // A song's instructions still mention the next locked song once this one is earned.
+    const hits = index.filter(({ page, text }) => terms.every(term => {
+      if (term !== 'locked') return text.includes(term);
+      if (page.tab === 'encyclopedia' && page.key !== page.index) {
+        return page.state === 'locked' || page.state === 'next';
+      }
+      return /\blocked\b/.test(text);
+    }))
       .sort((a, b) => rank(a.name) - rank(b.name));
     const results = grouped(hits, i => i.page.group, ({ page: p }) => {
       const line = p.lines.find(s => normalize(s).includes(phrase)) ??

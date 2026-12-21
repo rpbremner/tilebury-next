@@ -4,8 +4,8 @@
    network, so a town split into unconnected parts has separate job markets (economy.ts). */
 import { clamp } from './util.js';
 import { BT, BUILDINGS, TERRAIN, isTreeDeco } from './config.js';
-import { farmFood, figuresNow, hasStaff, quoteBill, residentCapacity, sampleMarket, staffTarget, townFigures } from './economy.ts';
-import { smokeOverlayValue } from './local-effects.ts';
+import { figuresNow, hasStaff, residentCapacity, sampleMarket, staffTarget } from './economy.ts';
+import { influenceFor, smokeOverlayValue } from './local-effects.ts';
 import { POINTS } from './effects.ts';
 import { DIRS } from './world.js';
 
@@ -14,6 +14,11 @@ export const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that count
 export class Sim {
   /** @type {import('./operations.ts').Operations} */
   operations = new Map();
+  smokeVersion = 0;
+  /** @type {Set<number>} */
+  edgeNetworks = new Set();
+  /** @type {{ b: import('./town.ts').Building, active: boolean }[]} */
+  stacks = [];
 
   constructor(town) {
     this.town = town;
@@ -45,6 +50,10 @@ export class Sim {
     this.tick = 0;
     this.maps = null;
     this.comp = null;
+    this.compCount = 0;
+    this.edgeNetworks.clear();
+    this.stacks.length = 0;
+    this.operations.clear();
     this.figures = figuresNow(new Map(), 0, 0, 0);
     this.stats = this.emptyStats();
     this.trips = { homes: [], weights: [], total: 0, byComp: new Map() };
@@ -67,6 +76,7 @@ export class Sim {
   buildNetwork() {
     const world = this.town.world, n = world.n, len = n * n, comp = this.comp;
     comp.fill(-1);
+    this.edgeNetworks.clear();
     const stack = new Int32Array(len), sizes = [];
     let id = 0;
     for (let s = 0; s < len; s++) {
@@ -77,6 +87,7 @@ export class Sim {
       while (top) {
         const i = stack[--top], x = i % n, y = (i / n) | 0;
         size++;
+        if (!x || !y || x === n - 1 || y === n - 1) this.edgeNetworks.add(id);
         for (let d = 0; d < 4; d++) {
           const nx = x + DIRS[d][0], ny = y + DIRS[d][1];
           if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
@@ -91,9 +102,31 @@ export class Sim {
     this.compSize = sizes;
   }
 
+  // Previews and placed lots take the same largest adjoining network, including
+  // the same first side on ties. Keep all road entrances in their travel order.
+  /** @param {number} x @param {number} y @param {number} size @param {number[]} [roads] */
+  networkAt(x, y, size, roads) {
+    const world = this.town.world;
+    let main = -1;
+    const consider = (tx, ty) => {
+      if (!world.hasRoad(tx, ty)) return;
+      const tile = ty * world.n + tx, network = this.comp[tile];
+      roads?.push(tile);
+      if (main < 0 || this.compSize[network] > this.compSize[main]) main = network;
+    };
+    for (let i = 0; i < size; i++) {
+      consider(x + i, y - 1);
+      consider(x + i, y + size);
+      consider(x - 1, y + i);
+      consider(x + size, y + i);
+    }
+    return main;
+  }
+
   recompute() {
     const world = this.town.world, n = world.n, m = this.ensureMaps();
     m.park.fill(0); m.shop.fill(0); m.civic.fill(0); m.poll.fill(0);
+    this.stacks.length = 0;
     this.buildNetwork();
     this.hasHouses = false;
     this.hasFarms = false;
@@ -101,25 +134,23 @@ export class Sim {
     for (const b of world.buildings.values()) {
       if (b.house) this.hasHouses = true;
       if (b.farm) this.hasFarms = true;
-      if (BUILDINGS[b.type].outcome === 'space_center') this.hasSpaceCenter = true;
-      const roads = [], s = b.size;
-      for (let i = 0; i < s; i++) {
-        const sides = [[b.x + i, b.y - 1], [b.x + i, b.y + s], [b.x - 1, b.y + i], [b.x + s, b.y + i]];
-        for (const [x, y] of sides) if (world.hasRoad(x, y)) roads.push(y * n + x);
-      }
-      b.roads = roads;
-      b.road = roads.length > 0;
-      b.comp = -1;
-      for (const r of roads) if (b.comp < 0 || this.compSize[this.comp[r]] > this.compSize[b.comp]) b.comp = this.comp[r];
+      const def = BUILDINGS[b.type], s = b.size;
+      if (def.outcome === 'space_center') this.hasSpaceCenter = true;
+      b.roads = [];
+      b.comp = this.networkAt(b.x, b.y, s, b.roads);
+      b.road = b.roads.length > 0;
       const cx = b.x + s / 2, cy = b.y + s / 2;
+      if (def.kind === 'park' && def.effects?.map === 'park') {
+        stampInfluence(m.park, n, cx, cy, def.effects.radius, def.effects.strength);
+      }
       switch (b.type) {
-        case BT.PARK: stampInfluence(m.park, n, cx, cy, 5, 1); break;
         case BT.TOWNHALL: stampInfluence(m.civic, n, cx, cy, 10, 1); break;
         case BT.STADIUM: stampInfluence(m.civic, n, cx, cy, 16, 1.2); break;
         case BT.SHOP: stampInfluence(m.shop, n, cx, cy, 6, 0.8); break;
         case BT.MALL: stampInfluence(m.shop, n, cx, cy, 11, 1); break;
         case BT.OFFICE: stampInfluence(m.shop, n, cx, cy, 5, 0.5); break;
-        case BT.FACTORY: stampInfluence(m.poll, n, cx, cy, 7, 1.2); break;
+        case BT.FACTORY:
+        case BT.CEMENT_WORKS: this.stacks.push({ b, active: false }); break;
       }
     }
     computeNature(world, m.nature);
@@ -129,23 +160,49 @@ export class Sim {
     this.stats.bridges = rc.bridges;
     this.stats.networks = this.compCount;
     // The networks may be numbered afresh, so the figures follow them at once.
-    this.refresh();
     this.dirty = false;
+    this.refresh();
   }
 
-  // The figures and the HUD's stats for the town as it stands, without advancing time: after any
-  // rebuild of the road networks (an edit, undo or redo, a building burning down, a load or a new
-  // city). Nobody moves, no random number is drawn and nothing is paid, so it can run any number
-  // of times. Happiness and crime are weighted by residents, as a tick weighs them.
-  refresh() {
-    const buildings = this.town.world.buildings, s = this.stats;
-    const f = figuresNow(buildings, this.compCount, s.roads, s.bridges);
+  // A Factory always stamps its original plume. A kiln smokes on a working
+  // shift, even when its income rounds to zero. Rebuild only on transitions,
+  // never subtract a rounded stamp from overlapping sources.
+  updateSmoke(fill) {
+    let changed = false;
+    for (const stack of this.stacks) {
+      const b = stack.b;
+      const active = b.type === BT.FACTORY || hasStaff(b, fill[b.comp]);
+      if (stack.active !== active) { stack.active = active; changed = true; }
+    }
+    if (!changed) return;
+    this.smokeVersion++;
+    const { poll, n } = this.maps;
+    poll.fill(0);
+    for (const { b, active } of this.stacks) {
+      if (!active) continue;
+      const { radius, strength } = influenceFor(b.type);
+      stampInfluence(poll, n, b.x + b.size / 2, b.y + b.size / 2, radius, strength);
+    }
+  }
+
+  readFigures(market = sampleMarket(this.town.world.buildings.values(), this.compCount)) {
+    const s = this.stats;
+    // Clinic calls depend on the same shift's exposure, including after paused edits.
+    this.updateSmoke(market.fill);
+    const f = figuresNow(this.town.world.buildings, market, s.roads, s.bridges, this.town, this.operations);
     this.figures = f;
     s.pop = f.pop; s.cap = f.cap; s.jobs = f.jobs; s.workers = f.workers; s.labor = f.labor; s.unemp = f.unemp;
     s.food = f.food;
     s.demand = f.demand;
     s.income = f.income;
     s.upkeep = f.upkeep;
+  }
+
+  // After an edit, load or month-end change: nobody moves, no random number
+  // is drawn and nothing is paid. Weight happiness and crime as a tick does.
+  refresh() {
+    this.readFigures();
+    const buildings = this.town.world.buildings, s = this.stats;
     let happySum = 0, happyWeight = 0, crimeSum = 0, crimeWeight = 0;
     for (const b of buildings.values()) {
       if (BUILDINGS[b.type].kind !== 'res') continue;
@@ -247,7 +304,7 @@ export class Sim {
       return;
     }
     const work = b.occ > 0 && def.jobs, shop = b.type === BT.SHOP || b.type === BT.MALL;
-    const fun = b.type === BT.PARK || def.kind === 'civic';
+    const fun = def.kind === 'park' || def.kind === 'civic';
     if (!work && !shop && !fun) return;
     let g = trips.byComp.get(b.comp);
     if (!g) { g = { work: [], shops: [], fun: [] }; trips.byComp.set(b.comp, g); }
@@ -273,10 +330,19 @@ export class Sim {
     // The market before anyone moves in or out: demand, staffing and the bill use this population.
     const market = sampleMarket(world.buildings.values(), this.compCount);
     const { fill, jobless, demand } = market;
-    const staffed = new Float64Array(this.compCount);
+    // Finish hiring first so even the first home in map order sees this shift's smoke.
+    for (const b of world.buildings.values()) {
+      const jobs = BUILDINGS[b.type].jobs;
+      if (!jobs) continue;
+      const target = staffTarget(b, fill[b.comp]);
+      const stepSize = Math.max(1, Math.round(jobs * 0.1));
+      if (b.occ < target) b.occ = Math.min(target, b.occ + stepSize);
+      else if (b.occ > target) b.occ = Math.max(target, b.occ - stepSize);
+    }
+    this.readFigures(market);
 
     this.clearTrips();
-    let happySum = 0, happyWeight = 0, workers = 0, operatingIncome = 0, local = 0, crimeSum = 0, crimeWeight = 0;
+    let happySum = 0, happyWeight = 0, crimeSum = 0, crimeWeight = 0;
     for (const b of world.buildings.values()) {
       const def = BUILDINGS[b.type], ci = this.centre(b);
       const u = b.comp >= 0 ? jobless[b.comp] : 1;
@@ -301,15 +367,6 @@ export class Sim {
         const wgt = Math.max(1, b.occ);
         happySum += b.happy * wgt;
         happyWeight += wgt;
-      } else if (def.jobs) {
-        const target = staffTarget(b, fill[b.comp]);
-        const stepSize = Math.max(1, Math.round(def.jobs * 0.1));
-        if (b.occ < target) b.occ = Math.min(target, b.occ + stepSize);
-        else if (b.occ > target) b.occ = Math.max(target, b.occ - stepSize);
-        workers += b.occ;
-        if (b.comp >= 0) staffed[b.comp] += b.occ;
-        if (b.farm) local += farmFood(b, fill[b.comp]);
-        if (def.income && hasStaff(b, fill[b.comp])) operatingIncome += def.income;
       }
 
       // Crime grows with crowding, joblessness and unhappiness, and police cover cuts it.
@@ -326,16 +383,8 @@ export class Sim {
       this.addTrips(b, def);
     }
 
-    // The month's bill: taxes on the population as sampled and on the workers after staffing.
-    const s = this.stats, bill = quoteBill(market, workers, s.roads, s.bridges, operatingIncome);
-    this.figures = townFigures(market, workers, staffed, bill, local);
-    s.pop = market.pop; s.cap = market.cap; s.jobs = market.jobs; s.workers = workers; s.labor = market.labor; s.unemp = market.unemp;
-    s.happy = happyWeight > 0 ? happySum / happyWeight : null;
-    s.crime = crimeWeight > 0 ? crimeSum / crimeWeight : 0;
-    s.food = this.figures.food;
-    s.demand = this.figures.demand;
-    s.income = bill.income;
-    s.upkeep = bill.upkeep;
+    this.stats.happy = happyWeight > 0 ? happySum / happyWeight : null;
+    this.stats.crime = crimeWeight > 0 ? crimeSum / crimeWeight : 0;
 
     this.tick++;
     town.finishTick();
@@ -362,7 +411,7 @@ export class Sim {
   }
 }
 
-function stampInfluence(map, n, cx, cy, r, strength) {
+export function stampInfluence(map, n, cx, cy, r, strength) {
   const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(n - 1, Math.ceil(cx + r));
   const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(n - 1, Math.ceil(cy + r));
   for (let y = y0; y <= y1; y++) {
@@ -375,7 +424,7 @@ function stampInfluence(map, n, cx, cy, r, strength) {
 }
 
 // Service cover: full near the station, fading toward the edge of its radius.
-function stampCover(map, n, cx, cy, r, staff) {
+export function stampCover(map, n, cx, cy, r, staff) {
   const strength = 0.4 + 0.6 * staff;
   const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(n - 1, Math.ceil(cx + r));
   const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(n - 1, Math.ceil(cy + r));

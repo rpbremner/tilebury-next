@@ -71,6 +71,8 @@ export class DistrictModel extends FarmModel {
   readonly shadows: MassBox[] = [];
   readonly soft: [number, number, number, number][] = [];
   readonly pools: [number, number, number, number, boolean][] = [];
+  // The trees the art planted (tree()): x, y, and the indices of the tree's part and soft shadow.
+  readonly trees: number[] = [];
 
   constructor(size: number) {
     super();
@@ -483,6 +485,7 @@ export function umbrella(m: DistrictModel, x: number, y: number, r: number, hex:
 // A tree from the town's own painter, sorted by a box round its trunk as tall as a pine's top.
 export function tree(m: DistrictModel, x: number, y: number, kind: number, s: number, salt: number, z0 = 0): void {
   const r = 0.05;
+  m.trees.push(x, y, m.parts.length, m.soft.length);
   m.add(x - r, y - r, z0, x + r, y + r, z0 + 0.78 * s, (p) => p.tree(x, y, kind, s, salt, z0));
   m.softShadow(x, y, (kind === 0 ? 0.13 : 0.16) * s, 0.75 * s);
 }

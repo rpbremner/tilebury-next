@@ -14,8 +14,12 @@
    Woodland Park (4x4): dense mixed woods round a pond, a looping dirt trail from a trailhead with
    a map board, a lamp and a bench, a timber picnic shelter, rocks and reeds. Open: hikers and a dog
    walker. Busy: picnickers and families. Closed: no one. Event: the forest edge trimmed into a
-   topiary sawtooth factory, chimney and all, with the gardener still at it. */
+   topiary sawtooth factory, chimney and all, with the gardener still at it.
+
+   Each lot's ground reaches a little past its edges (PARK_JOIN, as the Park's lawn does), so that
+   neighboring parks meet with no strip of grass between them. */
 import { hash01, hashInt } from '../../core/util.js';
+import { PARK_JOIN } from '../sprites.js';
 import { defineDistrict, type Stage } from './art.ts';
 import {
   allSides, bench, block, clearOf, ctx, figure, floodMast, glowAt, groundPoly, lampPost, lines, lot, people, scatter, shrub,
@@ -41,6 +45,8 @@ function roundRect(cx: number, cy: number, hx: number, hy: number, rr: number, k
 
 function townPlaza(m: DistrictModel, v: number, st: Stage): void {
   const brick = v === 0, takeover = st.event;
+  // The paving runs to the lot's edges and a little past, as the parks' lawns do, so that the
+  // square meets a neighboring park without a strip of grass between.
   lot(m, brick ? '#c98f6c' : '#cfcbc2', (p) => {
     // Paving: a border band, then courses or a compass inlay.
     p.flat(0.1, 0.1, 0.004, 1.8, 1.8, p.col(brick ? '#d19a78' : '#d8d4cb'));
@@ -60,7 +66,7 @@ function townPlaza(m: DistrictModel, v: number, st: Stage): void {
           1 + Math.cos(a - 0.2) * 0.3, 1 + Math.sin(a - 0.2) * 0.3], 0.005, p.col(k % 2 ? '#bdb6a9' : '#a9a398'));
       }
     }
-  });
+  }, -PARK_JOIN);
   // Corner planters: trees at the back, flowers at the front.
   for (const [px, py, trees] of [[0.12, 0.12, true], [1.6, 0.12, true], [0.12, 1.6, false], [1.6, 1.6, false]] as const) {
     m.solid(px, py, 0, 0.28, 0.28, 0.08, '#b9b1a1', { top: '#6c9d4f' });
@@ -197,7 +203,7 @@ function sportsField(m: DistrictModel, v: number, st: Stage): void {
       for (let k = 0; k <= 16; k++) { const a = -Math.PI / 2 + (k / 16) * Math.PI / 2; arc.push(home[0] + Math.cos(a) * 2.28, home[1] + Math.sin(a) * 2.28, 0.006); }
       p.strokePoly(arc, p.col('#e8c547'), Math.max(0.8, p.B * 0.012), false);
     }
-  });
+  }, -PARK_JOIN);
   if (soccer) {
     goal(m, 0.62, 1.42, -0.08);
     goal(m, 2.38, 1.42, 0.08);
@@ -267,6 +273,7 @@ export const SPORTS_FIELD = defineDistrict({
 
 const TRAIL = [2.0, 3.97, 2.0, 3.3, 1.25, 2.85, 0.95, 2.0, 1.35, 1.15, 2.35, 0.85, 3.15, 1.45, 3.1, 2.5, 2.0, 3.3];
 const POND = { x: 2.15, y: 1.95, r: 0.42 };
+const SHELTER = [0.45, 3.0, 0.62, 0.46] as const;
 
 function nearTrail(x: number, y: number, d: number): boolean {
   for (let k = 0; k + 3 < TRAIL.length; k += 2) {
@@ -275,6 +282,16 @@ function nearTrail(x: number, y: number, d: number): boolean {
     if (Math.hypot(x - (x0 + (x1 - x0) * t), y - (y0 + (y1 - y0) * t)) < d) return true;
   }
   return false;
+}
+
+// Whether a tree can stand at (x, y) in the woods: clear of the trail, the pond, the shelter, the
+// trailhead, the rocks and the lamp, and of the topiary while the gardener is at it (the event).
+export function woodlandRoom(x: number, y: number, gardener: boolean): boolean {
+  const [sx, sy, sw, sd] = SHELTER;
+  return !nearTrail(x, y, 0.2) && Math.hypot(x - POND.x, y - POND.y) > POND.r + 0.17
+    && !(x > sx - 0.15 && x < sx + sw + 0.15 && y > sy - 0.15 && y < sy + sd + 0.15) && !(x > 1.55 && x < 2.6 && y > 3.3)
+    && !(gardener && x > 2.65 && y > 2.85) && Math.hypot(x - 0.7, y - 1.55) > 0.2 && Math.hypot(x - 2.75, y - 0.55) > 0.2
+    && Math.hypot(x - 3.5, y - 2.9) > 0.22 && Math.hypot(x - 1.32, y - 2.45) > 0.16;
 }
 
 // A topiary factory: a hedge clipped into a sawtooth shed with a hedge chimney.
@@ -301,7 +318,7 @@ function woodlandPark(m: DistrictModel, v: number, st: Stage): void {
     p.disc(POND.x, POND.y, 0.0055, POND.r + 0.05, p.col('#7f9a5a'));
     p.disc(POND.x, POND.y, 0.006, POND.r, p.night ? p.col('#2f5f7a') : p.col('#5fa9c4'));
     p.disc(POND.x - 0.12, POND.y - 0.1, 0.0065, POND.r * 0.4, p.rgba('#ffffff', p.night ? 0.05 : 0.2));
-  }, 0.02);
+  }, -PARK_JOIN);
   // The trailhead: a map board, a lamp, a bench.
   m.add(2.18, 3.58, 0, 2.48, 3.66, 0.32, (p) => {
     for (const sx of [2.22, 2.44]) p.line(sx, 3.62, 0, sx, 3.62, 0.28, p.col('#6b4a2f'), Math.max(1, p.B * 0.012));
@@ -315,7 +332,7 @@ function woodlandPark(m: DistrictModel, v: number, st: Stage): void {
   bench(m, 1.72, 3.42, false);
   lampPost(m, 1.32, 2.45, 0.3);
   // The picnic shelter.
-  const [sx, sy, sw, sd] = [0.45, 3.0, 0.62, 0.46];
+  const [sx, sy, sw, sd] = SHELTER;
   m.add(sx - 0.03, sy - 0.03, 0, sx + sw + 0.03, sy + sd + 0.03, 0.5, (p) => {
     p.flat(sx, sy, 0.006, sw, sd, p.col('#c9bfa8'));
     for (const [tx, ty] of [[sx + 0.16, sy + 0.23], [sx + 0.46, sy + 0.23]]) {
@@ -353,14 +370,10 @@ function woodlandPark(m: DistrictModel, v: number, st: Stage): void {
   }
   // The woods: seeded trees clear of the trail, the pond, the shelter, the trailhead and the edges.
   const gardener = st.event;
-  const clear = (x: number, y: number) => !nearTrail(x, y, 0.2) && Math.hypot(x - POND.x, y - POND.y) > POND.r + 0.17
-    && !(x > sx - 0.15 && x < sx + sw + 0.15 && y > sy - 0.15 && y < sy + sd + 0.15) && !(x > 1.55 && x < 2.6 && y > 3.3)
-    && !(gardener && x > 2.65 && y > 2.85) && Math.hypot(x - 0.7, y - 1.55) > 0.2 && Math.hypot(x - 2.75, y - 0.55) > 0.2
-    && Math.hypot(x - 3.5, y - 2.9) > 0.22 && Math.hypot(x - 1.32, y - 2.45) > 0.16;
   const trees: [number, number, number, number][] = [];
   for (let k = 0; trees.length < 34 && k < 900; k++) {
     const x = 0.14 + hash01(k, 1, 77 + v) * 3.72, y = 0.14 + hash01(k, 2, 77 + v) * 3.72;
-    if (!clear(x, y) || trees.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 0.27)) continue;
+    if (!woodlandRoom(x, y, gardener) || trees.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 0.27)) continue;
     const kind = [0, 0, 1, 1, 1, 3, 2][hashInt(k, 3, 9 + v) % 7], s = 0.8 + hash01(k, 4, 5) * 0.32;
     trees.push([x, y, kind, s]);
   }

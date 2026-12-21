@@ -4,10 +4,13 @@
    through a tile cross or merge are never in it together, the car that has waited longest goes
    next, and nobody drives into a junction without room on the far side. So busy junctions and
    driveways back up. Police cars patrol from their stations, heading for crime; fire engines
-   answer fires (see fire.js). */
+   answer fires (see fire.js). Buses take commuters, clinics send ambulances and trucks carry
+   goods from farms to markets or from freight yards to the map edge. */
 import { clamp, smoothstep } from './util.js';
-import { BUILDINGS, CAR_COLOR_COUNT, LAND_Z } from './config.js';
+import { BT, BUILDINGS, CAR_COLOR_COUNT, FLEET_HALF_LENGTH, LAND_Z } from './config.js';
 import { dispatchLimit } from './catalog.ts';
+import { hasStaff, networkOf } from './economy.ts';
+import { serviceLayout } from './service-access.ts';
 import { DIRS } from './world.js';
 import { groundZ } from './terrain.js';
 import { TRAFFIC_HEAVY } from './sim.js';
@@ -25,7 +28,17 @@ const KERB_LANE = 0.32;         // distance from a road's centre line to a vehic
 const KERB_RUN = 0.5;           // tiles a vehicle takes to pull out from the kerb, or in to it
 const FADE_RUN = 0.25;          // tiles before its stop over which an arriving car fades out
 const JUMP_RUN = 0.8;           // tiles a vehicle that changes route takes to blend into its new path
-const HALF_LENGTH = { car: 0.17, police: 0.17, fire: 0.23 }; // of each kind of vehicle, as drawVehicle (sprites.js) draws it
+const HALF_LENGTH = { car: 0.17, police: 0.17, fire: 0.23, ...FLEET_HALF_LENGTH };
+const FLEET_GAP = 2 * Math.max(...Object.values(FLEET_HALF_LENGTH)) + 0.02;
+const PARK_ONLY = { work: [], shops: [], fun: [] };
+
+function serviceTrip(kind) { return kind === 'bus' || kind === 'freight' || kind === 'ambulance'; }
+
+function queueGap(c, front, usual) {
+  if (!serviceTrip(c.kind) && !serviceTrip(front.kind)) return usual;
+  return Math.max(usual, HALF_LENGTH[c.kind] + HALF_LENGTH[front.kind] + 0.02);
+}
+
 // Direction (index into DIRS) of the step from tile index i to its neighbor j.
 function stepDir(i, j, n) {
   const d = j - i;
@@ -198,6 +211,11 @@ export class Cars {
     this.civilians = 0;
     this.spawnAcc = 0;
     this.patrolTimer = 0;
+    this.services = null;
+    this.serviceTimer = 0;
+    this.nextService = 0;
+    this.buses = new Map(); // depot id -> its bus on the road
+    this.riders = 0;
     this.gaveUp = 0;
     this.mood = { level: 1, work: 0.5, back: 0.5 };
   }
@@ -210,6 +228,11 @@ export class Cars {
     this.civilians = 0;
     this.spawnAcc = 0;
     this.patrolTimer = 0;
+    this.services = null;
+    this.serviceTimer = 0;
+    this.nextService = 0;
+    this.buses.clear();
+    this.riders = 0;
     this.version = -1;
     this.cellN = world ? world.n : -1;
     this.cells = new Array(len * 8).fill(null);
@@ -422,11 +445,11 @@ export class Cars {
   // o. Lanes on the inside of a bend are short, so spacing along the route alone is not enough.
   spatialRoom(c, s, hi, o) {
     if (hi <= s) return hi;
-    const p = this.probe, L = c.path.length;
+    const p = this.probe, L = c.path.length, gap = queueGap(c, o, CAR_ROOM);
     const far = (v) => {
       const k = Math.min(L - 1, Math.floor(v));
       this.curvePoint(c, k, v - k, p);
-      return Math.hypot(p.x - o.x, p.y - o.y) >= CAR_ROOM;
+      return Math.hypot(p.x - o.x, p.y - o.y) >= gap;
     };
     if (far(hi)) return hi;
     if (!far(s)) return s;
@@ -458,9 +481,23 @@ export class Cars {
   launch(kind, from, to, emergency) {
     const world = this.town.world, traffic = this.trafficMap();
     if (!this.connected(from, to)) return null;
-    const path = this.router.find(world, this.stopTiles(from), to, traffic, this.stopTiles(to)) || this.router.find(world, from.roads, to, traffic);
+    const service = serviceTrip(kind);
+    if (service) {
+      // Use the same approaches as the operating statement, even if both
+      // buildings also border an unrelated, smaller road network.
+      const comp = this.town.sim.comp, network = from.comp;
+      if (network < 0 || network !== to.comp) return null;
+      from = { roads: from.roads.filter(r => comp[r] === network) };
+      to = { id: to.id, x: to.x, y: to.y, size: to.size, roads: to.roads.filter(r => comp[r] === network) };
+    }
+    let path = this.router.find(world, this.stopTiles(from), to, traffic, this.stopTiles(to)) || this.router.find(world, from.roads, to, traffic);
+    if (service && kind !== 'bus' && path?.length === 1) {
+      const shared = path[0];
+      path = this.router.find(world, from.roads.filter(r => r !== shared), to, traffic, [shared]) ||
+             this.router.find(world, [shared], to, traffic, to.roads.filter(r => r !== shared));
+    }
     // A trip that starts and ends on the same road tile would not be seen to go anywhere.
-    if (!path || (kind === 'car' && path.length < 2)) return null;
+    if (!path || ((kind === 'car' || kind === 'bus') && path.length < 2)) return null;
     const c = this.make(kind, path, to);
     c.emergency = !!emergency;
     if (!c.emergency) {
@@ -535,12 +572,15 @@ export class Cars {
     const c = this.list[i];
     this.vacate(c);
     if (c.kind === 'car') this.civilians--;
+    if (c.kind === 'bus') this.unload(c);
     const last = this.list.pop();
     if (i < this.list.length) this.list[i] = last;
   }
 
   fade(c) {
     this.vacate(c);
+    if (c.kind === 'bus') this.unload(c);
+    if (c.kind === 'ambulance') c.siren = false;
     c.state = 'fade';
   }
 
@@ -549,9 +589,9 @@ export class Cars {
   spawnCivilians(dt) {
     const trips = this.town.sim.trips, mood = this.updateMood();
     const want = Math.min(CAR_CAP, Math.round(trips.total * CARS_PER_RESIDENT * mood.level));
-    if (this.civilians >= want) { this.spawnAcc = 0; return; }
+    if (this.civilians + this.riders >= want) { this.spawnAcc = 0; return; }
     this.spawnAcc = Math.min(4, this.spawnAcc + dt * Math.max(3, want / 6));
-    while (this.spawnAcc >= 1 && this.civilians < want) {
+    while (this.spawnAcc >= 1 && this.civilians + this.riders < want) {
       this.spawnAcc -= 1;
       this.spawnTrip(mood);
     }
@@ -571,20 +611,142 @@ export class Cars {
     }
     const home = trips.homes[lo];
     if (!home || world.buildings.get(home.id) !== home) return;
-    const grp = trips.byComp.get(home.comp);
+    const parks = this.services?.parks.get(home.id);
+    const grp = trips.byComp.get(home.comp) || (parks && PARK_ONLY);
     if (!grp) return;
     const roll = random();
     let pool = roll < mood.work ? grp.work : (roll < mood.work + (1 - mood.work) * 0.6 ? grp.shops : grp.fun);
-    if (!pool.length) pool = grp.work.length ? grp.work : (grp.shops.length ? grp.shops : grp.fun);
-    if (!pool.length) return;
-    let dest = pool[Math.floor(random() * pool.length)];
+    if (!pool.length && !(pool === grp.fun && parks)) pool = grp.work.length ? grp.work : (grp.shops.length ? grp.shops : grp.fun);
+    const count = pool.length + (pool === grp.fun && parks ? parks.length : 0);
+    if (!count) return;
+    const index = Math.floor(random() * count);
+    let dest = index < pool.length ? pool[index] : parks[index - pool.length].building;
     if (pool === grp.work) {
       const other = pool[Math.floor(random() * pool.length)];
       if (other.occ > dest.occ) dest = other;
     }
     if (dest === home || world.buildings.get(dest.id) !== dest) return;
+    if (pool === grp.fun) {
+      const site = this.services?.sites.get(dest.id);
+      if (site && (dest.type === BT.BUS_DEPOT || !site.stops.has(home) || !this.town.sim.operations.get(dest.id)?.served)) return;
+    }
     const back = random() < mood.back;
+    if (pool === grp.work && this.services?.depots.size && this.rideBus(home, dest, back)) return;
     if (this.launch('car', back ? dest : home, back ? home : dest, false)) this.civilians++;
+  }
+
+  // ---- Transit, calls and deliveries -------------------------------------------
+
+  working(b) {
+    return b && hasStaff(b, networkOf(this.town.sim.figures, b)?.fill ?? 0);
+  }
+
+  // Take an actual request out of the car queue only once there's a bus for
+  // it. Further riders must have both stops still ahead, in the right order.
+  rideBus(home, job, back) {
+    const choices = this.services.depots.get(home.id);
+    if (!choices || !home.occ || home.fire || job.type === BT.BUS_DEPOT || !this.working(job)) return false;
+    const from = back ? job : home, to = back ? home : job;
+    let available = null;
+    for (const site of choices) {
+      const depot = site.building, op = this.town.sim.operations.get(depot.id);
+      if (!op?.capacity || op.state === 'closed' || !site.stops.has(job) || !this.working(depot)) continue;
+      const bus = this.buses.get(depot.id);
+      if (!bus) { available ??= depot; continue; }
+      if (bus.task.riders >= op.capacity) continue;
+      for (const r of from.roads) {
+        const start = bus.path.indexOf(r, bus.k);
+        if (start < 0) continue;
+        for (const s of to.roads) if (bus.path.indexOf(s, start + 1) >= 0) {
+          bus.task.riders++;
+          this.riders++;
+          return true;
+        }
+      }
+    }
+    if (!available) return false;
+    const c = this.launch('bus', from, to, false);
+    if (!c) return false;
+    c.task = { kind: 'bus', station: available.id, home: home.id, job: job.id, riders: 1, boarding: c.pulling ? 1 : 0 };
+    this.buses.set(available.id, c);
+    this.riders++;
+    return true;
+  }
+
+  unload(c) {
+    // Fade releases the seats at once. A replacement may already have left
+    // when the old vehicle finally comes off the list.
+    if (!c.task || this.buses.get(c.task.station) !== c) return;
+    this.buses.delete(c.task.station);
+    this.riders -= c.task.riders;
+  }
+
+  sendAmbulance(clinic, home) {
+    if (!home?.occ || home.fire || BUILDINGS[home.type].kind !== 'res' || !this.working(clinic)) return null;
+    const c = this.launch('ambulance', clinic, home, true);
+    if (!c) return null;
+    c.siren = true;
+    c.speed = 1.6;
+    c.park = true;
+    c.holdTime = 2;
+    c.task = { kind: 'ambulance', station: clinic.id, target: home.id, back: false };
+    return c;
+  }
+
+  sendDelivery(market, farm) {
+    if (!farm?.farm || !this.working(farm) || !this.working(market)) return null;
+    const c = this.launch('freight', farm, market, false);
+    if (c) c.task = { kind: 'delivery', station: market.id, target: farm.id };
+    return c;
+  }
+
+  sendFreight(yard) {
+    const edge = this.services.exits.get(yard.comp);
+    if (!edge || !this.working(yard)) return null;
+    const c = this.launch('freight', yard, edge, false);
+    if (c) c.task = { kind: 'freight', station: yard.id };
+    return c;
+  }
+
+  spawnServices(dt) {
+    const sites = this.services.dispatch;
+    if (!sites.length) return;
+    this.serviceTimer -= dt;
+    if (this.serviceTimer > 0) return;
+    this.serviceTimer = 2;
+    // Spread searches over game time, even if a large district opens at once.
+    const { world, sim } = this.town;
+    for (let i = 0; i < Math.min(4, sites.length); i++) {
+      if (this.nextService >= sites.length) this.nextService = 0;
+      const b = sites[this.nextService++], op = sim.operations.get(b.id);
+      if (op?.state === 'closed' || this.outFrom(b.id)) continue;
+      if (b.type === BT.FREIGHT_YARD) this.sendFreight(b);
+      else if (op?.served && op.partnerId) {
+        const target = world.buildings.get(op.partnerId);
+        if (b.type === BT.CLINIC) this.sendAmbulance(b, target);
+        else this.sendDelivery(b, target);
+      }
+    }
+  }
+
+  // A station or its customer can close without a map edit (fire, loss of
+  // labor). Ordinary route validation handles a missing road or a new detour.
+  liveService(c) {
+    const { world, sim } = this.town, t = c.task, site = world.buildings.get(t.station);
+    if (!this.working(site) || sim.comp[c.path[c.k]] !== site.comp) return false;
+    const op = sim.operations.get(site.id);
+    if (op?.state === 'closed') return false;
+    if (t.kind === 'freight') return this.services.exits.has(site.comp);
+    if (!op) return false;
+    if (t.kind === 'ambulance' && t.back) return true;
+    const target = world.buildings.get(t.kind === 'bus' ? t.home : t.target);
+    if (!target || target.comp !== site.comp || !target.occ || target.fire) return false;
+    if (t.kind === 'delivery') return !!target.farm && this.working(target);
+    if (t.kind === 'bus') {
+      const job = world.buildings.get(t.job);
+      return this.working(job) && job.comp === site.comp;
+    }
+    return true;
   }
 
   // ---- Police patrols --------------------------------------------------------
@@ -702,6 +864,7 @@ export class Cars {
 
   arrived(c) {
     const task = c.task;
+    if (task && task.kind === 'ambulance') c.siren = false;
     if (task && task.kind === 'patrol') {
       const b = this.town.world.buildings.get(c.dest);
       if (b) b.crime *= 0.5;
@@ -711,6 +874,7 @@ export class Cars {
 
   afterStop(c) {
     if (c.task && c.task.kind === 'patrol') this.nextPatrolLeg(c);
+    else if (c.task && c.task.kind === 'ambulance') this.recall(c);
     else this.fade(c);
   }
 
@@ -802,6 +966,15 @@ export class Cars {
 
   // Moves vehicle c along its route. Returns false once it has gone.
   step(c, dt, traffic) {
+    if (c.state !== 'fade' && c.task && serviceTrip(c.kind)) {
+      if (!this.liveService(c)) this.fade(c);
+      else if (c.kind === 'bus' && c.task.boarding > 0) {
+        c.task.boarding -= dt;
+        c.alpha = Math.min(1, c.alpha + dt * 2.5);
+        if (traffic) traffic[c.path[c.k]] += dt;
+        return true;
+      }
+    }
     if (c.state === 'hold') {
       c.alpha = Math.min(1, c.alpha + dt * 2.5);
       c.hold -= dt;
@@ -823,16 +996,26 @@ export class Cars {
       // crossing traffic has the way.
       for (let guard = 0; guard < 6; guard++) {
         const hs = Math.floor(s * 2), cellEnd = (hs + 1) / 2;
-        if (target <= cellEnd - CAR_GAP) break;
+        if (target <= cellEnd - FLEET_GAP) break;
         const nk = (hs + 1) >> 1, half = (hs + 1) & 1;
         if (nk >= L) break;
         const key = this.cellKey(c, nk, half);
         let other = this.cells[key];
         if (other === c) other = null;
-        const front = other || (half === 1 ? this.sameEntryAhead(c, nk) : null);
+        let front = other || (half === 1 ? this.sameEntryAhead(c, nk) : null), boundary = cellEnd;
+        // Two long vehicles can touch even with one empty half-tile between them.
+        if (!front && ((hs + 2) >> 1) < L && HALF_LENGTH[c.kind] > 0.17 && target > cellEnd + 0.5 - FLEET_GAP) {
+          const ahead = this.cells[this.cellKey(c, (hs + 2) >> 1, 1 - half)];
+          if (ahead && ahead !== c && queueGap(c, ahead, CAR_GAP) > 0.5) {
+            front = ahead;
+            boundary += 0.5;
+          }
+        }
+        if (target <= cellEnd - CAR_GAP && (!front || queueGap(c, front, CAR_GAP) === CAR_GAP)) break;
         if (front) {
           const f = (front.k + front.t) * 2;
-          const room = this.spatialRoom(c, s, Math.min(target, cellEnd - Math.max(0.002, CAR_GAP - (f - Math.floor(f)) / 2)), front);
+          const gap = queueGap(c, front, CAR_GAP);
+          const room = this.spatialRoom(c, s, Math.min(target, boundary - Math.max(0.002, gap - (f - Math.floor(f)) / 2)), front);
           if (target > room) { target = Math.max(s, room); blocked = true; }
         }
         if (other) break;
@@ -871,11 +1054,16 @@ export class Cars {
   // After the map changes: vehicles whose road vanished go, and broken routes are planned again.
   validate() {
     const world = this.town.world;
+    this.services = serviceLayout(this.town);
     for (let i = this.list.length - 1; i >= 0; i--) {
       const c = this.list[i];
       if (!world.road[c.path[c.k]]) { this.removeAt(i); continue; }
       if (c.state === 'fade') continue;
-      const dest = world.buildings.get(c.dest);
+      if (c.task && serviceTrip(c.kind) && !this.liveService(c)) {
+        this.fade(c);
+        continue;
+      }
+      const dest = c.task?.kind === 'freight' ? this.services.exits.get(this.town.sim.comp[c.path[c.k]]) : world.buildings.get(c.dest);
       const engine = c.task && c.task.kind === 'fire' && !c.task.back;
       if (!dest) {
         if (engine) this.recall(c);
@@ -905,5 +1093,6 @@ export class Cars {
     }
     this.spawnCivilians(dt);
     this.spawnPatrols(dt);
+    this.spawnServices(dt);
   }
 }

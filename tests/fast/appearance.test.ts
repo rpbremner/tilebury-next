@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BT, BUILDINGS } from '../../src/core/config.js';
+import { BT, BUILDINGS, POP_MILESTONES } from '../../src/core/config.js';
 import { buildingLook, lookFacing, lookFamily, lookLevel, lookStage, lookType, lookVariant } from '../../src/core/look.ts';
 import { Town, type Building } from '../../src/core/town.ts';
 import { BuildingAppearance } from '../../src/view/appearance.ts';
 import type { BuildingTreatment } from '../../src/view/building-art.ts';
-import { frontFacing } from '../../src/view/districts/index.ts';
+import { withArt } from '../../src/view/building-art.ts';
+import { frontFacing, STAGE as DISTRICT_STAGE } from '../../src/view/districts/index.ts';
+import { withStage } from '../../src/view/districts/driver.ts';
 import { FarmDriver } from '../../src/view/farms/farm-driver.ts';
 import { ART, LOOK_ANIMAL, STAGE } from '../../src/view/farms/model.ts';
 import { FrameList, SPRITE } from '../../src/view/frame.ts';
@@ -32,6 +34,7 @@ const facade: BuildingTreatment = {
 test('District Row: the real tools, ghosts, placed models and reopened town agree on the site', () => {
   const town = new Town();
   town.newCity({ name: 'District Row', size: 'small', style: 'island', relief: 'flat', mode: 'budget', seed: 243, year: 2031 });
+  town.milestone = POP_MILESTONES.indexOf(2500) + 1; // Shipyard
   const { appearance } = setup(town), w = town.world;
   assert.ok(use(town, 'road', 13, 22, 30, 22));
   assert.ok(use(town, 'trees', 14, 18, 17, 21));
@@ -56,9 +59,15 @@ test('District Row: the real tools, ghosts, placed models and reopened town agre
     assert.equal(lookFacing(ghost), frontFacing(front));
     assert.ok(town.commit(drag));
     const b = w.buildingAt(x, y);
-    assert.equal(appearance.frameLook(b), ghost);
-    assert.equal(appearance.restingLook(b), ghost);
-    looks.set(b.id, ghost);
+    // The ghost's model, turned the same way. With no operation quoted yet, a site that needs
+    // staff stays closed until it has some. The woods keep the trees planted here, in a grove
+    // model of their own.
+    const placed = withStage(ghost, 'jobs' in def ? DISTRICT_STAGE.CLOSED : DISTRICT_STAGE.OPEN), frame = appearance.frameLook(b);
+    assert.equal(withArt(frame, lookType(placed)), placed);
+    if (type === BT.WOODLAND_PARK) assert.ok(lookType(frame) > 64, 'a grove of the kept trees');
+    else assert.equal(frame, placed);
+    assert.equal(appearance.restingLook(b), frame);
+    looks.set(b.id, frame);
   }
   const shop = w.buildingAt(28, 23), version = w.version;
   appearance.beginGround();

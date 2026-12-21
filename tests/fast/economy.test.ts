@@ -15,11 +15,11 @@ import { assertRules, budgetTown, buildTown, run, twoNetworkTown, use } from './
 // Rerun with UPDATE_FIXTURES=1 to record the sample again after a deliberate change to the economy.
 const FIXTURE = new URL('fixtures/two-networks.json', import.meta.url);
 
-const now = (town: Town) => figuresNow(town.world.buildings, town.sim.compCount, town.sim.stats.roads, town.sim.stats.bridges);
+const now = (town: Town) => figuresNow(town.world.buildings, town.sim.compCount, town.sim.stats.roads, town.sim.stats.bridges, town);
 
 // The market part of the figures: all but the workers and the bill.
 function market(f: TownFigures) {
-  const { workers, income, upkeep, networks, ...rest } = f;
+  const { workers, income, upkeep, workerTaxes, operatingIncome, networks, ...rest } = f;
   return { ...rest, networks: networks.map(({ workers, ...net }) => net) };
 }
 
@@ -35,6 +35,8 @@ test('each tick keeps the figures it read, and a month close pays their income l
     assertRules(town, ledger, `tick ${sim.tick}`);
     const f = sim.figures, s = sim.stats;
     assert.deepEqual(market(f), market(before), `tick ${sim.tick}`);
+    assert.equal(f.income, Math.round(f.residentTaxes + f.workerTaxes) + f.operatingIncome);
+    assert.equal(f.operatingIncome, [...sim.operations.values()].reduce((total, site) => total + site.income, 0));
     assert.deepEqual(
       [f.pop, f.cap, f.jobs, f.workers, f.labor, f.unemp, f.demand, f.income, f.upkeep],
       [s.pop, s.cap, s.jobs, s.workers, s.labor, s.unemp, s.demand, s.income, s.upkeep], 'the HUD shows the same totals');

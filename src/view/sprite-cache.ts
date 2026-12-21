@@ -10,6 +10,7 @@ import type { Sprite, SpriteSource } from './frame.ts';
 import { drawRocks, drawTreeCluster, drawVehicle, renderSprite, spriteLayout } from './sprites.js';
 import { farmHeight, paintFarmSprite } from './farms/farm-sprites.ts';
 import { paintStreetSprite, streetSpriteHeight } from './street/street-sprites.ts';
+import { drawFleetVehicle, isFleetKind } from './vehicles.ts';
 
 const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
 type PaintedSprite = ReturnType<typeof renderSprite>;
@@ -76,8 +77,10 @@ export function paintSprite(key: number, B: number, artFor = stockArt): PaintedS
     case LOOK_DECO:
       return renderSprite(B, size, spriteHeight(look, artFor), isTreeDeco(type) ? (p) => drawTreeCluster(p, type) : (p) => drawRocks(p, type), night, false, type, 0);
     case LOOK_VEHICLE: {
-      const flash = lookStage(look) === 1;
-      return renderSprite(B, size, spriteHeight(look, artFor), (p) => drawVehicle(p, VEHICLE_KINDS[type], vc, view, flash), night, false, vc, 0);
+      const flash = lookStage(look) === 1, kind = VEHICLE_KINDS[type];
+      // A bus is lit inside at night.
+      if (isFleetKind(kind)) return renderSprite(B, size, spriteHeight(look, artFor), (p) => drawFleetVehicle(p, kind, vc, view, flash), night, night, vc, 0);
+      return renderSprite(B, size, spriteHeight(look, artFor), (p) => drawVehicle(p, kind, vc, view, flash), night, false, vc, 0);
     }
   }
   throw new RangeError(`no sprite has the key ${key}`);

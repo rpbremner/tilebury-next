@@ -135,7 +135,11 @@ class Game {
       case 'burstTile': this.particles.burstTile(e.x, e.y, e.count); break;
       case 'burned': if (this.selectedId === e.building.id) this.select(e.ruins.id); break;
       case 'undo': case 'redo': this.drag = null; break;
-      case 'month': if (this.mode === 'budget' && e.net) this.refreshCursor(); break;
+      case 'month':
+        if (this.mode === 'budget' && e.net) this.refreshCursor();
+        this.ui?.updateProgress();
+        break;
+      case 'milestone': this.ui?.updateProgress(); break;
       case 'studio': {
         // The claim and its song must travel together, even if an earlier city save is reopened.
         const claimed = Array.isArray(this.settings.studioAwards) ? this.settings.studioAwards : [];
@@ -186,7 +190,7 @@ class Game {
     r.centerOn(n / 2, n / 2);
     if (this.ui) {
       this.ui.clearFarmNotices();
-      if (buildingLock(TOOL_BY_ID[this.tool].building, this.allUnlocked)) this.setTool('inspect');
+      this.ui.closeFlyout();
       this.ui.showInspector(null);
       this.ui.onViewRotated();
       this.ui.update();
@@ -265,7 +269,8 @@ class Game {
       r.centerOn(this.world.n / 2, this.world.n / 2);
     }
     this.ui?.clearFarmNotices();
-    this.ui?.news.update();
+    this.ui?.closeFlyout();
+    this.ui?.update();
     return opened;
   }
 
@@ -352,9 +357,9 @@ class Game {
   // ---- Tools ---------------------------------------------------------------
 
   setTool(id) {
+    if (!Object.hasOwn(TOOL_BY_ID, id)) return;
     const t = TOOL_BY_ID[id];
-    if (!t) return;
-    const lock = buildingLock(t.building, this.allUnlocked);
+    const lock = buildingLock(t.building, this.town);
     if (lock) { this.ui.toast(lock, 'warn'); return; }
     this.drag = null;
     this.tool = id;

@@ -10,7 +10,7 @@ import { WIND, type PlumeRoof } from './smoke.ts';
 type Point = [number, number];
 type Street = (x: number, y: number) => boolean;
 interface Pose { x: number; y: number; heading: number }
-export interface Roof extends PlumeRoof { home: Building }
+export interface Roof extends PlumeRoof { home: Building; poll: number }
 export const SERVICE = 2.25, GAP = 0.46;
 const WALK = 1.34;
 

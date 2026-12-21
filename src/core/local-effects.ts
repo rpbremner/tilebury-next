@@ -1,9 +1,9 @@
 import { BUILDINGS } from './catalog.ts';
 import { TERRAIN } from './config.js';
 import { POINTS } from './effects.ts';
-import { Sim } from './sim.js';
+import { stampCover, stampInfluence, type Sim } from './sim.js';
 import type { Building, Plan, Town } from './town.ts';
-import { World } from './world.js';
+import type { World } from './world.js';
 
 // All tiles of a large home show the same exposure as its inspector. Leave water
 // clear, and reserve the first of the six overlay colors for no smoke at all.
@@ -28,22 +28,22 @@ export interface PlacementImpact {
   buildings: number; // stronger station cover, including eligible nonresidential sites
 }
 
-// Ask Sim for a single source's stamp once per building type. The maps are
-// translation invariant. This keeps the actual falloff, footprint offsets and
-// station reach without a second formula or a speculative edit to the town.
+export function influenceFor(type: number) {
+  return BUILDINGS[type].effects;
+}
+
+// Stamp one fully working source with Sim's actual falloff. A synthetic town
+// with just a road and a kiln would have no labor and show no smoke at all.
 interface Stamp { side: number; margin: number; values: Float32Array }
 const stamps = new Map<number, Stamp>();
-function sourceStamp(type: number, effect: Effect): Stamp {
+function sourceStamp(type: number): Stamp {
   const cached = stamps.get(type);
   if (cached) return cached;
-  const def = BUILDINGS[type], margin = def.radius ?? def.effects!.radius;
-  const side = margin * 2 + def.size;
-  const world = new World(side, 0, 'river');
-  world.addRoad(margin, margin - 1);
-  world.addBuilding(type, margin, margin, 0, def.jobs ?? 0);
-  const sim = new Sim({ world });
-  sim.recompute();
-  const stamp = { side, margin, values: sim.maps![effect] };
+  const def = BUILDINGS[type], effect = influenceFor(type), margin = def.radius ?? effect!.radius;
+  const side = margin * 2 + def.size, center = side / 2, values = new Float32Array(side * side);
+  if (def.kind === 'service') stampCover(values, side, center, center, margin, 1);
+  else stampInfluence(values, side, center, center, margin, effect!.strength);
+  const stamp = { side, margin, values };
   stamps.set(type, stamp);
   return stamp;
 }
@@ -54,7 +54,7 @@ export function placementImpact(town: Town, plan: Plan): PlacementImpact | null 
   if (!plan.type || plan.bad || plan.count !== 1) return null;
   const def = BUILDINGS[plan.type], { x, y } = plan.ghosts?.[0] ?? plan;
   if (x === undefined || y === undefined) return null;
-  const station = def.kind === 'service', effect = station ? def.cover : def.effects?.map ?? null;
+  const station = def.kind === 'service', effect = station ? def.cover : influenceFor(plan.type)?.map ?? null;
   if (!effect && !def.jobs) return null;
   const { sim, world } = town;
   const impact: PlacementImpact = {
@@ -62,7 +62,7 @@ export function placementImpact(town: Town, plan: Plan): PlacementImpact | null 
     residents: 0, homeIds: [], firstIds: [], buildings: 0,
   };
   if (!effect || !sim.maps) return impact;
-  const { side, margin, values } = sourceStamp(plan.type, effect);
+  const { side, margin, values } = sourceStamp(plan.type);
   const x0 = x - margin, y0 = y - margin, points = Math.abs(POINTS[effect]);
   const current = sim.maps[effect];
   for (let ty = Math.max(0, y0); ty < Math.min(world.n, y0 + side); ty++) {

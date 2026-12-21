@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { TOOL_GROUPS } from '../../src/core/config.js';
-import type { Town } from '../../src/core/town.ts';
+import { BT, SIM_STEP, TICKS_PER_MONTH, TOOL_GROUPS } from '../../src/core/config.js';
+import type { CityOptions, Town } from '../../src/core/town.ts';
+import { factoryRow } from '../fast/fixtures/factory-row.ts';
 import { budgetTown, findSite, twoNetworkTown } from '../fast/lib/towns.ts';
 import { launch, openGame, SAVE_KEY } from './lib/browser.ts';
 import { serveGame } from './lib/server.ts';
@@ -12,6 +13,7 @@ type GameWindow = typeof window & {
     tool: string;
     selectedId: number;
     speedIndex: number;
+    newCity(opts: CityOptions): void;
     setSpeed(index: number): void;
     setHover(point: { x: number; y: number } | null, screen: { x: number; y: number } | null): void;
     select(id: number): void;
@@ -133,6 +135,83 @@ test('demand bars and cards explain the paused town without changing it', async 
   }
 });
 
+test('Services keeps one shelf open as Culture arrives; touch can place the earned sculpture', async () => {
+  const site = await serveGame(), browser = await launch();
+  try {
+    const { town, to } = factoryRow();
+    to(31);
+    const context = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 740 } });
+    await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [SAVE_KEY, JSON.stringify(town.toSave())]);
+    const { page, errors } = await openGame(context, site.url + '?renderer=canvas', 703);
+    page.setDefaultTimeout(5000);
+    await page.evaluate(() => {
+      const game = (window as GameWindow).tilebury;
+      game.setSpeed(0);
+      game.town.settings.fires = false;
+      game.renderer.centerOn(19.5, 24.5);
+    });
+    await page.clock.resume();
+    const tool = () => page.evaluate(() => (window as GameWindow).tilebury.tool);
+    const build = page.locator('.cat[data-group="build"]'), menu = page.locator('#flyout');
+    const shelf = menu.getByRole('combobox', { name: 'Services' });
+    const card = menu.locator('.tool-card[aria-hidden=false]');
+    const sculpture = menu.getByRole('menuitemradio', { name: 'Street Sculpture' });
+    assert.match(await page.locator('#stPop').innerText(), /Village.*1,000/s);
+    await build.tap();
+    await menu.getByRole('tab', { name: 'Services' }).tap();
+    assert.equal(await shelf.inputValue(), 'parks');
+    await menu.getByRole('button', { name: 'Public Art' }).tap();
+    assert.equal(await shelf.inputValue(), 'public_art');
+    assert.equal(await menu.getByRole('menuitemradio').count(), 4);
+    assert.match(await card.innerText(), /Locked: 4 Culture.*Street Sculpture/s);
+    assert.ok(await sculpture.isDisabled());
+    await sculpture.focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await tool(), 'inspect');
+    await page.evaluate(({ step, ticks }) => {
+      const { town } = (window as GameWindow).tilebury;
+      for (let i = 0; i < ticks; i++) town.update(step, 1);
+    }, { step: SIM_STEP, ticks: 3 * TICKS_PER_MONTH });
+    assert.ok(await sculpture.evaluate(b => document.activeElement === b));
+    assert.equal(await menu.locator('#menuCulture').innerText(), 'Culture: 8');
+    assert.ok(await sculpture.isEnabled());
+    assert.doesNotMatch(await card.innerText(), /Locked/);
+    await sculpture.tap();
+    assert.equal(await tool(), 'street_sculpture');
+    assert.equal(await sculpture.getAttribute('aria-checked'), 'true');
+    await sculpture.tap();
+    await page.touchscreen.tap(180, 370);
+    assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.town.world.buildingAt(19, 24)?.type), BT.STREET_SCULPTURE);
+    await page.locator('#stPop').tap();
+    const dialog = page.getByRole('dialog');
+    assert.match(await dialog.innerText(), /Village.*Town \(1,000 residents\).*Culture\s+8.*Public Art.*Street Sculpture.*Unlocked.*Fountain.*Locked/is);
+    await page.keyboard.press('Escape');
+    await page.locator('#btnMenu').tap();
+    await page.getByRole('button', { name: 'Encyclopedia' }).tap();
+    await dialog.locator('[data-go="category/effects"]').tap();
+    assert.match(await dialog.locator('[data-go="effects/lofts"]').innerText(), /Smokestack Lofts.*Seen/s);
+    assert.doesNotMatch(await dialog.locator('[data-go="effects/riot"]').innerText(), /Riots/);
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (window as GameWindow).tilebury.newCity({
+      name: 'New', size: 'small', style: 'island', relief: 'flat', seed: 243, mode: 'sandbox',
+    }));
+    assert.equal(await tool(), 'inspect');
+    await build.tap();
+    assert.equal(await shelf.inputValue(), 'parks');
+    assert.equal(await tool(), 'park');
+    await shelf.focus();
+    await page.keyboard.press('End');
+    assert.equal(await shelf.inputValue(), 'public_art');
+    assert.ok(await sculpture.isDisabled());
+    await page.keyboard.press('Escape');
+    assert.ok(await menu.isHidden());
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
 test('touch and pen can read and dismiss a card without buying it; mouse placement still takes one click', async () => {
   const site = await serveGame(), browser = await launch();
   try {
@@ -152,7 +231,7 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
     const balance = () => page.evaluate(() => (window as GameWindow).tilebury.town.funds);
     await page.locator('.rci[data-group="industry"]').tap();
     assert.ok(await menu.isHidden());
-    assert.match(await page.getByRole('dialog').innerText(), /Factory jobs.*Guide only/s);
+    assert.match(await page.getByRole('dialog').innerText(), /Industrial jobs.*Guide only/s);
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
     assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.tool), 'inspect');
     await build.tap();
@@ -216,6 +295,7 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
       assert.ok(await cardFits(), `Homes card at ${width}x${height}`);
       if (width <= 640) await menu.getByRole('tab', { name: 'Services' }).tap();
       else await page.locator('.cat[data-group="services"]').tap();
+      await menu.getByRole('combobox', { name: 'Services' }).selectOption('safety');
       await menu.locator('[data-tool="police"]').tap();
       assert.ok(await cardFits(), `Police card at ${width}x${height}`);
       await page.keyboard.press('Escape');

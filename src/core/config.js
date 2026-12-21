@@ -81,6 +81,7 @@ export const TOOL_GROUPS = CATEGORIES
 
 // Economy and pacing.
 export const ROAD_COST = 10;
+export const FLEET_HALF_LENGTH = Object.freeze({ bus: 0.31, ambulance: 0.21, freight: 0.31 });
 export const BRIDGE_COST = 40;
 export const TERRAFORM_COST = 20;    // per corner step of ground moved
 export const START_FUNDS = 30000;

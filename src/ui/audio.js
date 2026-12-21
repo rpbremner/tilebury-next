@@ -4,7 +4,7 @@ import { lockText } from '../core/catalog.ts';
 
 // Background music, played in this order. The files are as mastered (about -15 LUFS, close to the
 // level Spotify plays at), which is the music at 100% volume; the default is 50%, 10 dB lower.
-const STUDIO = 'Each sheep farm that becomes a Music Production Studio unlocks the next song. Trading for music gear makes a Studio more likely.';
+const STUDIO = 'Each Sheep Farm that becomes a Music Production Studio unlocks the next locked song. A spot on a map earns only one, even if rebuilt. Trading for music gear makes a Studio more likely.';
 /** @type {{id: string, name: string, genre: string, src: string, unlock?: string}[]} */
 export const MUSIC_TRACKS = [
   { id: 'meditative-drift', name: 'Meditative Drift', genre: 'Ambient electronic', src: 'music/meditative-drift.mp3' },

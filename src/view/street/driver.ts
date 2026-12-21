@@ -68,6 +68,7 @@ export class StreetDriver implements StreetHost {
   private world?: Town['world'];
   private version = -1;
   private tick = -1;
+  private smokeVersion = -1;
   private figures?: Town['sim']['figures'];
   private history?: District[];
   private readonly districts = new Map<number, District>();
@@ -138,7 +139,8 @@ export class StreetDriver implements StreetHost {
     const { town } = this.game, { sim, world, street } = town;
     const edited = world !== this.world || world.version !== this.version;
     let changed = edited || this.time >= this.expires;
-    if (!changed && rot === this.rot && this.tick === sim.tick && this.figures === sim.figures &&
+    const freshSmoke = this.smokeVersion !== sim.smokeVersion;
+    if (!changed && !freshSmoke && rot === this.rot && this.tick === sim.tick && this.figures === sim.figures &&
         this.history === street.blocks) return;
     if (this.history !== street.blocks) {
       this.history = street.blocks;
@@ -147,6 +149,12 @@ export class StreetDriver implements StreetHost {
       changed = true;
     }
     if (edited) this.survey(town);
+    if (!edited && freshSmoke) {
+      for (const block of this.blocks) for (const roof of block.candidates) {
+        roof.poll = Math.min(1, sim.maps!.poll[sim.centre(roof.home)]);
+      }
+    }
+    this.smokeVersion = sim.smokeVersion;
     this.tick = sim.tick;
     this.figures = sim.figures;
     for (const b of this.blocks) {

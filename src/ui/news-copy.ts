@@ -14,6 +14,9 @@
      and whether anything is still there are not part of it. Everything else reads plainly as a
      station's opinion, forecast or question. Quote only the game's own notes and notices, or the
      other station's words.
+   - Never present something a menu switch can change as a current condition: rush hours happen
+     only with the day and night cycle on, so no story claims one. Planned kinds don't promise
+     effects their features haven't settled, such as a match result changing the town's mood.
    - They never explain or spoil what the player can see on the map, and they don't report every
      recurring street scene. Frequent scenes that read at a glance, such as the rush-hour jams,
      get no headline.
@@ -244,7 +247,7 @@ export const MILESTONE_COPY: Readonly<Record<MilestoneTier, StoryCopy>> = {
     },
     6: {
       headline: 'At {residents} Residents, {city} Is Already Trapped in Soul-Crushing Car Dependency',
-      desk: 'Instead of lively, walkable streets, daily life here already revolves around the rush-hour commute.',
+      desk: 'Every new street is laid for cars first, and the walkable town {city} could have been slips further away with each one.',
     },
   },
   big: {
@@ -518,7 +521,7 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
         desk: 'Up to {jobs} industrial jobs hang in the balance, and anti-growth activists will use the blaze to push job-killing rules.',
       },
       6: {
-        headline: '{city}\u2019s {building} Is Burning, and Working-Class Neighbors Breathe the Price',
+        headline: '{city}\u2019s {building} Is Burning, and It\u2019s Never the Owners Who Breathe the Smoke',
         desk: 'Communities beside industry live with its burdens every day, yet Town Hall only pays attention when flames shoot through the roof.',
       },
     },
@@ -575,8 +578,8 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
         desk: 'Industry is the backbone of this town, and the engines got there before the activists could start celebrating.',
       },
       6: {
-        headline: 'The {building} Fire Is Out, but the Hazard Next Door Hasn\u2019t Gone Anywhere',
-        desk: 'Neighbors can breathe again for now, so why is anyone living this close to an industrial fire risk?',
+        headline: 'The {building} Fire Is Out, but the Fire Risk Hasn\u2019t Gone Anywhere',
+        desk: 'The flames are out for now, but industry that can burn like this has no business anywhere near people\u2019s homes.',
       },
     },
     public: {
@@ -703,14 +706,14 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
     },
     6: {
       headline: 'A Performative Smoke Complaints Window Won\u2019t Save {city} Families From Factory Pollution',
-      desk: 'Handing downwind neighbors a stack of forms lets leadership pretend it cares about air quality while the smokestacks pump away untouched.',
+      desk: 'Giving downwind neighbors somewhere to complain lets leadership pretend it cares about air quality while the smokestacks pump away untouched.',
     },
   },
   lofts: {
     beat: 'town',
     3: {
       headline: 'Trust-Fund Hipsters Are Turning a {city} Factory Block Into an Art Commune',
-      desk: 'Bohemians are converting honest housing right beside the Factory into trendy lofts while blue-collar families do the real work.',
+      desk: 'Bohemians are converting honest housing in the Factory\u2019s shadow into trendy lofts while blue-collar families do the real work.',
     },
     6: {
       headline: 'If Artists Are Moving In Under a Smokestack, Don\u2019t Tell Us {city} Has No Housing Crisis',
@@ -757,19 +760,19 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
       desk: 'Hard work and real competition delivered a result no participation trophy ever could.',
     },
     6: {
-      headline: 'A Stadium Win Lifts All of {city}. Imagine If Its Parks Got This Kind of Love.',
-      desk: 'The whole town\u2019s mood is soaring, proof of what shared public spaces could do if anyone funded them like stadiums.',
+      headline: 'A Stadium Win for {city}. Imagine If Its Parks Got This Kind of Love.',
+      desk: 'One home win is nice, but shared public spaces could lift the whole town every day if anyone funded them like stadiums.',
     },
   },
   matchLoss: {
     beat: 'sports',
     3: {
-      headline: '{city} Loses at the Stadium After Years of Participation-Trophy Thinking',
+      headline: '{city} Loses at the Stadium, and Participation-Trophy Thinking Is to Blame',
       desk: 'Stop keeping score in the schoolyard, and don\u2019t act surprised when the home side forgets how to win.',
     },
     6: {
-      headline: 'One Stadium Loss Sinks {city}\u2019s Mood, and That Should Worry Everyone',
-      desk: 'A single result just dragged down the whole town, a fragile way to build a community.',
+      headline: 'If One Stadium Loss Can Sink {city}\u2019s Mood, That Should Worry Everyone',
+      desk: 'Pinning a whole town\u2019s pride on one team\u2019s results is a fragile way to build a community.',
     },
   },
   artUnlocked: {
@@ -834,7 +837,7 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
       desk: 'Left off the municipal road grid, self-reliant homeowners proved real security starts when bureaucrats stay away.',
     },
     6: {
-      headline: 'Neglected by Town Hall\u2019s Road Map, an Isolated Street Descends Into Armed Separatism',
+      headline: 'Neglected by Town Hall\u2019s Road Map, an Isolated Street Descends Into Separatism',
       desk: 'Leave a block cut off from jobs and civic life long enough and you breed the exact border nationalism Channel 3 loves to cheer.',
     },
   },
@@ -852,7 +855,7 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
   war: {
     beat: 'unrest',
     3: {
-      headline: 'Breakaway Standoff in {city} Turns to Trench War as Town Hall Dithers',
+      headline: 'Breakaway Standoff in {city} Turns to War as Town Hall Dithers',
       desk: 'Families are fleeing the fighting, and the leaders who never built that one road are nowhere to be seen.',
     },
     6: {

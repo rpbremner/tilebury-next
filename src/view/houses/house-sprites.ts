@@ -61,14 +61,56 @@ export function houseFacingToward(d: number): number {
   return (d + 2) & 3;
 }
 
+// The order the street's doors try the sides (south, east, north, west), and the order sim.js
+// looks for a building's roads (north, south, west, east).
+const DOOR_ORDER: readonly number[] = [2, 1, 0, 3];
+const NET_ORDER: readonly number[] = [0, 2, 3, 1];
+
 // Chooses road-facing orientation for a 1x1 house at (x, y), preferring south and east (the two
 // sides facing the default camera), then north and west, the order the street's doors use (so
 // artists leave a loft by its front door), and 0 when roadless.
 export function houseRoadFacing(x: number, y: number, isRoad: (tx: number, ty: number) => boolean): number {
-  for (const d of [2, 1, 0, 3]) {
+  for (let k = 0; k < 4; k++) {
+    const d = DOOR_ORDER[k];
     if (isRoad(x + DIRS[d][0], y + DIRS[d][1])) return houseFacingToward(d);
   }
   return 0;
+}
+
+// The road networks as the simulation labels them (Sim.comp per tile, Sim.compSize per network).
+export interface RoadNetworks {
+  readonly comp: ArrayLike<number> | null;
+  readonly compSize?: ArrayLike<number>;
+}
+
+// The network the simulation assigns a 1x1 lot at (x, y): the largest beside it, ties to the first
+// in sim.js's order. -1 without a road beside it or without the networks.
+export function houseNetwork(x: number, y: number, n: number, isRoad: (tx: number, ty: number) => boolean, nets: RoadNetworks): number {
+  const comp = nets.comp, sizes = nets.compSize;
+  if (!comp || !sizes) return -1;
+  let best = -1;
+  for (let k = 0; k < 4; k++) {
+    const d = NET_ORDER[k], tx = x + DIRS[d][0], ty = y + DIRS[d][1];
+    if (!isRoad(tx, ty)) continue;
+    const net = comp[ty * n + tx];
+    if (net >= 0 && (best < 0 || sizes[net] > sizes[best])) best = net;
+  }
+  return best;
+}
+
+// The front of a House on network `net`: toward a street of that network when it has one (a
+// disconnected stub beside it is not where its people come and go), in the order the street's
+// doors use; otherwise toward any street, then 0.
+export function houseNetworkFacing(x: number, y: number, n: number, net: number, isRoad: (tx: number, ty: number) => boolean,
+  nets: RoadNetworks | null): number {
+  const comp = nets?.comp;
+  if (comp && net >= 0) {
+    for (let k = 0; k < 4; k++) {
+      const d = DOOR_ORDER[k], tx = x + DIRS[d][0], ty = y + DIRS[d][1];
+      if (isRoad(tx, ty) && comp[ty * n + tx] === net) return houseFacingToward(d);
+    }
+  }
+  return houseRoadFacing(x, y, isRoad);
 }
 
 export function houseLook(variant: number, level: HouseArtLevel = 1, facing = 0, stage = 0): number {
@@ -155,11 +197,13 @@ export interface HouseSite {
   readonly y: number;
   readonly size: number;
   readonly variant: number;
+  readonly comp?: number;   // its road network (Building.comp), when the simulation has assigned one
   readonly house?: { readonly level: number };
 }
 
 export interface HouseWorldView {
   readonly version: number;
+  readonly n?: number;
   readonly buildings: ReadonlyMap<number, HouseSite>;
   hasRoad(x: number, y: number): boolean;
 }
@@ -187,6 +231,8 @@ export interface HouseGameHost {
   readonly world: HouseWorldView;
   readonly clock?: number;
   readonly particles?: { burst(b: HouseSite, count: number): void };
+  // The simulation's road networks (the game's sim). Without them a House faces any street.
+  readonly sim?: RoadNetworks;
 }
 
 interface TrackedHouse {
@@ -245,6 +291,16 @@ export class HouseDriver {
     return clock ?? this.host?.clock ?? this.lastClock;
   }
 
+  // Toward the street the town assigns the House (Building.comp), or for a ghost, the one it
+  // would assign, so the placed House, its ghost and its artists' front door agree.
+  private facing(world: HouseWorldView, x: number, y: number, comp: number | undefined,
+    isRoad: (tx: number, ty: number) => boolean): number {
+    const nets = this.host?.sim ?? null, n = world.n;
+    if (!nets?.comp || n === undefined) return houseRoadFacing(x, y, isRoad);
+    const net = comp ?? houseNetwork(x, y, n, isRoad, nets);
+    return houseNetworkFacing(x, y, n, net, isRoad, nets);
+  }
+
   private sync(clock?: number): void {
     const c = this.nowClock(clock);
     this.lastClock = c;
@@ -269,7 +325,7 @@ export class HouseDriver {
     const isRoad = (x: number, y: number) => world.hasRoad(x, y);
     for (const b of world.buildings.values()) {
       if (b.type !== BT.HOUSE) continue;
-      const facing = this.faceRoads ? houseRoadFacing(b.x, b.y, isRoad) : 0;
+      const facing = this.faceRoads ? this.facing(world, b.x, b.y, b.comp, isRoad) : 0;
       const stage = this.varyWindows ? ((b.x * 73 + b.y * 31) & 3) : 0;
       const level = clampHouseLevel(b.house?.level ?? 1);
       const look = houseLookFor(b, { facing, stage, variantCount: this.variantCount });
@@ -332,7 +388,7 @@ export class HouseDriver {
   ghostLook(type: number, x: number, y: number, variant: number): number {
     if (type !== BT.HOUSE) return 0;
     const world = this.worldProvider();
-    const facing = this.faceRoads ? houseRoadFacing(x, y, (tx, ty) => world.hasRoad(tx, ty)) : 0;
+    const facing = this.faceRoads ? this.facing(world, x, y, undefined, (tx, ty) => world.hasRoad(tx, ty)) : 0;
     return houseLookFor({ variant }, { facing, stage: 0, variantCount: this.variantCount });
   }
 
