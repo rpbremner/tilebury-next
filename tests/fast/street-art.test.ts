@@ -19,9 +19,9 @@ import {
   personLook, tomatoLook, trashFireLook, truckLook,
 } from '../../src/view/street/looks.ts';
 import {
-  COSTUMES, ItemPool, LOOK_STREET, RIOT_ROLES, ROLE, StreetArt, THING, TILT_MAX, complaintsTreatment, duskAlpha,
+  COSTUMES, ItemPool, LOOK_STREET, MUSTARD_SECONDS, RIOT_ROLES, ROLE, StreetArt, THING, TILT_MAX, WIND, complaintsTreatment, duskAlpha,
   furnaceTreatment, headingFacing, loftTreatment, marchingCrowd, millingCrowd, paintStreetSprite, samplePlume,
-  streetSpriteHeight, walkPose, type Plume, type StreetItem,
+  streetSpriteHeight, walkPose, type Plume, type Puff, type StreetItem,
 } from '../../src/view/street/index.ts';
 import { marketStreet, use } from './lib/towns.ts';
 
@@ -328,6 +328,30 @@ test('the drifting smoke settles over the exposed roofs, turns mustard after a t
       assert.ok(Math.abs(first + second * (1 - first) - alpha) < 1e-9, `night ${night} alpha ${alpha}`);
     }
   }
+});
+
+test('the mustard after a tip is a brief puff, no bigger or thicker than the smoke it replaces', () => {
+  const plume: Plume = {
+    x: 10, y: 10, z: 2.6,
+    roofs: [{ x: 13.5, y: 10.5, z: 0.7, poll: 0.8, distance: Math.hypot(3.5, 0.5) }, { x: 9.5, y: 15.5, z: 0.7, poll: 0.3, distance: Math.hypot(0.5, 5.5) }],
+  };
+  const plain: Puff[] = [], dyed: Puff[] = [], longest = Math.hypot(0.5, 5.5) / WIND;
+  let mustard = 0, last = -1;
+  for (let since = 0; since < 30; since += 0.05) {
+    const n = samplePlume(plume, 40 + since, -1, 1e9, plain);
+    assert.equal(samplePlume(plume, 40 + since, since, 1e9, dyed), n);
+    for (let k = 0; k < n; k++) {
+      const p = plain[k], d = dyed[k];
+      assert.deepEqual([d.x, d.y, d.z, d.radius], [p.x, p.y, p.z, p.radius], 'the same parcel, the same size');
+      if (!d.mustard) continue;
+      mustard++;
+      last = since;
+      assert.ok(d.alpha <= p.alpha, `a mustard parcel at ${since.toFixed(2)} s is thinner than the smoke`);
+    }
+  }
+  // Parcels leave the stack as mustard for under two seconds, then drift at most the longest stream.
+  assert.ok(mustard > 20, `${mustard} mustard parcels`);
+  assert.ok(last < MUSTARD_SECONDS + longest && MUSTARD_SECONDS < 2, `mustard until ${last.toFixed(2)} s`);
 });
 
 test('a riot gathers round its site, chants in time and is the same at the same moment', () => {

@@ -15,13 +15,21 @@
      scaleY   vertical scale about the anchor as a building grows into place
    A slice also has an inclusive range of half-tile screen columns and two outside-edge flags.
    Effects have a position, depth, alpha and a radius in tiles instead of a sprite. Street lights
-   go under the whole scene at depth -1. No record points back to a building, car or particle. */
+   go under the whole scene at depth -1. No record points back to a building, car or particle.
+
+   A wash follows the sprite or slice it covers and has the same fields, plus a tint: a data
+   view's color (an index into Silhouettes.colors) laid over that sprite's own shape at the wash's
+   alpha, so that it sorts and clips with what it covers. The happiness view washes each home. */
 import { LIGHT_DAY, LOOK_BUILDING, lookFamily, viewSprite } from '../core/look.ts';
 import { clamp, mixRgb, rgbCss } from '../core/util.js';
-import { NIGHT_RGB } from './sprites.js';
+import { NIGHT_RGB, makeCanvas } from './sprites.js';
 
-export const SPRITE = 1, SLICE = 2, GLOW = 3, FLAME = 4, DUST = 5, SOOT = 6, SMOKE = 7;
+export const SPRITE = 1, SLICE = 2, GLOW = 3, FLAME = 4, DUST = 5, SOOT = 6, SMOKE = 7, WASH = 8;
 export const LEFT_EDGE = 1, RIGHT_EDGE = 2;
+const SLICED = 4;   // on a wash: the record it covers is a slice
+// How strongly a data view's wash colors what it covers: enough to read its color over any art,
+// while the art shows through.
+export const WASH_ALPHA = 0.7;
 type Effect = typeof GLOW | typeof FLAME | typeof DUST | typeof SOOT | typeof SMOKE;
 
 // Placement, farm reveals and House promotions share the same pop-in.
@@ -46,6 +54,7 @@ export class FrameList {
   c1 = new Int32Array(0);
   edges = new Uint8Array(0);
   radius = new Float64Array(0);
+  tint = new Uint8Array(0);
 
   constructor(capacity = 1024) { this.reserve(capacity); }
 
@@ -88,6 +97,20 @@ export class FrameList {
     this.radius[i] = radius;
   }
 
+  // A wash of color `tint` at `alpha` over the sprite or slice just added.
+  wash(tint: number, alpha: number): void {
+    const j = this.count - 1, under = j >= 0 ? this.kind[j] : 0;
+    if (under !== SPRITE && under !== SLICE) throw new Error('a wash must follow a sprite or slice');
+    const i = this.add(WASH, this.a[j], this.b[j], this.z[j], this.depth[j], alpha);
+    this.key[i] = this.key[j];
+    this.light[i] = this.light[j];
+    this.scaleY[i] = this.scaleY[j];
+    this.c0[i] = this.c0[j];
+    this.c1[i] = this.c1[j];
+    this.edges[i] = under === SLICE ? this.edges[j] | SLICED : 0;
+    this.tint[i] = tint;
+  }
+
   // Makes room for n records, keeping those already added.
   reserve(n: number): void {
     if (n <= this.kind.length) return;
@@ -104,12 +127,19 @@ export class FrameList {
     this.c1 = copied(this.c1, new Int32Array(n));
     this.edges = copied(this.edges, new Uint8Array(n));
     this.radius = copied(this.radius, new Float64Array(n));
+    this.tint = copied(this.tint, new Uint8Array(n));
   }
 }
 
 function copied<T extends { set(from: ArrayLike<number>): void }>(from: T & ArrayLike<number>, to: T): T {
   to.set(from);
   return to;
+}
+
+// Whether record i is drawn as a slice of its sprite: a slice, or a wash over one.
+function sliced(list: FrameList, i: number): boolean {
+  const kind = list.kind[i];
+  return kind === SLICE || (kind === WASH && (list.edges[i] & SLICED) !== 0);
 }
 
 // Dimensions in source pixels, including the padding around the artwork.
@@ -131,6 +161,36 @@ export interface Context2D {
 // CSS pixels.
 export interface View { readonly ox: number; readonly oy: number; readonly hw: number; readonly hq: number; readonly zk: number }
 
+// Sprites' shapes filled with one color each, for washes: colors[tint] is [r, g, b] (0-255).
+export interface Silhouettes {
+  readonly colors: readonly (readonly number[])[];
+  get(image: SpriteImage, tint: number): SpriteImage;
+}
+
+// Silhouettes painted the first time Canvas needs them and kept with the sprite's own image, so
+// that they go when the sprite cache lets go of it.
+export class PaintedSilhouettes implements Silhouettes {
+  readonly colors: readonly (readonly number[])[];
+  private readonly painted = new WeakMap<SpriteImage, SpriteImage[]>();
+
+  constructor(colors: readonly (readonly number[])[]) { this.colors = colors; }
+
+  get(image: SpriteImage, tint: number): SpriteImage {
+    let row = this.painted.get(image);
+    if (!row) this.painted.set(image, row = []);
+    return row[tint] ??= this.paint(image, tint);
+  }
+
+  private paint(image: SpriteImage, tint: number): SpriteImage {
+    const canvas = makeCanvas(image.width, image.height), g = canvas.getContext('2d')!;
+    g.drawImage(image as unknown as CanvasImageSource, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = rgbCss(this.colors[tint]);
+    g.fillRect(0, 0, image.width, image.height);
+    return canvas;
+  }
+}
+
 export class CanvasBackend {
   ctx: Context2D | null = null;
   sprites: SpriteSource | null = null;
@@ -146,15 +206,18 @@ export class CanvasBackend {
   drawn = 0;
   private readonly glow: SpriteImage;
   private readonly flame: SpriteImage;
+  // Washes are drawn only with silhouettes to draw them with.
+  readonly silhouettes: Silhouettes | null;
   private readonly box = { x: 0, y: 0, w: 0, h: 0, sx: 0, sw: 0 };
   private readonly puff = { x: 0, y: 0, r: 0 };
   private mix = -1;
   private readonly colors: number[][] = [];
   private readonly styles: string[] = [];
 
-  constructor(glow: SpriteImage, flame: SpriteImage) {
+  constructor(glow: SpriteImage, flame: SpriteImage, silhouettes: Silhouettes | null = null) {
     this.glow = glow;
     this.flame = flame;
+    this.silhouettes = silhouettes;
   }
 
   // Starts a frame, drawn on ctx with view on a w × h (CSS pixels) screen. Sprites come from the
@@ -205,6 +268,10 @@ export class CanvasBackend {
         i = this.drawGlows(list, i) - 1;
         continue;
       }
+      if (kind === WASH) {
+        this.drawWash(list, i);
+        continue;
+      }
       if (kind !== SPRITE && kind !== SLICE) {
         this.drawParticle(list, i);
         continue;
@@ -225,7 +292,7 @@ export class CanvasBackend {
     if (dx > this.w || dy > this.h || dx + dw < 0 || dy + dh < 0) return null;
     const box = this.box;
     box.y = dy; box.h = dh;
-    if (list && list.kind[i] === SLICE) {
+    if (list && sliced(list, i)) {
       // Only shared edges snap to device pixels. The outside edges keep the art's padding.
       const d = this.dpr;
       const left = list.edges[i] & LEFT_EDGE ? -Infinity : Math.round((v.ox + list.c0[i] * v.hw) * d) / d;
@@ -248,6 +315,19 @@ export class CanvasBackend {
     if (list && list.kind[i] === SLICE) ctx.drawImage(s.canvas, r.sx, 0, r.sw, s.canvas.height, r.x, r.y, r.w, r.h);
     else ctx.drawImage(s.canvas, r.x, r.y, r.w, r.h);
     if (alpha !== 1) ctx.globalAlpha = 1;
+  }
+
+  // A wash in the shape of the sprite drawn under it: the day sprite's, or the dark one's at night.
+  private drawWash(list: FrameList, i: number): void {
+    if (!this.silhouettes) return;
+    const s = this.sprites!.get(viewSprite(list.key[i], this.day ? LIGHT_DAY : list.light[i]), this.bucket);
+    const ctx = this.ctx!, r = this.project(s, list.a[i], list.b[i], list.z[i], list, i);
+    if (!r) return;
+    const shape = this.silhouettes.get(s.canvas, list.tint[i]);
+    ctx.globalAlpha = list.alpha[i];
+    if (list.edges[i] & SLICED) ctx.drawImage(shape, r.sx, 0, r.sw, shape.height, r.x, r.y, r.w, r.h);
+    else ctx.drawImage(shape, r.x, r.y, r.w, r.h);
+    ctx.globalAlpha = 1;
   }
 
   // Keep consecutive street lights in one additive pass.

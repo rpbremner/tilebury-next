@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { BT } from '../../src/core/config.js';
 import { LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, decoLook, makeLook, viewKey, viewSprite } from '../../src/core/look.ts';
 import {
-  CanvasBackend, FrameList, SPRITE, LEFT_EDGE, RIGHT_EDGE, GLOW, FLAME, DUST, SOOT, SMOKE,
-  type Context2D, type Sprite, type SpriteImage, type View,
+  CanvasBackend, FrameList, SPRITE, SLICE, WASH, LEFT_EDGE, RIGHT_EDGE, GLOW, FLAME, DUST, SOOT, SMOKE,
+  type Context2D, type Silhouettes, type Sprite, type SpriteImage, type View,
 } from '../../src/view/frame.ts';
 
 // Sprites that know their key, all 40 by 50 pixels with the anchor at (20, 35).
@@ -55,7 +55,7 @@ test('a frame list keeps its records, and its storage from frame to frame', () =
     // It grew to hold the first frame, from no room at all and keeping the records it had, and
     // later frames use the same arrays.
     const arrays = [list.kind, list.key, list.light, list.depth, list.a, list.b, list.z, list.alpha,
-      list.scaleY, list.c0, list.c1, list.edges, list.radius];
+      list.scaleY, list.c0, list.c1, list.edges, list.radius, list.tint];
     if (frame > 0) arrays.forEach((arr, k) => assert.equal(arr, storage[k], `array ${k} kept`));
     storage = arrays;
   }
@@ -150,4 +150,52 @@ test('glows and flames blend additively without tinting the sprites or puffs aft
   assert.equal(ctx.drawn[0].dw, 38);
   assert.equal(ctx.globalAlpha, 1);
   assert.equal(ctx.globalCompositeOperation, 'source-over');
+});
+
+test('a wash covers the sprite or slice before it in that sprite\'s shape, color and place, by day and night', () => {
+  const list = new FrameList(1), ctx = new Recorder();
+  // Each silhouette is known by its sprite's key and its tint.
+  const shapes: Silhouettes = {
+    colors: [[200, 60, 60], [50, 160, 200]],
+    get: (image, tint) => ({ key: 1000 * tint + (image as FakeImage).key, width: image.width, height: image.height }) as FakeImage,
+  };
+  assert.throws(() => list.wash(0, 0.7), /follow a sprite or slice/);
+  list.sprite(HOUSE, LIGHT_LIT, 4, 1, 0.42, 5, 1, 0.5);
+  list.wash(1, 0.7);
+  list.slice(HOUSE, LIGHT_LIT, 0, 0, 0, 1, 1, -2, -2, LEFT_EDGE);
+  list.wash(0, 0.7);
+  list.sprite(TREE, LIGHT_DARK, 3, 1, 0.12, 6, 1);
+  assert.deepEqual([...list.kind.subarray(0, list.count)], [SPRITE, WASH, SLICE, WASH, SPRITE]);
+  for (const i of [1, 3]) {
+    for (const field of ['key', 'light', 'a', 'b', 'z', 'depth', 'scaleY', 'c0', 'c1'] as const) {
+      assert.equal(list[field][i], list[field][i - 1], `${field} of the wash at ${i}`);
+    }
+  }
+  assert.deepEqual([list.tint[1], list.tint[3], list.alpha[1], list.alpha[3]], [1, 0, 0.7, 0.7]);
+  const lights = new FrameList(1);
+  lights.effect(GLOW, 0, 0, 0, -1, 1, 1);
+  assert.throws(() => lights.wash(0, 1), /follow a sprite or slice/);
+  const draws = (night: number, silhouettes: Silhouettes | null) => {
+    const out = new CanvasBackend(glow, flame, silhouettes);
+    ctx.drawn.length = ctx.crops.length = 0;
+    out.begin(ctx, sprites, { ...VIEW, hw: 8.25 }, 800, 600, 32, 1, night, 1.5);
+    out.flush(list);
+    assert.equal(ctx.globalAlpha, 1, 'opacity put back');
+    return { drawn: ctx.drawn.map(d => ({ ...d })), crops: ctx.crops.map(c => [...c]) };
+  };
+  // By day: each wash lands exactly on what it covers, cropped as its slice is, at its own alpha.
+  const day = draws(0, shapes);
+  assert.deepEqual(day.drawn.map(d => d.key), [
+    viewSprite(HOUSE, LIGHT_DAY), 1000 + viewSprite(HOUSE, LIGHT_DAY), viewSprite(HOUSE, LIGHT_DAY), viewSprite(HOUSE, LIGHT_DAY), viewSprite(TREE, LIGHT_DAY),
+  ]);
+  for (const [wash, under] of [[1, 0], [3, 2]]) {
+    const { key: _w, alpha, ...box } = day.drawn[wash], { key: _u, alpha: _a, ...covered } = day.drawn[under];
+    assert.deepEqual(box, covered);
+    assert.equal(alpha, 0.7);
+  }
+  assert.deepEqual(day.crops[0], day.crops[1], 'the slice\'s wash keeps its crop');
+  // At night only the dark sprite is drawn, and the wash takes its shape.
+  assert.deepEqual(draws(1, shapes).drawn.map(d => d.key).slice(0, 2), [viewSprite(HOUSE, LIGHT_LIT), 1000 + viewSprite(HOUSE, LIGHT_LIT)]);
+  // A back end without silhouettes leaves washes out.
+  assert.deepEqual(draws(0, null).drawn.map(d => d.key), [viewSprite(HOUSE, LIGHT_DAY), viewSprite(HOUSE, LIGHT_DAY), viewSprite(TREE, LIGHT_DAY)]);
 });

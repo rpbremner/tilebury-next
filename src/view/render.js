@@ -8,7 +8,8 @@
    sprites go in depth order, diagonal by diagonal: buildings wider than one tile are cut into
    half-tile columns, each drawn at the depth of the front-most footprint tile in that column, so
    any footprint size sorts correctly against its neighbours. Bridge railings are sprites too, on
-   either side of the cars (bridges.ts). Overlays and previews go last. */
+   either side of the cars (bridges.ts). Overlays and previews go last, except the happiness
+   view's wash, which goes with each home (washOf). */
 import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgbCss, rotRectX, rotRectY, rotX, rotY, scaleRgb, unrotX, unrotY } from '../core/util.js';
 import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from '../core/config.js';
 import { DIRS } from '../core/world.js';
@@ -16,7 +17,7 @@ import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
 import { FACE_LEFT, FACE_RIGHT, FACE_TOP, NIGHT_MIX, NIGHT_RGB, PARK_LAWN, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
 import { SpriteCache, pickBucket } from './sprite-cache.ts';
 import { MAX_BUILDING_HEIGHT } from './building-geometry.ts';
-import { CanvasBackend, FrameList, GLOW } from './frame.ts';
+import { CanvasBackend, FrameList, GLOW, PaintedSilhouettes } from './frame.ts';
 import { WebGLScene } from './webgl-sprites.ts';
 import { GROUND_TILE } from './webgl-layers.ts';
 import { Scene } from './scene.ts';
@@ -69,6 +70,9 @@ export const OVERLAY_PALETTES = {
 OVERLAY_PALETTES.traffic = OVERLAY_PALETTES.bad;
 OVERLAY_PALETTES.crime = OVERLAY_PALETTES.bad;
 OVERLAY_PALETTES.smoke = OVERLAY_PALETTES.bad;
+// The happiness view also washes each home in the legend's colors (the palette without its
+// alpha), since the home covers the ground's tint under it (see washOf).
+const WASH_COLORS = OVERLAY_PALETTES.good.map(c => c.slice(c.indexOf('(') + 1).split(',').slice(0, 3).map(Number));
 const MIN_ZOOM = 10, MAX_ZOOM = 150;
 // Sunlight in view space (from the left of the screen, high up), for shading slopes.
 const SUN_DIR = [-0.5 / 1.1874, 0.4 / 1.1874, 1 / 1.1874];
@@ -99,7 +103,7 @@ export class Renderer {
     this.wtileOf = (a, b) => this.wtile(a, b);
     this.frameList = new FrameList();
     const glow = makeGlowSprite(), flame = makeFlameSprite();
-    this.backend = new CanvasBackend(glow, flame);
+    this.backend = new CanvasBackend(glow, flame, new PaintedSilhouettes(WASH_COLORS));
     this.noRoadIcon = makeNoRoadIcon();
     this.fireIcon = makeFireIcon();
     this.webgl = new URLSearchParams(window.location.search).get('renderer') === 'canvas'
@@ -141,6 +145,7 @@ export class Renderer {
     this.stars = Array.from({ length: 150 }, () => [rnd(), rnd() * 0.75, rnd() * 6.28, 0.6 + rnd()]);
     this.lastEvict = 0;
     this.hideOverlays = false;
+    this.washing = false;         // whether this frame washes homes in their happiness (washOf)
     this.resize();
   }
 
@@ -390,6 +395,7 @@ export class Renderer {
       if (night > 0.05) this.drawStreetLights(night);
     }
     this.syncMarks();
+    this.washing = !this.hideOverlays && game.overlay === 'happy';
     this.drawObjects(r, night);
     // Nothing is consumed until the entire GL frame is ready. Canvas can
     // therefore replay the same list, even after a loss during submission.
@@ -1515,7 +1521,8 @@ export class Renderer {
   // Data views (traffic, crime, services) tint the ground under the city. Like the ground, the tint
   // is kept in image tiles (see drawGround), which are drawn again a few a frame when the values
   // change: police and fire cover change every 8 ticks and crime every 4, and no tile is drawn
-  // more than four times a second. While the zoom changes, the tiles are shown scaled.
+  // more than four times a second. While the zoom changes, the tiles are shown scaled. Homes
+  // cover their own tiles, so the happiness view washes the homes themselves too (washOf).
   drawOverlay(gpu) {
     const game = this.game, mode = game.overlay, sim = game.sim, world = game.world;
     let c = this.overlayTiles;
@@ -1596,6 +1603,15 @@ export class Renderer {
     t.version = game.world.version;
     t.maps = sim.maps;
     t.built = now;
+  }
+
+  // The happiness view's wash over building b (see the scene walk): a home's happiness now, in
+  // the color its ground tile gets (sim.overlayValue), so it follows each tick, a paused edit and a
+  // squirrel visit at once. -1 for anything else or with the view off.
+  washOf(b) {
+    if (!this.washing || BUILDINGS[b.type].kind !== 'res') return -1;
+    const happy = clamp(this.game.sim.happiness(b) / 100, 0, 0.999);
+    return Math.floor(happy * WASH_COLORS.length);
   }
 
   // ---- Marked homes ------------------------------------------------------------------------

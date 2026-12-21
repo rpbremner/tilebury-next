@@ -15,9 +15,9 @@
      playtest's Street.items) and plumes (smoke.ts) into frame records each frame: Karens with
      forms, one with the stained sheet, neighbors walking home, hippie artists, the dump truck
      (load, tilt, beacon), flying forms, the clothesline, the furnace's heat, a move-in's dust,
-     drifting smoke and the mustard cloud over the exposed homes, and rioters (crowd.ts lays out
-     a gathered crowd or a march, with fists, torches, pitchforks, placards, tomatoes and a
-     burning trash can).
+     drifting smoke over the exposed homes with a brief mustard puff after a tip, and rioters
+     (crowd.ts lays out a gathered crowd or a march, with fists, torches, pitchforks, placards,
+     tomatoes and a burning trash can).
    - Match days (match-day.ts): fans in the club's red and white scarves get out of the cars that
      brought them, walk to the turnstiles, wait outside the shops hosting them and leave at full
      time, scarves up after a win and heads down after a loss. The Stadium's own stands, players
@@ -55,7 +55,7 @@ export { LOOK_STREET, ROLE, THING, RIOT_ROLES, COSTUMES, TILT_MAX, NIGHT_TINTS, 
   type Role } from './looks.ts';
 export { ItemPool, type StreetItem, type StreetKind } from './items.ts';
 export { StreetArt, type StreetHost, type StreetFrame } from './street-art.ts';
-export { samplePlume, duskAlpha, WIND, type Plume, type PlumeRoof, type Puff } from './smoke.ts';
+export { samplePlume, duskAlpha, WIND, MUSTARD_SECONDS, type Plume, type PlumeRoof, type Puff } from './smoke.ts';
 export { millingCrowd, marchingCrowd, CHANT, type CrowdSpec, type PathLike } from './crowd.ts';
 export { MatchDayFans, EXODUS, MAX_SHOPPERS } from './match-day.ts';
 export { SquirrelScene, SQUIRRELS } from './squirrel-visit.ts';

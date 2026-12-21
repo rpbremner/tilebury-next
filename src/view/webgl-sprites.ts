@@ -1,7 +1,7 @@
 // Present an entire opaque frame at once. The visible canvas stays available
 // for screenshots and complete fallback frames.
 import { LIGHT_DAY, viewSprite } from '../core/look.ts';
-import { FLAME, GLOW as STREET_LIGHT, SLICE, SPRITE, type CanvasBackend, type FrameList } from './frame.ts';
+import { FLAME, GLOW as STREET_LIGHT, SLICE, SPRITE, WASH, type CanvasBackend, type FrameList } from './frame.ts';
 import { SpriteAtlas } from './sprite-atlas.ts';
 import type { SpriteCache } from './sprite-cache.ts';
 import { FIRE, GLFailure, GLOW, LAYERS, PUFF, STRIDE, WebGLLayers, check, required, type Art } from './webgl-layers.ts';
@@ -45,6 +45,9 @@ void main() {
       // Canvas draws night OVER day, not a linear mix. Both are premultiplied.
       vec4 top = texture(atlas, vec3((dark.xy + p) * texel, dark.z)) * dark.a;
       color = top + color * (1. - top.a);
+    } else if (dark.a < 0.) {
+      // A wash: the sprite's own shape in one color.
+      color = vec4(dark.rgb, 1.) * color.a;
     }
   }
 }`;
@@ -274,6 +277,19 @@ class Batch {
           a[end + 12] = dark.x; a[end + 13] = dark.y; a[end + 14] = dark.layer;
           a[end + 15] = frame.darkAlpha(key, alpha);
         } else a[end + 15] = 0;
+      } else if (kind === WASH) {
+        // The image the sprite under it shows first: day, or dark at night (as Canvas does).
+        const key = list.key[i], shape = atlas.measure(key), colors = frame.silhouettes?.colors;
+        if (!colors) continue;
+        const box = frame.project(shape, list.a[i], list.b[i], list.z[i], list, i);
+        if (!box) continue;
+        const image = atlas.get(viewSprite(key, frame.day ? LIGHT_DAY : list.light[i]));
+        if (!image) continue;
+        const color = colors[list.tint[i]];
+        a[end] = box.x; a[end + 1] = box.y; a[end + 2] = box.w; a[end + 3] = box.h;
+        a[end + 4] = box.sx; a[end + 5] = box.sw; a[end + 6] = shape.canvas.width; a[end + 7] = shape.canvas.height;
+        a[end + 8] = image.x; a[end + 9] = image.y; a[end + 10] = image.layer; a[end + 11] = alpha;
+        a[end + 12] = color[0] / 255; a[end + 13] = color[1] / 255; a[end + 14] = color[2] / 255; a[end + 15] = -1;
       } else if (kind === STREET_LIGHT) {
         const box = frame.glowRect(list, i);
         a[end] = box.x; a[end + 1] = box.y; a[end + 2] = box.w; a[end + 3] = box.h;
