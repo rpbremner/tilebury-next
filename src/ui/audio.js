@@ -34,12 +34,18 @@ export function volumeGain(percent) {
   return Math.pow(clamp(p, 0, 100) / 100, 1.66);
 }
 
+// After these sounds, and after each news sting, the sting stays quiet for this many seconds: a
+// story that brought its own alarm, fanfare, collapse or lab drone never gets a second sound, and a
+// burst of stories at high speed never turns into a chime.
+const NEWS_QUIET = { alarm: 3, milestone: 2.5, collapse: 2.5, lab: 3, news: 6 };
+
 export class Sfx {
   constructor() {
     this.ac = null;
     this.out = null;
     this.enabled = true;
     this.volume = 1;
+    this.quietUntil = 0;   // performance.now() seconds; see NEWS_QUIET
   }
 
   // Browsers let audio start only once the player has clicked, tapped or pressed a key on the
@@ -104,6 +110,9 @@ export class Sfx {
     if (!this.enabled) return;
     const ac = this.ensure();
     if (!ac) return;
+    const now = performance.now() / 1000;
+    if (name === 'news' && now < this.quietUntil) return;
+    if (Object.hasOwn(NEWS_QUIET, name)) this.quietUntil = Math.max(this.quietUntil, now + NEWS_QUIET[name]);
     switch (name) {
       case 'place':
         this.tone(440, 0.09, 'triangle', 0.5, 660);
@@ -142,6 +151,14 @@ export class Sfx {
       case 'lab':
         this.tone(110, 2.4, 'sine', 0.11, 97);
         this.tone(113, 2.4, 'sine', 0.11, 101);
+        break;
+      case 'news':
+        // A new story, "Breaking news!" in a third of a second: a soft drum under two rising stabs.
+        this.tone(140, 0.2, 'sine', 0.24, 60);
+        this.tone(587, 0.08, 'triangle', 0.16);
+        this.tone(880, 0.08, 'triangle', 0.09);
+        this.tone(784, 0.24, 'triangle', 0.16, null, 0.1);
+        this.tone(1175, 0.24, 'triangle', 0.09, null, 0.1);
         break;
     }
   }

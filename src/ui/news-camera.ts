@@ -23,24 +23,26 @@ const CLOSE_ZOOM = 52, DURATION = 0.42;
 
 export function newsCamera(ui: UI, dock: HTMLElement, sheet: MediaQueryList) {
   const game = ui.game, r: Renderer = game.renderer;
-  const bar = dock.querySelector<HTMLElement>('.news-bar')!;
+  const bar = dock.querySelector<HTMLElement>('.news-bar')!, card = dock.querySelector<HTMLElement>('.news-card')!;
   const back = dock.querySelector<HTMLButtonElement>('.news-return')!;
   const jump = dock.querySelector<HTMLButtonElement>('.news-foot .news-jump')!;
-  const inspector = ui.$('inspector')!, toolbar = ui.$('toolbar')!, notice = ui.$('farmNotice')!;
+  const inspector = ui.$('inspector')!, toolbar = ui.$('toolbar')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let previous: View | null = null, glide: Glide | null = null, world: World | null = null;
 
   // Use the dock's insets, including a wrapped pill. On a phone leave a
   // strip of map between the pill and the inspector, not under the sheet.
+  // The farm slip and toasts flow inside the dock, under the pill or story.
+  // --news-pill lets a phone on its side flash a headline beside the pill.
   function layout() {
     if (!sheet.matches) {
       document.body.style.removeProperty('--news-row');
       dock.style.removeProperty('--news-bottom');
-      notice.style.removeProperty('--panel-top');
+      dock.style.removeProperty('--news-pill');
       return;
     }
     const row = bar.offsetHeight + 6;
-    notice.style.setProperty('--panel-top', `${dock.offsetTop + row}px`);
+    dock.style.setProperty('--news-pill', `${bar.offsetWidth}px`);
     let scene = 0;
     if (previous && inspector.offsetHeight) {
       const room = inspector.getBoundingClientRect().bottom - dock.offsetTop - row;
@@ -121,7 +123,9 @@ export function newsCamera(ui: UI, dock: HTMLElement, sheet: MediaQueryList) {
     const right = !sheet.matches && inspector.offsetWidth ? inspector.offsetLeft - 8 : r.w;
     const bottom = sheet.matches && inspector.offsetHeight ? inspector.offsetTop : toolbar.offsetTop;
     const left = right - (dock.dataset.stage === 'pill' ? bar.offsetWidth : dock.offsetWidth) - 12;
-    const below = dock.offsetTop + dock.offsetHeight;
+    // The pill or the story, not a passing headline, slip or toast under them.
+    const below = dock.offsetTop + Math.max(bar.offsetTop + bar.offsetHeight,
+      dock.dataset.stage === 'pill' ? 0 : card.offsetTop + card.offsetHeight);
     const underneath = sheet.matches ? bottom - below >= 44 : left < zoom * 4 && bottom - below >= zoom * 4;
     const sx = underneath ? right / 2 : Math.max(0, left) / 2;
     const sy = underneath ? below + (bottom - below) * 0.6 : (dock.offsetTop + bottom) / 2;

@@ -1,18 +1,25 @@
-/* News: the Channel 3 and Channel 6 dock in the top-right corner. Styles only. Load it after
-   style.css, whose colors, .panel, .icon and .icon-btn it reuses. The words come from
-   src/ui/news-copy.ts: CHANNELS, NEWS_UI, NEWS_BEATS and the stories.
+/* News and notifications: the Channel 3 and Channel 6 dock in the top-right corner, with the bell
+   for the game's other messages. Styles only. Load it after style.css, whose colors, .panel, .icon,
+   .icon-btn, .toast and .farm-slip it reuses. The words come from src/ui/news-copy.ts: CHANNELS,
+   NEWS_UI, NEWS_BEATS and the stories.
 
    One dock, three stages, one channel at a time:
-   1. pill    The channel switch, News with the unread count and, after a jump, Previous view.
+   1. pill    The channel switch, News with the unread count, after a jump Previous view, and the
+              Notifications bell with its unseen count.
    2. chyron  The same corner opens into one story on the active channel: station, beat and date,
               headline, desk line, Older and Newer, Show on map, Full feed and Close.
    3. feed    The card grows downward into the active channel's feed, newest first.
    Show on map glides the camera to the place (the game's job) and folds the feed back to the
    chyron, so the player can flip channels while looking. Previous view returns the camera.
 
+   Under the pill, only while the dock is a pill: a new story's headline on the active channel
+   flashes for a few seconds (.news-flash), a picture that takes no taps. The bell opens the list
+   of notifications (.news-notices) in the card's place; the two never show together. Below
+   whatever is open, the farm slip (#farmNotice) and the toasts (#toasts) appear for a moment.
+
    Example (the dock after #inspector in the body, as the sibling rules below expect):
 
-   <section id="newsDock" class="news-dock" data-stage="chyron" data-channel="3" aria-label="News">
+   <section id="newsDock" class="news-dock" data-stage="chyron" data-channel="3" aria-label="News and notifications">
      <div class="news-bar panel">
        <div class="news-channels" role="radiogroup" aria-label="Channel">
          <button type="button" class="news-ch" role="radio" aria-checked="true" data-channel="3"
@@ -24,7 +31,24 @@
          (news icon)<span>News</span><span class="news-unread">3 new</span></button>
        <button type="button" class="news-return" aria-label="Go back to where you were before Show on map"
                hidden>(a back-arrow icon, unlike the stepper's chevrons)<span>Previous view</span></button>
+       <button type="button" class="news-bell" aria-expanded="false" aria-controls="newsNotices"
+               aria-label="Notifications, 2 new">(bell icon)<span>Notifications</span><span class="news-bell-count">2</span></button>
      </div>
+     <p class="news-flash" aria-hidden="true" hidden>
+       <small><b>Channel 3 News</b><span>Fire</span></small><strong>Fire Hits the Shop, Putting Up to 8 Jobs at Risk</strong></p>
+     <section class="news-notices panel" id="newsNotices" aria-labelledby="newsNoticesTitle">
+       <header class="news-notices-head">
+         <h3 class="news-notices-title" id="newsNoticesTitle">Notifications</h3>
+         <button type="button" class="icon-btn news-notices-close" aria-label="Close notifications">(close icon)</button>
+       </header>
+       <ol class="news-notices-list" tabindex="0" aria-labelledby="newsNoticesTitle">
+         <li class="news-notice" data-kind="bad" data-unread><small><time>Apr 2027</time><span>×3</span></small>
+           <span>Not enough money: that costs $1,200</span></li>
+         <li class="news-notice" data-kind="trade"><small><span>Sheep trade</span><time>Apr 2027</time></small>
+           <span>(the farm slip's trade, and its unlock if any)</span></li>
+       </ol>
+       <p class="news-notices-empty">No notifications yet. Building warnings, saves and farm trades will show up here.</p>
+     </section>
      <article class="news-card panel" id="newsCard" aria-labelledby="newsStation">
        <header class="news-head">
          <p class="news-station" id="newsStation"><b>Channel 3 News</b>
@@ -60,32 +84,45 @@
        </ol>
        <p class="news-empty">No news yet. Milestones, fires and sheep trades will show up here.</p>
      </article>
+     <div id="farmNotice" role="status" aria-atomic="true">(the farm slip, from ui.js)</div>
+     <div id="toasts" aria-live="polite">(toasts, from ui.js)</div>
    </section>
 
    The small API
    - .news-dock: data-stage "pill", "chyron" or "feed" (always set) and data-channel "3" or "6".
      data-fresh while new reports wait to be read: the pill glows, briefly, and never opens itself.
+     data-notices while the notifications list is open.
    - The channel switch: .news-ch with aria-checked (or aria-pressed) and data-channel. The card's
-     top rule, the station name and the Full feed button take the active channel's color.
+     top rule, the station name and the Full feed button take the active channel's color, and so
+     does the flash.
    - .news-return: the hidden attribute until a jump, then visible until the player moves on.
      .news-jump takes aria-busy="true" while the camera glides.
    - .news-item: data-unread, data-current (the story the chyron shows) and data-plain (a report
      with no channel copy). A report with no place has no .news-jump.
    - .news-card data-empty: only .news-empty shows. An empty .news-desk or .news-unread hides.
+   - .news-flash: the hidden attribute between flashes, data-out while it fades.
+   - .news-notices data-empty: only .news-notices-empty shows. .news-notice: data-kind (good, warn,
+     bad or trade, as the toasts) and data-unread (new since the list last opened). An empty
+     .news-bell-count hides.
    - Custom properties on .news-dock: --news-width, --news-top, --news-right and --news-bottom
-     (the space kept clear above the toolbar), and the four channel colors.
+     (the space kept clear above the toolbar), --news-pill on narrow or short screens, and the four
+     channel colors.
 
    Sharing the corner
    - The dock sits under the HUD and #controls (--panel-top, set by the interface) at the right.
-     #menu, the build flyout, toasts and dialogs open above it; it stays above the map, legend,
-     minimap and inspector.
-   - Wide screens: while the inspector is open, the dock glides left of it.
-   - Narrow or short screens, where the inspector is a sheet along the bottom: while it is open
-     only the pill shows, with Previous view, and the inspector keeps clear of the pill's row
-     (--news-row on the body: 50px, or 64px for touch).
-   - A phone on its side: with a story open, the pill stands beside the card, and the card's
-     controls share one row above the story.
-   - The full feed hides the minimap on wide screens, so the two never overlap.
+     #menu, the build flyout and dialogs open above it; it stays above the map, legend, minimap
+     and inspector. The toasts and the farm slip share its layer.
+   - Wide screens: Notifications has a row of its own under the channel switch and News. While the
+     inspector is open, the dock glides left of it.
+   - Narrow or short screens, where the inspector is a sheet along the bottom: the bell stands in
+     the pill's row with its count, and its list opens under the pill like the card. While the
+     inspector is open only the pill shows, with Previous view, and the inspector keeps clear of
+     the pill's row (--news-row on the body: 50px, or 64px for touch).
+   - A phone on its side: with a story or the list open, the pill stands beside it, and the card's
+     controls share one row above the story. The slip and toasts wait out of sight meanwhile (the
+     list keeps the toasts' messages; the slip itself waits). A new story's flash stands beside
+     the pill too, using --news-pill (the pill's width, set by the interface).
+   - The full feed and the list hide the minimap on wide screens, so they never overlap.
 
    Designed for a phone held upright (320 by 640), a phone on its side (568 by 320) and desktop. */
 
@@ -197,6 +234,39 @@
 }
 .news-return .icon { width: 16px; height: 16px; }
 .news-return:hover { color: var(--text); }
+
+/* The bell: Notifications and the count not yet seen. */
+.news-bell {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px 4px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.news-bell .icon { width: 18px; height: 18px; color: var(--muted); }
+.news-bell:hover { background: rgba(255, 255, 255, 0.09); }
+.news-bell[aria-expanded="true"] { background: rgba(255, 255, 255, 0.07); }
+.news-bell[aria-expanded="true"] .icon { color: var(--text); }
+.news-bell-count {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #dfe7ee;
+  color: #13202c;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.45;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.news-bell-count:empty { display: none; }
 
 .news-dock[data-fresh] .news-bar { box-shadow: 0 0 0 2px rgba(255, 210, 122, 0.55), 0 8px 28px rgba(8, 14, 24, 0.28); }
 
@@ -359,14 +429,157 @@
 .news-item[data-plain] .news-item-open b { font-weight: 600; color: #d4dde5; }
 .news-dock .news-empty { margin: 0; padding: 14px 14px 16px; font-size: 13px; color: var(--muted); }
 
+/* ---- Under the pill: a new story's flash ---- */
+
+.news-dock > .news-flash {
+  flex: none;
+  max-width: 100%;
+  margin: 0;
+  padding: 7px 12px 8px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(19, 27, 39, 0.95);
+  box-shadow: inset 0 3px var(--news-on), 0 8px 28px rgba(8, 14, 24, 0.28);
+  line-height: 1.3;
+  pointer-events: none;
+}
+.news-flash small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.news-flash small b { font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--news-on); }
+.news-flash small span::before { content: "\00b7"; margin-right: 6px; }
+.news-flash strong {
+  display: block;
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 750;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.news-dock > .news-flash[data-out] { opacity: 0; }
+/* The farm slip takes the place: a flash never stacks over it. */
+.news-dock:has(> #farmNotice:not(:empty)) > .news-flash { display: none; }
+
+/* ---- The notifications list, in the card's place ---- */
+
+.news-notices {
+  flex: 0 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(19, 27, 39, 0.95);
+  line-height: 1.4;
+  user-select: text;
+  -webkit-user-select: text;
+  color-scheme: dark;
+  transform-origin: top right;
+}
+.news-dock:not([data-notices]) .news-notices { display: none; }
+.news-notices-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.news-dock .news-notices-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.news-notices-close { flex: none; width: 32px; height: 32px; }
+.news-notices-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+  padding: 8px 8px 10px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.news-notices-list:focus-visible { outline-offset: -2px; }
+.news-notice {
+  padding: 6px 10px 7px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+.news-notice[data-unread] { box-shadow: inset 3px 0 var(--accent); }
+.news-notice small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.news-notice small > :not(:first-child)::before { content: "\00b7"; margin-right: 6px; }
+.news-notice > span { display: block; margin-top: 1px; font-weight: 600; }
+.news-notice[data-kind="good"] > span { color: var(--good); }
+.news-notice[data-kind="warn"] > span { color: var(--ok); }
+.news-notice[data-kind="bad"] > span { color: var(--bad); }
+.news-notice[data-kind="trade"] small > :first-child { font-weight: 700; color: var(--good); }
+.news-notices-empty { margin: 0; padding: 14px 14px 16px; font-size: 13px; color: var(--muted); }
+.news-notices:not([data-empty]) .news-notices-empty,
+.news-notices[data-empty] .news-notices-list { display: none; }
+
+/* ---- Under whatever is open: the farm slip and the toasts ---- */
+
+/* The page's own notices (style.css), in the dock's column instead of their old corners. */
+.news-dock > :is(#farmNotice, #toasts) {
+  position: static;
+  inset: auto;
+  flex: none;
+  max-width: 100%;
+  transform: none;
+}
+.news-dock > #farmNotice { width: min(355px, 100%); }
+.news-dock > #toasts { align-items: flex-end; }
+.news-dock > #toasts .toast { max-width: 100%; overflow-wrap: break-word; }
+/* While the list is open it shows the same messages: the slip and toasts step out of sight, and
+   stay in the page for screen readers. */
+.news-dock[data-notices] > :is(#farmNotice, #toasts) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 /* ---- Sharing the corner ---- */
 
-/* Wide screens: the dock glides left of an open inspector and back when it closes. */
+/* Wide screens: Notifications gets a row of its own under the channel switch and News, and the dock
+   glides left of an open inspector and back when it closes. */
 @media (min-width: 861px) and (min-height: 541px) {
+  .news-bar { display: grid; grid-template-columns: auto auto; justify-content: end; }
+  .news-bar > :not(.news-bell) { grid-row: 1; }
+  .news-bell { grid-row: 2; grid-column: 1 / -1; }
+  .news-bell .news-bell-count { margin-left: auto; }
   #inspector:not(.hidden) ~ .news-dock,
   body:has(> #inspector:not(.hidden)) .news-dock { --news-right: calc(344px + var(--safe-right)); }
-  /* A tall feed would cover the minimap: hide it until the feed folds. */
-  body:has(> .news-dock[data-stage="feed"]) #minimapPanel { visibility: hidden; }
+  /* A tall feed or list would cover the minimap: hide it until they fold. */
+  body:has(> .news-dock:is([data-stage="feed"], [data-notices])) #minimapPanel { visibility: hidden; }
 }
 
 /* Narrow or short screens: the inspector is a sheet along the bottom. */
@@ -374,9 +587,20 @@
   .news-dock { --news-width: 380px; }
   .news-dock .news-headline { font-size: 15px; }
   .news-dock .news-desk { font-size: 12.5px; }
+  /* The bell keeps to the pill's row: its icon, with the count on its corner. */
+  .news-bell { justify-content: center; min-width: 34px; padding: 4px 8px; }
+  .news-bell > span:not(.news-bell-count) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .news-bell-count { position: absolute; top: 1px; right: -1px; min-width: 16px; padding: 0 4px; font-size: 10.5px; }
   /* While a building is selected, only the pill stays, with Previous view... */
-  #inspector:not(.hidden) ~ .news-dock .news-card,
-  body:has(> #inspector:not(.hidden)) .news-dock .news-card { display: none; }
+  #inspector:not(.hidden) ~ .news-dock :is(.news-card, .news-notices, .news-flash),
+  body:has(> #inspector:not(.hidden)) .news-dock :is(.news-card, .news-notices, .news-flash) { display: none; }
 }
 /* ...and the inspector stops short of the pill's row: its own limits, less --news-row. */
 body:has(> .news-dock:not([hidden])) { --news-row: 50px; }
@@ -416,18 +640,44 @@ body:has(> #tooltip.demand-tip:not(.hidden)) > .news-dock { visibility: hidden; 
   }
 }
 
-/* A phone on its side has little height. With a story open, the pill stands beside the card
+/* A phone on its side has little height. With a story or the list open, the pill stands beside it
    rather than above it, the card's controls share one row and the story takes the rest, the way
-   the build menu sets its card beside the tools on short screens. */
+   the build menu sets its card beside the tools on short screens. The slip waits and the toasts
+   step out of sight meanwhile: there is no room under either. */
 @media (max-height: 480px) {
-  .news-dock:not([data-stage="pill"]) {
+  .news-dock:is(:not([data-stage="pill"]), [data-notices]) {
     --news-width: 640px;
     flex-direction: row-reverse;
     align-items: flex-start;
   }
-  .news-dock:not([data-stage="pill"]) .news-bar { display: grid; grid-template-columns: auto auto; }
-  .news-dock:not([data-stage="pill"]) .news-channels { grid-column: 1 / -1; }
-  .news-dock:not([data-stage="pill"]) .news-ch { flex: 1; }
+  .news-dock:is(:not([data-stage="pill"]), [data-notices]) .news-bar { display: grid; grid-template-columns: auto auto; }
+  .news-dock:is(:not([data-stage="pill"]), [data-notices]) .news-channels { grid-column: 1 / -1; }
+  .news-dock:is(:not([data-stage="pill"]), [data-notices]) .news-ch { flex: 1; }
+  .news-dock:is(:not([data-stage="pill"]), [data-notices]) > :is(#farmNotice, #toasts) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .news-notices {
+    flex: 1 1 0;
+    min-width: 0;
+    max-height: calc(100vh - var(--news-top) - var(--news-bottom));
+  }
+  .news-notices-head { padding: 4px 4px 4px 10px; }
+  /* A new story's flash stands beside the pill, where the map has room, not between it and the
+     toolbar. */
+  .news-dock > .news-flash {
+    position: absolute;
+    top: 0;
+    right: calc(var(--news-pill, 0px) + 6px);
+    width: max-content;
+    max-width: calc(100vw - var(--news-pill, 0px) - var(--news-right) - 18px - var(--safe-left));
+    padding: 6px 10px 7px;
+  }
+  .news-flash strong { font-size: 13px; }
   .news-card {
     flex: 1 1 0;
     min-width: 0;
@@ -461,17 +711,20 @@ body:has(> #tooltip.demand-tip:not(.hidden)) > .news-dock { visibility: hidden; 
 
 /* Touch: room for a fingertip on every control. */
 @media (pointer: coarse) {
-  .news-ch, .news-open, .news-return, .news-jump, .news-feed-toggle, .news-item .news-jump { min-height: 44px; }
-  .news-ch { min-width: 44px; }
-  .news-close, .news-step .icon-btn { width: 44px; height: 44px; }
+  .news-ch, .news-open, .news-return, .news-bell, .news-jump, .news-feed-toggle, .news-item .news-jump { min-height: 44px; }
+  .news-ch, .news-bell { min-width: 44px; }
+  .news-close, .news-notices-close, .news-step .icon-btn { width: 44px; height: 44px; }
 }
 
-/* ---- Motion: the card opens from the corner, the feed grows down, Previous view slides in ---- */
+/* ---- Motion: the card and list open from the corner, the feed grows down, the flash drops in
+   and fades, Previous view slides in ---- */
 
 @media (prefers-reduced-motion: no-preference) {
   .news-dock { transition: right 0.24s ease, opacity 0.15s ease, visibility 0.15s; }
   .news-dock:not([data-stage="pill"]) .news-card { animation: news-open 0.18s ease-out; }
+  .news-dock[data-notices] .news-notices { animation: news-open 0.18s ease-out; }
   .news-dock[data-stage="feed"] .news-feed { animation: news-grow 0.2s ease-out; }
+  .news-dock > .news-flash:not([hidden]) { animation: news-grow 0.2s ease-out; transition: opacity 0.3s ease; }
   .news-return:not([hidden]) { animation: news-return 0.24s ease-out; }
   .news-dock[data-fresh] .news-bar { animation: news-fresh 1.6s ease-out 2; }
 }
@@ -490,6 +743,7 @@ body:has(> #tooltip.demand-tip:not(.hidden)) > .news-dock { visibility: hidden; 
 
 @media (forced-colors: active) {
   .news-ch:is([aria-checked="true"], [aria-pressed="true"]) { outline: 2px solid Highlight; outline-offset: -2px; }
-  .news-card { border-top: 3px solid CanvasText; }
-  .news-item[data-unread] { border-left: 3px solid Highlight; }
+  .news-card, .news-notices, .news-dock > .news-flash { border-top: 3px solid CanvasText; }
+  .news-item[data-unread], .news-notice[data-unread] { border-left: 3px solid Highlight; }
+  .news-bell-count { outline: 1px solid CanvasText; }
 }

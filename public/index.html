@@ -61,7 +61,17 @@
         <span></span><span class="news-unread" aria-live="polite"></span>
       </button>
       <button type="button" class="news-return" hidden><span></span></button>
+      <button type="button" class="news-bell" aria-expanded="false" aria-controls="newsNotices"><span></span><span class="news-bell-count"></span></button>
     </div>
+    <p class="news-flash" aria-hidden="true" hidden><small><b></b><span></span></small><strong></strong></p>
+    <section class="news-notices panel" id="newsNotices" aria-labelledby="newsNoticesTitle">
+      <header class="news-notices-head">
+        <h3 class="news-notices-title" id="newsNoticesTitle"></h3>
+        <button type="button" class="icon-btn news-notices-close"></button>
+      </header>
+      <ol class="news-notices-list" tabindex="0" aria-labelledby="newsNoticesTitle"></ol>
+      <p class="news-notices-empty"></p>
+    </section>
     <article class="news-card panel" id="newsCard" aria-labelledby="newsStation">
       <header class="news-head">
         <p class="news-station" id="newsStation"><b></b><small></small></p>
@@ -84,11 +94,11 @@
       <ol class="news-feed" id="newsFeed"></ol>
       <p class="news-empty"></p>
     </article>
+    <div id="farmNotice" role="status" aria-atomic="true"></div>
+    <div id="toasts" aria-live="polite"></div>
   </section>
   <div id="legend" class="panel hidden"></div>
   <div id="minimapPanel" class="panel"><canvas id="minimap" aria-label="Minimap: click to jump"></canvas></div>
-  <div id="farmNotice" role="status" aria-atomic="true"></div>
-  <div id="toasts" aria-live="polite"></div>
   <div id="modal" class="hidden"><div class="dialog panel" id="dialog" role="dialog" aria-modal="true"></div></div>
 
   <noscript><div class="noscript">Tilebury needs JavaScript to run.</div></noscript>
