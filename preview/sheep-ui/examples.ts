@@ -18,11 +18,11 @@ const examples = {
   },
   livestock: {
     label: 'Livestock',
-    does: 'Raises a mix of animals. May become a Sheep Farm. Its flock can trade its way into a different business.',
+    does: 'Raises a mix of animals. As it finishes growing, it may turn out to be a Sheep Farm, whose flock can trade its way into a different business.',
   },
   sheep: {
     label: 'Sheep',
-    does: 'Grows on its own, then periodically sends its flock by road to trade with a reachable building. Adds a few jobs and no pollution, and eventually turns into something else.',
+    does: 'Grows on its own, then every so often sends its flock out along its roads to trade. Adds a few jobs and no pollution, and eventually turns into something else.',
   },
 };
 
@@ -63,9 +63,9 @@ function change(month: number, year: number, icon: string, title: string, source
 export const earlier = [
   change(7, 2025, 'petting', 'Petting Farm', 'On the former Sheep Farm plot',
     'Gate sign: "Petting Farm. Open daily. The sheep have agreed to this in writing."'),
-  change(1, 2024, 'studio', 'Music Production Studio', 'Unlocks the next locked song and its genre.',
+  change(1, 2024, 'studio', 'Music Production Studio', 'Unlocks the next locked song, if one is left.',
     `Neighbor's noise complaint, amended: "Withdrawn. Also, are they hiring backup singers?"`),
-  change(10, 2022, 'casino', 'Casino', 'Pays monthly income.',
+  change(10, 2022, 'casino', 'Casino', 'In Budget mode, pays monthly income while it has workers.',
     `Gaming register: "License issued. Applicant signed with a hoofprint; clerk's notary seal attached."`),
   change(5, 2020, 'space', 'Space Center', 'Launches a rocket every so often.',
     'County airspace notice: "Vertical launches approved for this parcel. Please bring in outdoor livestock."'),

@@ -15,8 +15,10 @@
      station's opinion, forecast or question. Quote only the game's own notes and notices, or the
      other station's words.
    - Never present something a menu switch can change as a current condition: rush hours happen
-     only with the day and night cycle on, so no story claims one. Planned kinds don't promise
-     effects their features haven't settled, such as a match result changing the town's mood.
+     only with the day and night cycle on, so no story claims one. An odd event by a park slows
+     ordinary traffic without closing a road, and the road may have no traffic at all, so its
+     stories claim neither a closure nor drivers. A match result sways the town's mood for a
+     while, but its gate is money only in Budget mode, so no story mentions takings.
    - They never explain or spoil what the player can see on the map, and they don't report every
      recurring street scene. Frequent scenes that read at a glance, such as the rush-hour jams,
      get no headline.
@@ -35,8 +37,10 @@
      transformation  { kind: 'transformation', outcome: BUILDINGS[item.buildingType].outcome }
      fire, extinguished and burned
                      { kind: item.kind, building: BUILDINGS[item.buildingType].key }
-     complaints, lofts, riot and the later reports in NEWS_EVENT_KINDS
+     complaints, lofts, riot, squirrels and the later reports in NEWS_EVENT_KINDS
                      { kind: item.kind }
+     match           { kind: item.result === 'win' ? 'matchWin' : 'matchLoss' }
+     squirrelsGone   { kind: item.kind }, or no subject when the park or its road was removed
      note            no subject: plainCopy(headline(item, city))
    and its facts: city (game.cityName), residents (fmtInt), building (BUILDINGS[type].name),
    jobs (fmtInt of that building's jobs, said only while its fire burns), partner (the partner's
@@ -140,11 +144,12 @@ export const NEWS_BEATS: Readonly<Record<NewsBeat, string>> = {
 export type FireKind = 'fire' | 'extinguished' | 'burned';
 
 // Reports about the street and the whole town, by story kind. complaints, lofts and riot are the
-// street's own story kinds. The rest are named for planned features and wait for the game to
-// report them: riotOver when calm returns, title for a new town title, matchWin and matchLoss for
-// a Stadium result, artUnlocked when Culture unlocks a kind of art, squirrels and squirrelsGone
-// for the start and end of the squirrel event, parkCamp for the park camp, goldStreet for the
-// first gold street, and independence, reconnected, war and warOver for a cut-off neighborhood.
+// street's own story kinds, matchWin and matchLoss tell a Stadium result, and squirrels and
+// squirrelsGone the start and end of the odd event by a park (squirrelsGone also covers the
+// Odd events switch being turned off). The rest are named for planned features and wait for the
+// game to report them: riotOver when calm returns, title for a new town title, artUnlocked when
+// Culture unlocks a kind of art, parkCamp for the park camp, goldStreet for the first gold
+// street, and independence, reconnected, war and warOver for a cut-off neighborhood.
 // Report each once when it begins, not every time the scene plays.
 export const NEWS_EVENT_KINDS = [
   'complaints', 'lofts', 'riot', 'riotOver',
@@ -695,8 +700,9 @@ export const FIRE_STORIES: Readonly<Record<string, StoryCopy>> = {
 
 // Reported once when each begins. Neither station names the visual details of a scene: the
 // furnace and its truck, how the artists look or what they carry, the riot's props, the stakeout
-// or what happens to the gold are for the player to find. complaints, lofts and riot are live;
-// the planned kinds still need checking against their facts when their features report them.
+// or what happens to the gold are for the player to find. complaints, lofts, riot, the match
+// results and the squirrel reports are live; the planned kinds still need checking against their
+// facts when their features report them.
 export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
   complaints: {
     beat: 'town',
@@ -712,7 +718,7 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
   lofts: {
     beat: 'town',
     3: {
-      headline: 'Trust-Fund Hipsters Are Turning a {city} Factory Block Into an Art Commune',
+      headline: 'Trust-Fund Hipsters Are Turning a Factory Block in {city} Into an Art Commune',
       desk: 'Bohemians are converting honest housing in the Factory\u2019s shadow into trendy lofts while blue-collar families do the real work.',
     },
     6: {
@@ -789,23 +795,23 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
   squirrels: {
     beat: 'odd',
     3: {
-      headline: 'Squirrels Seize Roads Near a {city} Park While Town Hall Does Nothing',
-      desk: 'Commuters are stuck behind a furry blockade, and not one official has lifted a finger to clear it.',
+      headline: 'Squirrels Squat on a Public Road by a Park in {city} While Town Hall Looks the Other Way',
+      desk: 'Residents need a permit for nearly everything in {city}, yet nobody at Town Hall will ask the squirrels for one.',
     },
     6: {
-      headline: 'Squirrels Reclaim Car-Choked Streets Near a {city} Park, and Drivers Are Outraged',
-      desk: 'For a little while the street belongs to the neighborhood\u2019s oldest residents, and Channel 3 is treating it like a crisis.',
+      headline: 'Squirrels Take a Stand on the Road by a Park in {city}. Who Are Our Streets Really For?',
+      desk: 'When even the wildlife has to stand in the street to be heard, it\u2019s time {city} put neighbors ahead of pavement.',
     },
   },
   squirrelsGone: {
     beat: 'odd',
     3: {
-      headline: 'Squirrels Retreat and {city} Roads Reopen, No Thanks to Town Hall',
-      desk: 'Traffic is moving again because the squirrels lost interest, which is more initiative than anyone at Town Hall has shown all year.',
+      headline: 'Squirrels Leave the Road by a Park in {city}, and Town Hall Will Want the Credit',
+      desk: 'Whatever sent them on their way, expect a Town Hall press release about decisive leadership any minute now.',
     },
     6: {
-      headline: 'Cars Retake the Streets Near a {city} Park as the Squirrels Pull Back',
-      desk: 'The roads are open again, and a rare taste of car-free streets is over before anyone could study it.',
+      headline: 'The Squirrels Have Left the Road by a Park in {city}, but Their Question Hasn\u2019t',
+      desk: 'For a while a public street answered to a park\u2019s oldest neighbors, and Channel 3 can\u2019t wait to forget it.',
     },
   },
   parkCamp: {
