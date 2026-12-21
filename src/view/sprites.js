@@ -644,7 +644,7 @@ function modelFactory(m, vc) {
 
 // A Park's lawn reaches its lot's edges and a little past them (PARK_JOIN), and the ground under
 // every park lot is lawn too (render.js), so neighboring parks read as one lawn with no seams.
-// Paths run to the edges, where a neighbor's can carry on. A Park on wooded land keeps the wild
+// Paths that meet a side run on to the edge, where a neighbor's can carry on. A Park on wooded land keeps the wild
 // trees (world.js addBuilding): its wooded art variant (PARK_WOODED + its style) keeps its paths
 // and flowers and leaves out its own trees, bench, fountain, pond and lamp, so the lot's trees,
 // drawn over it by the scene, stand clear of everything.
@@ -668,7 +668,7 @@ function modelPark(m, variant) {
     };
     items.push(['fountain', 0.5, 0.5], ['tree', 0.16, 0.18, 2, 0.65], ['tree', 0.84, 0.2, 1, 0.7], ['tree', 0.18, 0.84, 1, 0.65], ['flowers', 0.84, 0.8]);
   } else if (vc === 2) {
-    ground = (p) => p.poly([-e, 0.26, z, -e, -e, z, 0.26, -e, z, 1 + e, 0.74, z, 1 + e, 1 + e, z, 0.74, 1 + e, z], p.col(pathCol));
+    ground = (p) => p.poly([0.04, 0.3, z, 0.3, 0.04, z, 0.96, 0.7, z, 0.7, 0.96, z], p.col(pathCol));
     items.push(['tree', 0.2, 0.75, 0, 0.75], ['tree', 0.32, 0.88, 0, 0.6], ['tree', 0.78, 0.2, 1, 0.85], ['bench', 0.42, 0.66], ['flowers', 0.66, 0.4], ['lamp', 0.56, 0.58]);
   } else {
     ground = wooded ? () => {} : (p) => {
