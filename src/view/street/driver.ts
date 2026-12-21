@@ -180,6 +180,7 @@ export class StreetDriver implements StreetHost {
       this.riotSite = site;
       this.crowd = site && gathering(this.game, site, rot);
     }
+    if (this.crowd) this.crowd.count = Math.min(14, sim.figures.pop);
   }
 
   private bind(town: Town): void {

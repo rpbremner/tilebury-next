@@ -91,7 +91,7 @@ export function exposedHomes(town: Town, factory: Building): Building[] {
 // before movement, so also require someone still living here after movement.
 export function riotHome(town: Town): Building | null {
   const { figures, stats } = town.sim;
-  if (!figures.pop || stats.happy === null || Math.round(stats.happy) >= 10) return null;
+  if (!(figures.pop > 0) || stats.happy === null || !(Math.round(stats.happy) < 10)) return null;
   let site: Building | null = null;
   for (const b of town.world.buildings.values()) {
     if (!b.occ || BUILDINGS[b.type].kind !== 'res') continue;
@@ -117,6 +117,13 @@ function nearestOffice(factory: Building, offices: readonly Building[], busy: Se
   return best;
 }
 
+// Keep a completed adoption or prior visit across an Undo even if the player
+// let time run while a site was demolished. A replacement never gets its ID.
+function canReturn(town: Town, id: number): boolean {
+  return town.undoStack.some(edit => edit.removed.some(b => b.id === id)) ||
+    town.redoStack.some(edit => edit.added.some(b => b.id === id));
+}
+
 // Plan against the same closing sample as Houses and farms. No geometry, motion,
 // RNG position, payment or second clock belongs to the street.
 export function planStreet(town: Town, close: ClosingMonth) {
@@ -130,14 +137,19 @@ export function planStreet(town: Town, close: ClosingMonth) {
   if (!factories.length && !street.blocks.length) return;
 
   const prior = new Map<number, District>(), busy = new Set<number>(), adopted = new Set<number>();
-  const blocks: District[] = [];
+  const blocks: District[] = [], absent: District[] = [];
   const reports: { kind: 'complaints' | 'lofts'; site: Building }[] = [];
   let culture = 0;
   for (const block of street.blocks) {
-    if (!world.buildings.has(block.factoryId)) continue;
-    prior.set(block.factoryId, block);
+    const missing = !world.buildings.has(block.factoryId);
+    if (missing && !canReturn(town, block.factoryId)) continue;
     const visit = block.complaints;
     if (visit && now < visit.opened + COMPLAINT_MONTHS) busy.add(visit.officeId);
+    if (missing) {
+      if (block.firstLoft || visit) absent.push(block);
+      continue;
+    }
+    prior.set(block.factoryId, block);
     for (const h of block.homes) if (h.moved) adopted.add(h.homeId);
   }
 
@@ -188,8 +200,14 @@ export function planStreet(town: Town, close: ClosingMonth) {
     }
     // A gap breaks a pending wait. A finished loft can go dormant: no treatment,
     // errand or Culture until its occupants and the working stack are back.
-    for (const h of previous.values()) if (h.moved && world.buildings.has(h.homeId)) block.homes.push(h);
+    for (const h of previous.values()) {
+      if (h.moved && (world.buildings.has(h.homeId) || canReturn(town, h.homeId))) block.homes.push(h);
+    }
     if (block.homes.length || block.complaints || block.firstLoft) blocks.push(block);
+  }
+  for (const block of absent) {
+    // Another operating stack may have claimed the same roof in the meantime.
+    blocks.push({ ...block, homes: block.homes.filter(h => h.moved && !adopted.has(h.homeId)) });
   }
   return (target: Town) => {
     target.street.blocks = blocks;

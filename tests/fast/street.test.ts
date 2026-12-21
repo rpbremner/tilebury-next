@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUILDINGS, SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
-import { headline, type NewsItem, type StreetStory } from '../../src/core/news.ts';
+import { headline, NEWS_LIMIT, type StreetStory } from '../../src/core/news.ts';
 import { checkSave, SAVE_VERSION } from '../../src/core/saves.ts';
 import { exposedHomes, riotHome, updateRiot } from '../../src/core/street.ts';
 import { Town, type Building } from '../../src/core/town.ts';
 import { SAVE_KEY, SaveSlot } from '../../src/storage.ts';
 import { factoryRow, millStreet } from './fixtures/factory-row.ts';
+import { firstTenant, firstVisit, streetStarts } from './fixtures/street-stories.ts';
 import { use } from './lib/towns.ts';
 
 function advance(town: Town, ticks: number) {
@@ -36,16 +37,15 @@ test('Budget: independent starts are located facts, with one Culture per occupie
   // News owners can use these exact keys and site IDs. Dates are the closing
   // month, and the marker survives loss of the original building.
   to(15);
-  const complaints: NewsItem = { kind: 'complaints', id: 5, year: 2032, month: 2, siteId: office.id, x: 16, y: 25 };
+  const { complaints, lofts } = streetStarts;
   assert.deepEqual(reports(town, 'complaints'), [complaints]);
   assert.equal(headline(complaints, town.name).includes('%'), false);
-  assert.deepEqual(town.street.blocks[0].complaints, { officeId: office.id, opened: 15 });
+  assert.deepEqual(town.street.blocks[0].complaints, firstVisit);
   to(27);
   assert.equal(town.street.blocks[0].firstLoft, undefined);
   to(28);
-  const lofts: NewsItem = { kind: 'lofts', id: 6, year: 2033, month: 3, siteId: roofs[0].id, x: 23, y: 24 };
   assert.deepEqual(reports(town, 'lofts'), [lofts]);
-  assert.deepEqual(town.street.blocks[0].homes[0], { homeId: roofs[0].id, since: 1, moved: 28 });
+  assert.deepEqual(town.street.blocks[0].homes[0], firstTenant);
   assert.equal(town.culture, 0);
   to(32);
   assert.equal(town.culture, 4);
@@ -61,6 +61,39 @@ test('Budget: independent starts are located facts, with one Culture per occupie
   assert.equal(ledger.months.length, 33);
   assert.ok(town.demolish(office.id));
   assert.deepEqual(reports(reopen(town), 'complaints'), [complaints]);
+});
+
+test('a demolished district cannot earn or replay after a month, log eviction and Undo', () => {
+  const { town, factory, to } = factoryRow();
+  to(32);
+  const before = town.culture;
+  assert.ok(town.demolish(factory.id));
+  to(36);
+  assert.equal(town.culture, before);
+  assert.deepEqual(reopen(town).street.blocks, []);
+  for (let i = 0; i < NEWS_LIMIT; i++) town.recordNews({ kind: 'note', text: 'Later news' });
+  assert.ok(town.undo());
+  to(37);
+  assert.equal(town.culture, before + 2);
+  const copy = reopen(town);
+  advance(copy, 32 * TICKS_PER_MONTH);
+  assert.deepEqual(reports(copy, 'lofts'), []);
+  assert.deepEqual(reports(copy, 'complaints'), []);
+});
+
+test('overlapping plumes cannot award two lofts or two months of Culture to the same home', () => {
+  const { town, to } = factoryRow();
+  assert.ok(use(town, 'factory', 21, 23));
+  to(50);
+  const districts = town.street.blocks;
+  assert.equal(districts.length, 2);
+  assert.ok(districts[0].homes.some(a => districts[1].homes.some(b => b.homeId === a.homeId)));
+  const ids = districts.flatMap(block => block.homes.filter(h => h.moved).map(h => h.homeId));
+  assert.ok(ids.length > 0);
+  assert.equal(new Set(ids).size, ids.length);
+  const copy = reopen(town), earned = town.culture;
+  advance(copy, TICKS_PER_MONTH);
+  assert.equal(copy.culture - earned, ids.length);
 });
 
 test('one factory can get either, both or neither story; no fresh roll on load', () => {
@@ -117,7 +150,8 @@ test('real HUD plunge starts one riot near occupied homes, pauses, reloads and r
   assert.equal(t.street.riot, true);
   const site = riotHome(t)!;
   assert.ok(site.occ > 0);
-  const riot: NewsItem = { kind: 'riot', id: 2, year: 2031, month: 1, x: site.x, y: site.y, siteId: site.id };
+  const { riot } = streetStarts;
+  assert.equal(riot.siteId, site.id);
   assert.deepEqual(reports(t, 'riot'), [riot]);
   assert.equal(t.funds, expected);
   const copy = reopen(t);
@@ -184,6 +218,8 @@ test('strict v6 refuses broken history and unknown facts before replacing a city
   const { town, to } = factoryRow();
   to(33);
   const saved = town.toSave(), copy = reopen(town);
+  assert.throws(() => copy.recordNews({ kind: 'riot' }), /street news site/);
+  assert.throws(() => copy.recordNews({ kind: 'lofts' }, copy.world.buildingAt(16, 25)), /street news site/);
   const story = saved.news.items.findIndex(i => i.kind === 'lofts');
   for (const change of [
     (s: any) => delete s.street, (s: any) => delete s.culture, (s: any) => s.culture = -1,

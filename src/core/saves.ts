@@ -20,7 +20,7 @@ import { residentCapacity } from './economy.ts';
 import type { FarmState, TradeReceipt } from './farms.ts';
 import type { HouseState } from './houses.ts';
 import { LEANS, TRADE_ITEMS } from './trade-items.ts';
-import { NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
+import { NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
 import { inFootprint, newStreet, type District, type StreetState, type Tenant } from './street.ts';
 import type { Mode } from './town.ts';
@@ -402,8 +402,7 @@ function readNews(o: unknown, world: World, version: number, now: Calendar): New
         const ago = (now.year - it.year) * 12 + now.month - it.month;
         need(ago >= 0 && ago <= now.closed, 'street news date');
         const b = world.buildings.get(it.siteId);
-        if (b) need(b.x === it.x && b.y === it.y &&
-          (kind === 'complaints' ? b.type === BT.OFFICE : BUILDINGS[b.type].kind === 'res'), 'street news identity');
+        if (b) need(streetSite(kind, it.x, it.y, b), 'street news identity');
         story = { kind };
         break;
       }

@@ -1,4 +1,4 @@
-import { BUILDINGS } from './catalog.ts';
+import { BT, BUILDINGS } from './catalog.ts';
 import type { TradeReceipt } from './farms.ts';
 import { tradeItem } from './trade-items.ts';
 import { fmtInt } from './util.js';
@@ -17,6 +17,14 @@ export type Story =
   | { kind: 'fire' | 'extinguished' | 'burned'; buildingType: number };
 
 export type StoryKind = Story['kind'];
+
+// The reported place is the counter, the first loft or the home where the
+// riot began. Never resolve a historical report to today's replacement.
+export function streetSite(kind: StreetStory['kind'], x: number, y: number,
+  site: { x: number; y: number; type: number }): boolean {
+  return site.x === x && site.y === y &&
+    (kind === 'complaints' ? site.type === BT.OFFICE : BUILDINGS[site.type].kind === 'res');
+}
 
 export type NewsItem = Story & {
   id: number;

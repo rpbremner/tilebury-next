@@ -3,8 +3,8 @@
    touches the page, storage or sound, and reads the clock on the wall only for the year a new
    city starts in when none is given. So tests run it in Node.
 
-   It reports what happens as events (see TownEvent), and listeners hear each one at once, where it
-   happens. The shell (src/main.js) turns them into toasts, sounds and particles without drawing
+   It reports what happens as events (see TownEvent), synchronously after each action or complete
+   month close. The shell (src/main.js) turns them into toasts, sounds and particles without drawing
    from the town's random streams. */
 import { clamp, fmtMoney, hashInt } from './util.js';
 import { TownRng } from './rng.ts';
@@ -16,7 +16,7 @@ import { Sim } from './sim.js';
 import { Cars } from './traffic.js';
 import { Fires } from './fire.js';
 import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
-import { headline, NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
+import { headline, NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
 import { planHouses, type HouseState } from './houses.ts';
@@ -354,6 +354,10 @@ export class Town {
 
   // Save the fact even when the alert is throttled. A place can be a building or just a tile.
   recordNews(story: Story, at?: { x: number; y: number; id?: number }, date: { month: number; year: number } = this): string {
+    if (story.kind === 'complaints' || story.kind === 'lofts' || story.kind === 'riot') {
+      const site = at?.id && this.world.buildings.get(at.id);
+      if (!at || !site || !streetSite(story.kind, at.x, at.y, site)) throw new Error('Invalid street news site');
+    }
     const item: NewsItem = { ...story, id: this.news.next, month: date.month, year: date.year };
     if (at) {
       if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || !this.world.inside(at.x, at.y)) throw new RangeError('Invalid news tile');
