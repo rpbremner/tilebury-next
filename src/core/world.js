@@ -1,13 +1,14 @@
 /* The city map: terrain, decorations, roads and buildings, plus landscape
    generation, placement rules and the map's saved form (read back by saves.ts). */
 import { bytesToB64, clamp, fbm, hash01, hashInt, makeNoise, mulberry32, smoothstep } from './util.js';
-import { BT, BUILDINGS, DECO_ROCK_MIN, DECO_TREE_MIN, TERRAIN } from './config.js';
+import { BT, BUILDINGS, DECO_ROCK_MIN, DECO_TREE_MIN, TERRAIN, isTreeDeco } from './config.js';
 import { copyFarm } from './farms.ts';
 import { NEW_HOUSE } from './houses.ts';
-import { footprintRange, generateHeights } from './terrain.js';
+import { footprintRange, generateHeights, tileMax } from './terrain.js';
 
 // Neighbour directions in world axes: N (-y), E (+x), S (+y), W (-x).
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const FRONT_ORDER = [2, 1, 3, 0]; // Same tie break as Houses and farm gates.
 
 // The same detached record for a save and for a building taken off the map by an edit.
 export function savedBuilding(b) {
@@ -88,9 +89,11 @@ export class World {
 
   // ---- Placement rules -------------------------------------------------
 
-  // Returns null when the building fits, otherwise a short reason.
-  canPlace(type, x, y, size) {
-    const s = size || BUILDINGS[type].size;
+  // Returns null when the building fits, otherwise a short reason. Saves and Undo
+  // pass the recorded footprint. A later bridge or landfill must not make a
+  // previously legal building impossible to restore.
+  canPlace(type, x, y, restoredSize) {
+    const s = restoredSize || BUILDINGS[type].size;
     for (let j = 0; j < s; j++) {
       for (let i = 0; i < s; i++) {
         const tx = x + i, ty = y + j;
@@ -103,7 +106,55 @@ export class World {
     }
     const [lo, hi] = footprintRange(this, x, y, s);
     if (hi - lo > 1) return 'Too steep: level the ground first';
+    if (type === BT.SHIPYARD && !restoredSize && this.shipyardSide(x, y) < 0) return BUILDINGS[type].build;
     return null;
+  }
+
+  // World sides use DIRS, with -1 for no match. A whole side must meet open
+  // water: no wrapping around the map, combining two shores or counting bridges.
+  shipyardSide(x, y) {
+    const s = BUILDINGS[BT.SHIPYARD].size;
+    if (!this.inside(x, y) || !this.inside(x + s - 1, y + s - 1)) return -1;
+    for (const side of FRONT_ORDER) {
+      let i = 0;
+      for (; i < s; i++) {
+        const tx = side === 3 ? x - 1 : side === 1 ? x + s : x + i;
+        const ty = side === 0 ? y - 1 : side === 2 ? y + s : y + i;
+        if (!this.inside(tx, ty) || !this.isWater(tx, ty) || this.hasRoad(tx, ty)) break;
+      }
+      if (i === s) return side;
+    }
+    return -1;
+  }
+
+  // The middle tile behind the quarry must rise above the top of the pad.
+  // Face a road if there is one; before the road goes in, show the hillside
+  // opportunity. This is a site fact, not a slope exception or a requirement.
+  cementRiseSide(x, y) {
+    const s = BUILDINGS[BT.CEMENT_WORKS].size, mid = s >> 1;
+    if (!this.inside(x, y) || !this.inside(x + s - 1, y + s - 1)) return -1;
+    const [lo, hi] = footprintRange(this, x, y, s);
+    if (hi - lo > 1) return -1;
+    const roads = this.roadSides(x, y, s);
+    for (const front of FRONT_ORDER) {
+      if (roads && !(roads & (1 << front))) continue;
+      const rear = (front + 2) & 3;
+      const tx = x + mid + DIRS[rear][0] * (mid + 1), ty = y + mid + DIRS[rear][1] * (mid + 1);
+      if (this.inside(tx, ty) && tileMax(this, tx, ty) > hi) return rear;
+    }
+    return -1;
+  }
+
+  /** @param {import('./catalog.ts').DistrictType} type @param {number} x @param {number} y */
+  districtFront(type, x, y) {
+    if (type === BT.SHIPYARD) return this.shipyardSide(x, y);
+    if (type === BT.CEMENT_WORKS) {
+      const rear = this.cementRiseSide(x, y);
+      if (rear >= 0) return (rear + 2) & 3;
+    }
+    const roads = this.roadSides(x, y, BUILDINGS[type].size);
+    for (const side of FRONT_ORDER) if (roads & (1 << side)) return side;
+    return -1;
   }
 
   addBuilding(type, x, y, variant, occ, size, id = this.nextId++) {
@@ -120,7 +171,7 @@ export class World {
       for (let i = 0; i < b.size; i++) {
         const k = (y + j) * this.n + (x + i);
         this.bld[k] = b.id;
-        this.deco[k] = 0;
+        if (def.kind !== 'park' || !isTreeDeco(this.deco[k])) this.deco[k] = 0;
       }
     }
     this.buildings.set(b.id, b);
@@ -151,14 +202,18 @@ export class World {
     return b;
   }
 
-  hasRoadAccess(b) {
-    const s = b.size;
+  roadSides(x, y, s) {
+    let mask = 0;
     for (let i = 0; i < s; i++) {
-      if (this.hasRoad(b.x + i, b.y - 1) || this.hasRoad(b.x + i, b.y + s) ||
-          this.hasRoad(b.x - 1, b.y + i) || this.hasRoad(b.x + s, b.y + i)) return true;
+      if (this.hasRoad(x + i, y - 1)) mask |= 1;
+      if (this.hasRoad(x + s, y + i)) mask |= 2;
+      if (this.hasRoad(x + i, y + s)) mask |= 4;
+      if (this.hasRoad(x - 1, y + i)) mask |= 8;
     }
-    return false;
+    return mask;
   }
+
+  hasRoadAccess(b) { return this.roadSides(b.x, b.y, b.size) !== 0; }
 
   canRoad(x, y) {
     return this.inside(x, y) && !this.bld[y * this.n + x];

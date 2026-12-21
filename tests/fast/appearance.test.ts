@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BT, BUILDINGS } from '../../src/core/config.js';
-import { buildingLook, lookFamily, lookLevel, lookStage, lookType, lookVariant } from '../../src/core/look.ts';
-import type { Building, Town } from '../../src/core/town.ts';
+import { buildingLook, lookFacing, lookFamily, lookLevel, lookStage, lookType, lookVariant } from '../../src/core/look.ts';
+import { Town, type Building } from '../../src/core/town.ts';
 import { BuildingAppearance } from '../../src/view/appearance.ts';
 import type { BuildingTreatment } from '../../src/view/building-art.ts';
+import { frontFacing } from '../../src/view/districts/index.ts';
 import { FarmDriver } from '../../src/view/farms/farm-driver.ts';
 import { ART, LOOK_ANIMAL, STAGE } from '../../src/view/farms/model.ts';
 import { FrameList, SPRITE } from '../../src/view/frame.ts';
@@ -27,6 +28,51 @@ const facade: BuildingTreatment = {
   base: BT.HOUSE,
   paint(_p, _look, drawBase) { drawBase(); },
 };
+
+test('District Row: the real tools, ghosts, placed models and reopened town agree on the site', () => {
+  const town = new Town();
+  town.newCity({ name: 'District Row', size: 'small', style: 'island', relief: 'flat', mode: 'budget', seed: 243, year: 2031 });
+  const { appearance } = setup(town), w = town.world;
+  assert.ok(use(town, 'road', 13, 22, 30, 22));
+  assert.ok(use(town, 'trees', 14, 18, 17, 21));
+  assert.ok(use(town, 'water', 19, 17, 22, 17));
+  assert.equal(w.canPlace(BT.CEMENT_WORKS, 25, 23), null, 'a hillside is optional');
+  assert.equal(w.cementRiseSide(25, 23), -1);
+  assert.ok(use(town, 'raise', 28, 27));
+  assert.equal(w.cementRiseSide(25, 23), -1, 'a rise off the corner is not behind the quarry');
+  assert.ok(town.undo());
+  assert.ok(use(town, 'raise', 26, 27));
+  assert.equal(w.cementRiseSide(25, 23), 2, 'the rear center rises above the pad');
+  const sites = [
+    [BT.WOODLAND_PARK, 14, 18, 2], [BT.SHIPYARD, 19, 18, 0],
+    [BT.CEMENT_WORKS, 25, 23, 0], [BT.MACHINE_SHOP, 28, 23, 0],
+  ] as const;
+  const looks = new Map<number, number>();
+  for (const [type, x, y, front] of sites) {
+    const def = BUILDINGS[type], drag = { tool: def.key, sx: x, sy: y, ex: x, ey: y };
+    const plan = town.plan(drag, true)!;
+    assert.ok(plan.ok && !plan.bad, `${def.key}: ${plan.reason}`);
+    const ghost = appearance.ghostLook(type, x, y, plan.variant!);
+    assert.equal(lookFacing(ghost), frontFacing(front));
+    assert.ok(town.commit(drag));
+    const b = w.buildingAt(x, y);
+    assert.equal(appearance.frameLook(b), ghost);
+    assert.equal(appearance.restingLook(b), ghost);
+    looks.set(b.id, ghost);
+  }
+  const shop = w.buildingAt(28, 23), version = w.version;
+  appearance.beginGround();
+  assert.ok(use(town, 'road', 28, 24));
+  assert.equal(lookFacing(appearance.ghostLook(shop.type, shop.x, shop.y, shop.variant)), frontFacing(2));
+  const changed: number[] = [];
+  assert.ok(appearance.consumeReshapes(version, b => changed.push(b.x)));
+  assert.deepEqual(changed, [shop.x]);
+  assert.equal(lookFacing(appearance.frameLook(shop)), frontFacing(2));
+  assert.ok(town.undo());
+  assert.equal(appearance.frameLook(shop), looks.get(shop.id));
+  town.fromSave(town.toSave());
+  for (const [id, look] of looks) assert.equal(appearance.restingLook(town.world.buildings.get(id)), look);
+});
 
 test('a facade follows the same House through promotion and decline without owning its level', () => {
   const { town, x, y, east, west, to } = marketStreet();

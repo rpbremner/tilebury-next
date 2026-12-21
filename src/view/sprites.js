@@ -8,6 +8,7 @@ import { BT, BUILDINGS, DECO_ROCK_MIN, ZK } from '../core/config.js';
 import { decodeTreeDeco } from '../core/world.js';
 import { lookSize, lookType, lookVariant } from '../core/look.ts';
 import { buildingGeometry, SHADOW_DX, SHADOW_DY } from './building-geometry.ts';
+import { DISTRICT_ART, districtIcon } from './districts/index.ts';
 
 export const NIGHT_RGB = [12, 20, 48];
 export const NIGHT_MIX = 0.62;
@@ -1168,6 +1169,7 @@ export function renderSprite(B, size, height, paint, night, lights, seed, rot) {
 // Toolbar and inspector picture: the building painted at a fixed size from the default view.
 export function buildingIcon(type, px) {
   const def = BUILDINGS[type];
+  if (Object.hasOwn(DISTRICT_ART, def.key)) return districtIcon(def.key, px);
   const scale = [0, 0.95, 0.52, 0.36, 0.28][def.size];
   const vc = type === BT.OFFICE ? 1 : 0;
   const s = renderSprite(Math.round(px * scale), def.size, def.height, (p) => paintModel(p, type, vc, def.size), false, false, type, 0);

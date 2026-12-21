@@ -1,19 +1,25 @@
+import { DISTRICT_TYPES } from '../core/catalog.ts';
 import { BT, BUILDINGS } from '../core/config.js';
 import { buildingLook, lookType } from '../core/look.ts';
 import type { Building } from '../core/town.ts';
+import type { World } from '../core/world.js';
 import { ordinaryArt, treatedArt, withArt, type BuildingArt, type BuildingTreatment } from './building-art.ts';
+import { districtBuildingArt, frontFacing, STAGE, type DistrictKey } from './districts/index.ts';
 import { catalogArt, type FarmDriver, type ViewRange } from './farms/farm-driver.ts';
 import { farmBuildingArt, ownsLook } from './farms/farm-sprites.ts';
 import { growth, type FrameList } from './frame.ts';
 import { houseArt, ownsHouseLook, type HouseDriver } from './houses/house-sprites.ts';
 
+export const districtArt = districtBuildingArt(DISTRICT_TYPES satisfies Record<DistrictKey, number>);
+
 export function stockArt(look: number): BuildingArt {
   if (ownsHouseLook(look)) return houseArt;
+  if (districtArt.owns(look)) return districtArt;
   return ownsLook(look) ? farmBuildingArt : ordinaryArt;
 }
 
 interface Host {
-  readonly world: { readonly buildings: ReadonlyMap<number, Building>; readonly version: number };
+  readonly world: Pick<World, 'districtFront' | 'version'> & { readonly buildings: ReadonlyMap<number, Building> };
   readonly clock: number;
   readonly houses: HouseDriver;
   readonly farms: FarmDriver;
@@ -29,6 +35,8 @@ export class BuildingAppearance {
   private readonly models = new Map<number, BuildingArt>();
   private readonly modelIDs = new Map<BuildingTreatment, number>();
   private readonly treatments = new Map<number, Applied>();
+  private readonly districtLooks = new Map<Building, number>();
+  private readonly preview = { type: 0, x: 0, y: 0, variant: 0, look: 0 };
   private readonly changed = new Set<Building>();
   private buildings: Host['world']['buildings'] | null = null;
   private version = -1;
@@ -66,18 +74,49 @@ export class BuildingAppearance {
 
   private syncSites(): void {
     const world = this.game.world;
+    if (world.buildings === this.buildings && world.version === this.version) return;
+    this.preview.look = 0;
     if (world.buildings !== this.buildings) {
       this.buildings = world.buildings;
       this.treatments.clear();
+      this.districtLooks.clear();
       this.changed.clear();
-    } else if (world.version !== this.version && this.treatments.size) {
+    } else {
       for (const [id, { record, definition }] of this.treatments) {
         if (world.buildings.get(id) === record && BUILDINGS[record.type].art === definition.base) continue;
         this.treatments.delete(id);
         if (definition.massing) this.changed.add(record);
       }
+      // A road, hillside or shoreline can turn a surviving model. Retrace
+      // its whole shadow even if the edit didn't touch the footprint.
+      for (const [b, prior] of this.districtLooks) {
+        if (world.buildings.get(b.id) !== b || b.type !== lookType(prior)) {
+          this.districtLooks.delete(b);
+          continue;
+        }
+        const next = this.districtLook(districtArt.keyOf(prior)!, b.x, b.y, b.variant);
+        if (next === prior) continue;
+        this.districtLooks.set(b, next);
+        this.changed.add(b);
+      }
     }
     this.version = world.version;
+  }
+
+  private districtLook(key: DistrictKey, x: number, y: number, variant: number): number {
+    const side = this.game.world.districtFront(DISTRICT_TYPES[key], x, y);
+    return districtArt.look(key, variant, STAGE.OPEN, side < 0 ? 0 : frontFacing(side));
+  }
+
+  private stockLook(b: Building): number {
+    this.syncSites();
+    const cached = this.districtLooks.get(b);
+    if (cached !== undefined) return cached;
+    const base = buildingLook(b), key = districtArt.keyOf(base);
+    if (!key) return base;
+    const look = this.districtLook(key, b.x, b.y, b.variant);
+    this.districtLooks.set(b, look);
+    return look;
   }
 
   private driver(type: number) {
@@ -93,18 +132,28 @@ export class BuildingAppearance {
   }
 
   frameLook(b: Building): number {
-    const look = this.driver(b.type)?.look(b) || buildingLook(b);
+    const look = this.driver(b.type)?.look(b) || this.stockLook(b);
     return this.treatments.size ? this.apply(b, look, false) : look;
   }
 
   restingLook(b: Building): number {
-    const look = this.driver(b.type)?.restingLook(b) || buildingLook(b);
+    const look = this.driver(b.type)?.restingLook(b) || this.stockLook(b);
     return this.treatments.size ? this.apply(b, look, true) : look;
   }
 
   ghostLook(type: number, x: number, y: number, variant: number): number {
     if (type === BT.HOUSE) return this.game.houses.ghostLook(type, x, y, variant);
-    return this.game.farms.ghostLook(type, x, y, BUILDINGS[type].size) || buildingLook({ type, variant });
+    const farm = this.game.farms.ghostLook(type, x, y, BUILDINGS[type].size);
+    if (farm) return farm;
+    // Canvas can request the same ghost every frame. Recheck its site only
+    // after a map edit or a change of tool, position or variant.
+    this.syncSites();
+    const p = this.preview;
+    if (p.look && type === p.type && x === p.x && y === p.y && variant === p.variant) return p.look;
+    p.type = type; p.x = x; p.y = y; p.variant = variant;
+    const base = buildingLook(p), key = districtArt.keyOf(base);
+    p.look = key ? this.districtLook(key, x, y, variant) : base;
+    return p.look;
   }
 
   scaleY(b: Building): number {

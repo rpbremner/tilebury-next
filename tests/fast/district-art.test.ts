@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BUILDINGS, DISTRICT_TYPES } from '../../src/core/catalog.ts';
 import {
-  LIGHT_DARK, LIGHT_LIT, LOOK_BUILDING, lookFacing, lookFamily, lookSize, lookStage, lookType, lookVariant, makeLook,
+  LIGHT_DARK, LIGHT_LIT, LOOK_BUILDING, buildingLook, lookFacing, lookFamily, lookSize, lookStage, lookType, lookVariant, makeLook,
   viewKey, viewSprite,
 } from '../../src/core/look.ts';
 import { rotX, rotY } from '../../src/core/util.js';
+import { districtArt, stockArt } from '../../src/view/appearance.ts';
 import { paintBuildingSprite } from '../../src/view/building-art.ts';
 import { MAX_BUILDING_HEIGHT } from '../../src/view/building-geometry.ts';
 import { FarmModel, orderParts } from '../../src/view/farms/model.ts';
 import { houseFacingToward } from '../../src/view/houses/house-sprites.ts';
-import { renderSprite, spriteLayout } from '../../src/view/sprites.js';
+import { SpriteCache, spriteBounds } from '../../src/view/sprite-cache.ts';
+import { buildingIcon, renderSprite, spriteLayout } from '../../src/view/sprites.js';
 import {
   DISTRICT_ART, DISTRICT_KEYS, STAGE, districtBuildingArt, districtIcon, districtLook, districtPlumes, districtSprite, frontFacing,
   type DistrictKey,
@@ -220,10 +223,33 @@ test('the toolbar picture uses buildingIcon\'s scale for each footprint', () => 
     const layout = spriteLayout(Math.round(64 * scale[art.size]), art.size, art.height);
     assert.deepEqual([icon.width, icon.height], [layout.width, layout.height], key);
     assert.ok(icon.ctx.ops > 0);
+    const thumb = buildingIcon(BUILDINGS[DISTRICT_TYPES[key]].art, 64) as unknown as Canvas;
+    assert.deepEqual(thumb.ctx.fills, icon.ctx.fills, key);
   }
 }));
 
 // ---- G5.3 and looks ------------------------------------------------------------------------------
+
+test('saved district IDs select the same model for cached sprites, atlas bounds, picking and shadows', () => withCanvas(() => {
+  const sprites = new SpriteCache();
+  assert.deepEqual(Object.keys(DISTRICT_TYPES).sort(), Object.keys(ROSTER).sort());
+  for (const [i, key] of (Object.keys(ROSTER) as DistrictKey[]).entries()) {
+    const type = DISTRICT_TYPES[key], def = BUILDINGS[type], art = DISTRICT_ART[key];
+    assert.equal(type, 41 + i, key);
+    assert.deepEqual([def.key, def.art, def.size, def.variants, def.height], [key, type, art.size, art.variants, art.height]);
+    const look = buildingLook({ type, variant: 255 });
+    assert.equal(look, districtLook(type, key, 255));
+    assert.equal(stockArt(look), districtArt);
+    const bounds = spriteBounds(look, 32);
+    const sprite = sprites.get(viewSprite(viewKey(look, 3), LIGHT_LIT), 32);
+    inside(sprite, key);
+    assert.deepEqual([sprite.canvas.width, sprite.canvas.height, sprite.ax, sprite.ay],
+      [bounds.canvas.width, bounds.canvas.height, bounds.ax, bounds.ay]);
+    const mass = art.massing(255);
+    assert.equal(stockArt(look).geometry.viewBoxes(look, 3).length, mass.length);
+    assert.equal(stockArt(look).geometry.shadowShapes(look, 3).length, mass.length);
+  }
+}));
 
 test('districtBuildingArt owns its looks, paints them and gives picking and shadow geometry in every rotation', () => withCanvas(() => {
   const types = Object.fromEntries(DISTRICT_KEYS.map((key, i) => [key, 180 + i])) as Record<DistrictKey, number>;

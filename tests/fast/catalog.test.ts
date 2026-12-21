@@ -1,13 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BT, BUILDINGS, FARM_NAMES, type BuildingDef } from '../../src/core/catalog.ts';
+import { BT, BUILDINGS, DISTRICT_TYPES, FARM_NAMES, type BuildingDef } from '../../src/core/catalog.ts';
 import * as config from '../../src/core/config.js';
 import { BASE_HAPPINESS, POINTS, effectNumbers } from '../../src/core/effects.ts';
-import { World } from '../../src/core/world.js';
+import { World, treeDecoValue } from '../../src/core/world.js';
 import { buildingCard, placementHint } from '../../src/ui/build-info.ts';
+import { CATALOG_COPY, type ExpansionKey } from '../../src/ui/catalog-copy.ts';
 import { Town } from '../../src/core/town.ts';
 import { city } from './fixtures/sheep-trade.ts';
-import { assertRules, budgetTown, findSite, Ledger } from './lib/towns.ts';
+import { assertRules, budgetTown, findSite, Ledger, use } from './lib/towns.ts';
 
 test('saved type numbers resolve to the same buildings through config and the catalog', () => {
   assert.equal(config.BT, BT);
@@ -26,6 +27,7 @@ test('saved type numbers resolve to the same buildings through config and the ca
     assert.equal(Boolean(def.build.trim()), def.group !== null, key);
     assert.ok(Number.isInteger(def.variants) && def.variants > 0 && def.height > 0, key);
     if (def.kind === 'res') assert.ok(def.residents > 0, key);
+    else if (def.kind === 'art') assert.ok(!def.jobs && !def.needsStaff && !def.needsRoad, key);
     else if (def.kind !== 'park' && def.kind !== 'ruins') assert.ok(def.jobs > 0, key);
     if (def.kind === 'service') assert.ok(def.radius > 0, key);
   }
@@ -39,21 +41,47 @@ test('Agriculture follows Homes in the build menu and offices stay in Commerce',
   assert.ok(groups[2].tools.some(t => t.building === BT.OFFICE));
 });
 
-test('only buildable types have tools, each planning its own footprint at the catalog price', () => {
-  const { town } = budgetTown();
-  const { x, y } = findSite(town, 4, 4);
+test('the district cards use the catalog copy and every Services choice is on exactly one shelf', () => {
+  const services = config.TOOL_GROUPS.find(g => g.id === 'services')!;
+  const choices = services.shelves.flatMap(s => s.tools);
+  assert.deepEqual(choices.map(t => t.id).sort(), services.tools.map(t => t.id).sort());
+  assert.ok(services.shelves.every(s => s.tools.length && s.tools.every(t => t.shelf === s.id)));
+  assert.deepEqual(services.shelves.find(s => s.id === 'public_art')!.tools.map(t => t.building),
+    [BT.STREET_SCULPTURE, BT.SCULPTURE_GARDEN, BT.MONUMENT, BT.FOUNTAIN]);
+  for (const key of Object.keys(CATALOG_COPY) as ExpansionKey[]) {
+    const copy = CATALOG_COPY[key], type = DISTRICT_TYPES[key], def = BUILDINGS[type], card = buildingCard(def);
+    assert.equal(config.TOOL_BY_ID[key].building, type);
+    assert.equal(card.category, copy.family === 'industry' ? 'Industry' : 'Services');
+    assert.deepEqual([card.name, def.label, card.does, card.build], [copy.name, copy.label, copy.does, copy.build]);
+    if (def.needsStaff) assert.match(card.facts, /jobs .*Needs a road and staff/);
+    else assert.equal(card.facts, 'No road needed');
+  }
+});
+
+test('only buildable types have tools, each placing its own footprint at the catalog price', () => {
+  const town = new Town(), reopened = new Town();
+  town.newCity(city);
+  const { x, y } = findSite(town, 4, 5);
+  assert.ok(use(town, 'water', x, y + 4, x + 3, y + 4)); // One legal shore for the Shipyard.
   const missing = new Set<number>(Object.values(BT).filter(type => BUILDINGS[type].group !== null));
   for (const tool of config.TOOLS) {
     if (tool.building === undefined) continue;
     assert.ok(missing.delete(tool.building), `duplicate or unknown type for ${tool.id}`);
     const def = BUILDINGS[tool.building];
     assert.equal(config.TOOL_BY_ID[def.key], tool, def.key);
-    const plan = town.plan({ tool: def.key, sx: x, sy: y, ex: x, ey: y });
+    const drag = { tool: def.key, sx: x, sy: y, ex: x, ey: y };
+    const plan = town.plan(drag);
     assert.ok(plan && plan.count === 1 && !plan.bad, def.key);
     assert.equal(plan.type, tool.building, def.key);
-    assert.equal(plan.kind, def.size === 1 ? 'rect' : 'single', def.key);
+    assert.equal(plan.kind, def.size === 1 && tool.building !== BT.FIREWORKS_PLANT ? 'rect' : 'single', def.key);
     assert.equal(plan.size, def.size, def.key);
     assert.equal(plan.cost, def.cost, def.key);
+    assert.ok(town.commit(drag), def.key);
+    reopened.fromSave(town.toSave());
+    const b = reopened.world.buildingAt(x + def.size - 1, y + def.size - 1);
+    assert.equal(b.type, tool.building, def.key);
+    assert.equal(b.variant, plan.variant, def.key);
+    assert.ok(town.undo(), def.key);
   }
   assert.deepEqual([...missing], []);
 });
@@ -95,6 +123,77 @@ test('only Crop and Livestock are sold, by plot area, with no Sheep or outcome t
   }
 });
 
+test('a Fireworks Plant drag buys only the last lot, unlike a row of Machine Shops', () => {
+  const { town, ledger } = budgetTown(), { x, y } = findSite(town, 3, 1), funds = town.funds;
+  assert.ok(use(town, 'fireworks_plant', x, y, x + 2, y));
+  assert.equal(town.funds, funds - BUILDINGS[BT.FIREWORKS_PLANT].cost);
+  assert.equal(town.world.buildings.size, 1);
+  assert.equal(town.world.buildingAt(x + 2, y).type, BT.FIREWORKS_PLANT);
+  assert.ok(town.undo() && use(town, 'machine_shop', x, y, x + 2, y));
+  assert.equal(town.world.buildings.size, 3);
+  assertRules(town, ledger, 'workshop row');
+});
+
+test('a Shipyard needs an entire unbridged shore at purchase, not forever after', () => {
+  const { town, ledger } = budgetTown();
+  const w = town.world = new World(48, 4242, 'river');
+  const plot = { tool: 'shipyard', sx: 10, sy: 10, ex: 10, ey: 10 };
+  const blocked = () => {
+    const before = town.toSave(), plan = town.plan(plot, true)!;
+    assert.equal(plan.reason, BUILDINGS[BT.SHIPYARD].build);
+    assert.ok(plan.bad && !plan.ok && !plan.cost && !plan.count);
+    assert.equal(town.commit(plot), false);
+    assert.deepEqual(town.toSave(), before);
+  };
+  blocked();
+  assert.ok(use(town, 'water', 14, 10, 14, 12) && use(town, 'water', 10, 9));
+  blocked(); // Three on one side plus one on another.
+  assert.ok(use(town, 'water', 14, 13) && use(town, 'road', 14, 11));
+  blocked();
+  assert.ok(town.undo());
+  assert.equal(w.shipyardSide(10, 10), 1);
+  assert.equal(town.plan(plot, true)?.cost, BUILDINGS[BT.SHIPYARD].cost);
+  assert.ok(town.commit(plot) && town.undo() && town.redo());
+  const id = w.buildingAt(13, 13).id;
+  assert.ok(use(town, 'grass', 14, 11));
+  assert.equal(w.shipyardSide(10, 10), -1);
+  assert.ok(town.demolish(id) && town.undo());
+  assertRules(town, ledger, 'filled shore');
+  const saved = town.toSave();
+  town.fromSave(saved);
+  assert.deepEqual(town.toSave(), saved);
+  assert.equal(town.world.buildingAt(10, 10).id, id);
+});
+
+test('parks preserve tree clusters but not rocks through placement, Undo, Redo and reopening', () => {
+  for (const type of [BT.PARK, BT.TOWN_PLAZA, BT.SPORTS_FIELD, BT.WOODLAND_PARK]) {
+    const { town, ledger } = budgetTown(), def = BUILDINGS[type];
+    const w = town.world = new World(48, 4242, 'river');
+    const tree = w.idx(10, 10), rock = w.idx(10 + def.size - 1, 10 + def.size - 1);
+    w.deco[rock] = config.DECO_ROCK_MIN;
+    w.deco[tree] = treeDecoValue(4, 3, 1);
+    town.afterChange();
+    const before = w.deco.slice(), nature = town.sim.maps!.nature.slice(), funds = town.funds;
+    assert.ok(use(town, def.key, 10, 10));
+    assert.equal(w.deco[tree], before[tree]);
+    if (rock !== tree) assert.equal(w.deco[rock], 0);
+    assert.deepEqual(town.sim.maps!.nature, nature);
+    const placed = w.deco.slice();
+    assert.ok(town.undo());
+    assert.equal(town.funds, funds);
+    assert.deepEqual(w.deco, before);
+    assert.ok(town.redo());
+    assert.deepEqual(w.deco, placed);
+    assert.ok(town.demolish(w.bld[tree]) && town.undo());
+    assert.deepEqual(w.deco, placed);
+    assertRules(town, ledger, def.key);
+    town.fromSave(town.toSave());
+    assert.deepEqual(town.world.deco, placed);
+    assert.equal(town.world.buildingAt(10, 10).type, type);
+    assert.deepEqual(town.sim.maps!.nature, nature);
+  }
+});
+
 test('the cards agree with the influence of each building on a neighboring House', () => {
   for (const type of Object.values(BT)) {
     const def: BuildingDef = BUILDINGS[type], card = buildingCard(def);
@@ -105,13 +204,15 @@ test('the cards agree with the influence of each building on a neighboring House
     // Bare, flat land isolates one source, with a road for the house and one for the station.
     const w = town.world = new World(48, 4242, 'river');
     const sim = town.sim, x = 20 + def.size, y = 20 + (def.size >> 1);
+    if (type === BT.SHIPYARD) assert.ok(use(town, 'water', 20, 19, 23, 19));
     w.addRoad(19, 20);
     w.addRoad(x + 1, y);
     const home = w.addBuilding(BT.HOUSE, x, y, 0, 0);
     const plan = town.plan({ tool: def.key, sx: 20, sy: 20, ex: 20, ey: 20 }, true);
     assert.ok(plan?.count);
     if (def.kind === 'service') assert.match(placementHint(plan, w), /1 building in range/);
-    if (def.kind === 'park' || def.kind === 'ind') assert.match(placementHint(plan, w), /^1 home in /);
+    if (type === BT.PARK || type === BT.FACTORY) assert.match(placementHint(plan, w), /^1 home in /);
+    else if ((def.kind === 'park' || def.kind === 'ind') && !def.effects) assert.equal(placementHint(plan, w), '', def.key);
     w.addBuilding(type, 20, 20, 0, def.jobs ?? 0);
     sim.recompute();
     const exposure = sim.factorsFor(home).poll;
@@ -151,11 +252,14 @@ test('a station preview counts multi-tile workplaces once and fire cover skips f
   assert.match(hint('factory'), /^0 homes/);
 });
 
-test('building descriptions stand on their own without naming another catalog item', () => {
+test('building descriptions stand on their own; only the Pool names its target homes in the siting advice', () => {
   for (const def of Object.values(BUILDINGS)) {
     const { does, build } = buildingCard(def);
     for (const other of Object.values(BUILDINGS)) {
-      if (def !== other) assert.ok(!`${does} ${build}`.includes(other.name), `${def.name} mentions ${other.name}`);
+      if (def === other) continue;
+      const target = def === BUILDINGS[BT.PUBLIC_POOL] && (other === BUILDINGS[BT.APARTMENT] || other === BUILDINGS[BT.HOUSE]);
+      assert.ok(!does.includes(other.name), `${def.name} mentions ${other.name}`);
+      assert.equal(build.includes(other.name), target, `${def.name} siting: ${other.name}`);
     }
   }
 });
