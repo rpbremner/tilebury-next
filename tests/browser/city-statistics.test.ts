@@ -77,6 +77,16 @@ test('HUD statistics use live figures and monthly history; a Residents map jump 
       return { group: b.comp, tool: g.tool, count: g.ui.statisticsMap?.homeIds.size, funds: g.town.funds };
     });
     assert.deepEqual(visit, { group: 0, tool: 'inspect', count: 14, funds: expected.funds });
+    await page.locator('#stHappy').tap();
+    await panel.locator('[data-topic="shops"]').getByRole('button', { name: /Homes without a working shop/ }).tap();
+    assert.ok(await page.evaluate(() => {
+      const g = (window as GameWindow).tilebury;
+      const ids = g.ui.statisticsMap!.homeIds;
+      return ids.size > 0 && ids.has(g.selectedId) && [...ids].every(id => {
+        const home = g.town.world.buildings.get(id);
+        return home.occ > 0 && !g.town.sim.hasShopping(home);
+      });
+    }));
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

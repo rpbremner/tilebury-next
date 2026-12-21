@@ -10,14 +10,15 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 
 ## Features
 
-- **Procedural landscapes**: river valley, lakeland, coastline or island, on flat, rolling or hilly terrain, with forests, beaches and rock outcrops, on 48×48, 64×64 or 96×96 maps. Any seed recreates the same map.
+- **Procedural landscapes**: river valley, lakeland, coastline or island, on flat, rolling or hilly terrain, with forests, beaches and rock outcrops. Choose Small (48×48), Medium (64×64), Large (96×96), Wide (128×128) or Vast (160×160) when starting a city. The same size, terrain, landscape and seed recreate the same map.
 - **Building**: roads (drag an L-shaped path; roads climb slopes on ramps and cross water on bridges with railings, piers and lamps at the banks) and buildings from 1×1 to 4×4, in menus that follow the demand bars:
   - Homes (R): House, Apartments, High-Rise (3×3);
   - Agriculture (A): Crop and Livestock Farms (2×2, 3×3 or 4×4);
   - Commerce (C): Shop, Office Tower (2×2), Shopping Mall (3×3);
   - Industry (I): nine kinds, from a one-tile Machine Shop to a 4×4 Shipyard;
   - Services, on six shelves: Safety & Care, Transit, Parks & Recreation, Culture & Shows, Civic & Learning and Public Art.
-- **Demand bars**: R compares jobs with job seekers, with a head start for small towns. A high bar helps homes fill up. A compares food from working farms with what residents eat, before imports. C and I compare shop and office jobs and industrial jobs with the population. They're guides, not quotas. Bars below the line turn red. Select a bar for its numbers in City Statistics; the bars only show information and never open a build menu.
+- **Demand bars**: R compares jobs with job seekers, with a head start for small towns. A high R helps homes fill up. The copper A compares local food with what residents eat before imports. The yellow I compares industrial jobs with population. C shows whichever is greater: the shortage of commercial jobs or the share of residents without a working store. With every home covered, C can show a jobs surplus. Bars below the line turn red. Select any bar for its numbers in City Statistics, not to open a build menu.
+- **Commerce**: Office Towers provide many jobs without smoke. Only working Shops and Shopping Malls give nearby homes a shopping bonus and help Houses grow. Select Happiness, then **Working shops nearby** in Residents to find occupied homes without a store.
 - **Agriculture**: Crop and Livestock Farms grow on their own once they have a road and workers. Grocers cover any food shortfall with imports, automatically and at no cost, and any surplus leaves town. Neither changes funds, happiness or growth.
 - **Sheep trading**: some Livestock Farms turn out to be Sheep Farms as they finish growing. A staffed Sheep Farm's flock trades with occupied homes, Parks and staffed Shops, Office Towers, Shopping Malls, Factories, Town Halls, Police and Fire Stations and Stadiums on the farm's roads, and brings goods back to the barn. Select the farm to inspect its barn. Eventually the plot becomes something else, and you can still see its last trades.
 - **Houses that grow**: a House grows on its own from a Cottage into a Family Home and then Townhouses, with room for more residents and higher taxes, when its residents are happy, a working Shop or Shopping Mall is nearby and its roads have jobs. Townhouses also need a park nearby and police and fire cover. Select a House to see its level, what the next level needs and what would help. After a year in a row of poor conditions, a House drops a level. Houses come in 12 styles and face their street.
@@ -26,7 +27,7 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 - **Services**: a Neighborhood Clinic sends its ambulance to homes on its roads, a Bus Depot runs buses between homes and workplaces, and the Town Plaza, Sports Field, Woodland Park, Public Pool, Art School, City Museum, Amphitheater, Farmers Market, Public Library and Elementary School serve the occupied homes within reach. The placement preview shows who a site would serve and what helps it. In Budget mode, swim fees, admissions, concert tickets and stall rent bring in money.
 - **Stadium matches**: a staffed Stadium hosts home matches. Residents drive in from homes on its roads and must arrive by kickoff, nearby working shops get busy, the Stadium stays dark on nights without a match, and each result lifts or dents happiness across town for a while. In Budget mode, ticket money is paid when the match month closes.
 - **Town Hall taxes**: in Budget mode, select a working Town Hall to set taxes Low, Normal or High for residents and workers. Lower taxes lift happiness and higher taxes reduce it, while the Town Hall's own civic pride stays the same. Taxes return to Normal while all Town Halls are closed. Your choice resumes when one reopens. Removing the last Town Hall clears it.
-- **Factory smoke, Culture and Public Art**: smoke drifts over lived-in homes near a working Factory. After many months, artists may move in, and if a smoky home and a working Office Tower share the Factory's roads, residents may line up there to complain. Occupied artist lofts earn Culture, which unlocks Public Art in both Budget and Sandbox; placing art doesn't spend it. When city happiness falls below 10%, residents riot until it recovers.
+- **Factory smoke, Culture and Public Art**: smoke drifts over lived-in homes near a working Factory. After many months, artists may move in, and if a smoky home and a working Office Tower share the Factory's roads, residents may line up there to complain. Occupied artist lofts earn Culture, which unlocks Public Art in both Budget and Sandbox; placing art doesn't spend it. The palette at the top shows Culture, grouped with Population on narrow screens. Select it to see the next unlock. When city happiness falls below 10%, residents riot until it recovers.
 - **Odd events**: now and then something odd slows ordinary traffic on the road by a park for a while. Roads stay open and emergency vehicles aren't slowed. Odd events are on by default and have their own switch in the menu.
 - **Building cards**: point at or tap a building to see its effects, pollution output, placement tips and costs. Select a home to see how local exposure affects its happiness. Placement previews show which homes would receive more smoke or a bigger nearby bonus and which buildings would gain stronger station coverage. Farms show their mature harvest and its effect on imports. Industry and services preview their crew or reach and, in Budget mode, their income.
 - **Landscaping**: raise, lower and level the ground (nearby land slopes to meet it), plant trees, dig water, fill land and lay sand. Buildings need fairly level ground.
@@ -36,12 +37,12 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 - **Crime and police**: crime rises with crowding, joblessness and unhappiness. Police stations cut it nearby and send patrol cars where it is worst.
 - **Fires**: buildings now and then catch fire, much less often near a staffed fire station. Fire engines drive out from the nearest station on the same roads; an unattended fire can spread to neighboring buildings and trees and leaves ruins behind. Fires can be switched off in the menu.
 - **News**: the News dock at the top right keeps the last 32 reports, from milestones, fires and sheep trades to matches and riots. Channel 3 and Channel 6 report the same events from opposite sides; switch between them at any time. Choose **Show on map** to visit a reported place, even if the building is gone, and **Previous view** to go back.
-- **City Statistics**: select population, jobs, happiness or funds at the top, or a demand bar, for pages on Population, Jobs, Residents, Finances and Demand.
+- **City Statistics**: select population, jobs, happiness, Culture or funds at the top, or a demand bar, for pages on Population, Jobs, Residents, Finances and Demand.
 - **How to play and the Encyclopedia**: short help topics in groups, and an Encyclopedia of buildings, tools, levels, trade goods, transformations, songs and happiness effects that says what each does, whether it's unlocked and how to get it. Both are searchable.
 - **Data views**: color the map by traffic, crime, police cover, fire cover, happiness or smoke.
 - **Two modes**: Sandbox (unlimited money) or Budget (start with $30,000; taxes and upkeep are settled monthly; bulldozing is free, even in the red).
 - **Living city**: cars, buses and freight trucks; patrol cars, ambulances and fire engines with flashing lights; smoke and flames; and a day and night cycle with lit windows and street lights.
-- **Music**: start with Meditative Drift, Liminal Drift and Gentle Drift. Earn 12 more instrumentals as Sheep Farms become Music Production Studios, one per distinct Studio, in either mode and even with music off. Phase Drift is the second unlock and Phase Drift (Alternate) is the eighth. In the menu, the Music switch, volume and **Songs** list work with the songs you've earned; the Encyclopedia lists every song and how to earn the next one. Songs carry across cities in the same browser.
+- **Music**: start with Meditative Drift, Liminal Drift and Gentle Drift. Earn 12 more instrumentals as Sheep Farms become Music Production Studios, one per distinct Studio, in either mode and even with music off. Phase Drift is the second unlock and Phase Drift (Alternate) is the eighth. The arrows under Music cycle through available tracks, including each new song as soon as you earn it. The full catalog and unlock instructions are in the Encyclopedia. Songs carry across cities in the same browser.
 - **Undo and Redo**: reverse one edit at its original price without rewinding the calendar, earnings or the rest of the town. If a fire makes an earlier edit unsafe to reverse, newer independent edits remain available.
 - **Quality of life**: building inspector, a minimap that turns with the view, autosave in the browser, screenshots, and mouse, keyboard and touch support. Reopening a city restores active fires and building state without advancing the clock or settling another month.
 
@@ -60,11 +61,11 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 | Undo / redo | `Ctrl`+`Z` / `Ctrl`+`Y` or `Ctrl`+`Shift`+`Z` |
 | Pause | `Space` |
 | Grid lines | `G` |
-| Music on or off | `M` (volumes and songs are in the menu) |
+| Music on or off | `M` (volume and track arrows are under Music) |
 | Demolish selected building | `Delete` or `Backspace` |
 | How to play and the Encyclopedia | `H` or `?`, then `/` to search |
 | News | `C` switches channels; `[` shows a newer report and `]` an older one, opening News if needed; `J` shows the open report on the map |
-| City Statistics | Select population, jobs, happiness or funds at the top, or a demand bar |
+| City Statistics | Select population, jobs, happiness, Culture or funds at the top, or a demand bar |
 
 ## Publish on GitHub Pages
 
