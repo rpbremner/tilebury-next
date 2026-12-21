@@ -72,8 +72,8 @@ export function drawTruck(p: Painter, view: number, load: number, tilt: number, 
   g.ellipse(p.X(0.5, 0.5), p.Y(0.5, 0.5, 0), 0.204 * k * p.B, 0.075 * k * p.B, 0, 0, Math.PI * 2);
   g.fill();
   if (p.night) {
-    const [hx, hy] = frame(0.95, 0, 0);
-    p.disc(hx, hy, 0.003, 0.24, 'rgba(255,236,170,0.24)');
+    const [hx, hy] = frame(0.7, 0, 0);
+    p.disc(hx, hy, 0.003, 0.17, 'rgba(255,230,160,0.22)');
   }
 
   const parts: { depth: number; draw: () => void }[] = [];

@@ -3,12 +3,12 @@
    to each switch in src/view/sprite-cache.ts (see index.ts), and both renderers then draw street
    records like any other sprite, by day, at dusk and at night, in every rotation. */
 import { ZK } from '../../core/config.js';
-import { LIGHT_DAY, LIGHT_LIT, lookFamily, lookType, spriteLight, spriteLook } from '../../core/look.ts';
+import { LIGHT_DAY, LIGHT_LIT, lookFamily, lookStage, lookType, spriteLight, spriteLook } from '../../core/look.ts';
 import { renderSprite } from '../sprites.js';
 import { drawFigure, figureHeadroom } from './figures.ts';
 import {
   billowFields, isPerson, laundryFields, LOOK_STREET, personFields, spinAngle, THING, truckFields,
-  BILLOW_LIFT, BILLOW_MAX,
+  BILLOW_LIFT, BILLOW_MAX, type Role,
 } from './looks.ts';
 import { drawBillow, drawLaundry, drawPaper, drawTomato, drawTrashFire, LINE_HEIGHT } from './props.ts';
 import { drawTruck, TRUCK_HEADROOM } from './truck.ts';
@@ -36,7 +36,7 @@ const HEIGHTS = new Map<number, number>([
 // for the other families: spriteBounds needs it to lay out a sprite without painting it.
 export function streetSpriteHeight(look: number): number {
   const type = lookType(look);
-  if (isPerson(type)) return canvasHeight(figureHeadroom(personFields(look).role));
+  if (isPerson(type)) return canvasHeight(figureHeadroom(type as Role));
   const h = HEIGHTS.get(type);
   if (h === undefined) throw new RangeError(`no street sprite has the look ${look}`);
   return h;
@@ -66,7 +66,7 @@ export function paintStreetSprite(key: number, B: number): StreetSprite {
       const f = billowFields(look);
       return paint((p) => drawBillow(p, f.radius, f.mustard, f.tint));
     }
-    case THING.TRASH_FIRE: return paint((p) => drawTrashFire(p, look >> 2 & 3));
+    case THING.TRASH_FIRE: return paint((p) => drawTrashFire(p, lookStage(look)));
     case THING.TOMATO: return paint((p) => drawTomato(p, spinAngle(look, 2 * Math.PI)));
   }
   throw new RangeError(`no street sprite has the key ${key}`);

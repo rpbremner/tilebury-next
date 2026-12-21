@@ -48,7 +48,8 @@ export class ItemPool {
     item.y = y;
     item.z = z;
     item.heading = item.raise = item.stride = item.seed = 0;
-    item.role = item.truck = item.alpha = undefined;
+    item.role = item.pose = item.truck = item.alpha = undefined;
+    item.load = item.tilt = item.beacon = item.stain = item.taken = item.intensity = item.age = item.angle = undefined;
     return item;
   }
 }

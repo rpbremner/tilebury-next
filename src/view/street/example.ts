@@ -399,13 +399,18 @@ function spriteSource(appearance: BuildingAppearance): StreetSprites {
 
 // ---- A sheet of every street sprite and facade -----------------------------------------------
 
-export interface SheetOptions { bucket?: number; night?: boolean }
+export interface SheetOptions {
+  bucket?: number;   // sprite size bucket for the buildings (default 64)
+  detail?: number;   // sprite size bucket for the people and props (default: bucket)
+  night?: boolean;
+  only?: 'facades' | 'street';
+}
 
 // Paints rows of sprites onto ctx: each facade (Lofts on every House level, Apartments and the
 // High-Rise; the counter and the furnace on each side), then the people, the truck, the props
 // and the billows, each in the four views. Returns the height used, in pixels.
 export function drawStreetSheet(ctx: CanvasRenderingContext2D, o: SheetOptions = {}): number {
-  const B = o.bucket ?? 64, light = o.night ? LIGHT_LIT : LIGHT_DAY;
+  const B = o.bucket ?? 64, D = o.detail ?? B, light = o.night ? LIGHT_LIT : LIGHT_DAY;
   let y = 8;
   const label = (text: string) => {
     ctx.fillStyle = o.night ? '#e8ecf4' : '#20242c';
@@ -413,18 +418,18 @@ export function drawStreetSheet(ctx: CanvasRenderingContext2D, o: SheetOptions =
     ctx.fillText(text, 8, y + 12);
     y += 18;
   };
-  const row = (items: { draw: (x: number, top: number) => number }[]) => {
+  const row = (items: { draw: (x: number, top: number) => [number, number] }[]) => {
     let x = 8, tallest = 0;
     for (const it of items) {
-      const h = it.draw(x, y);
-      x += B * 1.45;
+      const [w, h] = it.draw(x, y);
+      x += w + 6;
       tallest = Math.max(tallest, h);
     }
     y += tallest + 10;
   };
-  const sprite = (s: { canvas: { width: number; height: number }; ax: number; ay: number }) => (x: number, top: number) => {
+  const sprite = (s: { canvas: { width: number; height: number }; ax: number; ay: number }) => (x: number, top: number): [number, number] => {
     ctx.drawImage(s.canvas as CanvasImageSource, x, top);
-    return s.canvas.height;
+    return [s.canvas.width, s.canvas.height];
   };
   const treated = (type: number, variant: number, level: number, t: BuildingTreatment, view: number) => {
     const base = buildingLook({ type, variant, house: { level: level as 1 | 2 | 3 } });
@@ -432,17 +437,20 @@ export function drawStreetSheet(ctx: CanvasRenderingContext2D, o: SheetOptions =
     return sprite(paintBuildingSprite(viewSprite(viewKey(base, view), light), B, art));
   };
   const views = [0, 1, 2, 3];
-  label('Lofts: Cottage, Family Home, Townhouses (styles 0, 1, 2), four views each');
-  for (const level of [1, 2, 3]) {
-    row(views.flatMap((view) => [0, 1, 2].map((vc) => ({ draw: treated(BT.HOUSE, vc, level, loftTreatment(BT.HOUSE, vc === 0), view) }))));
+  if (o.only !== 'street') {
+    label('Lofts: Cottage, Family Home, Townhouses (styles 0, 1, 2), four views each');
+    for (const level of [1, 2, 3]) {
+      row(views.flatMap((view) => [0, 1, 2].map((vc) => ({ draw: treated(BT.HOUSE, vc, level, loftTreatment(BT.HOUSE, vc === 0), view) }))));
+    }
+    label('Lofts: Apartments and High-Rise');
+    row(views.map((view) => ({ draw: treated(BT.APARTMENT, 3, 1, loftTreatment(BT.APARTMENT, true), view) })));
+    row(views.map((view) => ({ draw: treated(BT.TOWER, 0, 1, loftTreatment(BT.TOWER, true), view) })));
+    label('Department of Complaints counter (east) and furnace (south)');
+    row(views.map((view) => ({ draw: treated(BT.OFFICE, 1, 1, complaintsTreatment('e'), view) })));
+    row(views.map((view) => ({ draw: treated(BT.FACTORY, 0, 1, furnaceTreatment('s'), view) })));
   }
-  label('Lofts: Apartments and High-Rise');
-  row(views.map((view) => ({ draw: treated(BT.APARTMENT, 3, 1, loftTreatment(BT.APARTMENT, true), view) })));
-  row(views.map((view) => ({ draw: treated(BT.TOWER, 0, 1, loftTreatment(BT.TOWER, true), view) })));
-  label('Department of Complaints counter (east) and furnace (south)');
-  row(views.map((view) => ({ draw: treated(BT.OFFICE, 1, 1, complaintsTreatment('e'), view) })));
-  row(views.map((view) => ({ draw: treated(BT.FACTORY, 0, 1, furnaceTreatment('s'), view) })));
-  const street = (look: number, l = light) => sprite(paintStreetSprite(viewSprite(viewKey(look, 0), l), B));
+  if (o.only === 'facades') return y;
+  const street = (look: number, l = light) => sprite(paintStreetSprite(viewSprite(viewKey(look, 0), l), D));
   label('People: form, raised form, sheet, walking home, artist; rioters');
   for (const facing of [0, 1, 2, 3]) {
     row([
