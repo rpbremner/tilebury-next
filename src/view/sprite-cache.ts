@@ -7,7 +7,7 @@ import { stockArt } from './appearance.ts';
 import { paintBuildingSprite } from './building-art.ts';
 import { BRIDGE_SPRITE_HEIGHT, ownsBridgeLook, paintBridgeSprite } from './bridges.ts';
 import type { Sprite, SpriteSource } from './frame.ts';
-import { drawRocks, drawTreeCluster, drawVehicle, renderSprite, spriteLayout } from './sprites.js';
+import { drawClusterTree, drawRocks, drawTreeCluster, drawVehicle, renderSprite, spriteLayout } from './sprites.js';
 import { farmHeight, paintFarmSprite } from './farms/farm-sprites.ts';
 import { paintStreetSprite, streetSpriteHeight } from './street/street-sprites.ts';
 import { drawFleetVehicle, isFleetKind } from './vehicles.ts';
@@ -75,7 +75,9 @@ export function paintSprite(key: number, B: number, artFor = stockArt): PaintedS
     case LOOK_ANIMAL: return paintFarmSprite(key, B);
     case LOOK_PROP: return ownsBridgeLook(look) ? paintBridgeSprite(key, B) : paintFarmSprite(key, B);
     case LOOK_DECO:
-      return renderSprite(B, size, spriteHeight(look, artFor), isTreeDeco(type) ? (p) => drawTreeCluster(p, type) : (p) => drawRocks(p, type), night, false, type, 0);
+      // A tree deco's variant v > 0 is tree v - 1 of its cluster on its own (districts/groves.ts).
+      return renderSprite(B, size, spriteHeight(look, artFor), !isTreeDeco(type) ? (p) => drawRocks(p, type)
+        : vc ? (p) => drawClusterTree(p, type, vc - 1) : (p) => drawTreeCluster(p, type), night, false, type, 0);
     case LOOK_VEHICLE: {
       const flash = lookStage(look) === 1, kind = VEHICLE_KINDS[type];
       // A bus is lit inside at night.

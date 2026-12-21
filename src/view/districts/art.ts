@@ -32,6 +32,9 @@ export interface Stage {
 
 const STAGES: readonly Stage[] = [0, 1, 2, 3].map((n) => Object.freeze({ n, open: n === 0, busy: n === 1 || n === 3, closed: n === 2, event: n === 3 }));
 
+// What a look's stage field (0-3) shows.
+export function stageOf(stage: number): Stage { return STAGES[stage & 3]; }
+
 // A smokestack or steam vent: the top of the plume in the lot's coordinates at facing 0.
 export interface DistrictPlume { readonly x: number; readonly y: number; readonly z: number; readonly kind: 'smoke' | 'steam' }
 
