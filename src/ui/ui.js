@@ -5,7 +5,9 @@ import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NA
 import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES } from '../core/catalog.ts';
 import { hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
+import { observeCity } from '../core/city-history.ts';
 import { placementImpact } from '../core/local-effects.ts';
+import { HIGH_CRIME } from '../core/residents.ts';
 import { houseProgress } from '../core/houses.ts';
 import { tradeItem } from '../core/trade-items.ts';
 import { buildingIcon } from '../view/sprites.js';
@@ -143,6 +145,7 @@ function overlayGradient(id) {
 export class UI {
   constructor(game) {
     this.game = game;
+    this.cityHistory = observeCity(game.town);
     this.toolButtons = new Map();
     this.catButtons = new Map();
     this.barButtons = new Map();
@@ -264,6 +267,7 @@ export class UI {
 
   update() {
     const game = this.game, s = game.sim.figures;
+    this.cityHistory.sample();
     this.setText('name', this.$('cityName'), game.cityName);
     this.setText('date', this.$('cityDateText'), `${MONTH_NAMES[game.month]} ${game.year}`);
     const clockEl = this.$('cityClock');
@@ -1057,7 +1061,7 @@ export class UI {
       rows.push([name, limit && out <= limit ? `${out} / ${limit}` : String(out), '']);
     }
     if (def.kind === 'res' || def.kind === 'com' || def.kind === 'ind') {
-      rows.push(['Crime', b.crime < 0.15 ? 'Low' : (b.crime < 0.35 ? 'Moderate' : 'High'), bar(b.crime, 1, 'bad')]);
+      rows.push(['Crime', b.crime < 0.15 ? 'Low' : (b.crime < HIGH_CRIME ? 'Moderate' : 'High'), bar(b.crime, 1, 'bad')]);
     }
     if (b.fire > 0) {
       const ruin = game.fires.ruinAt(b);
