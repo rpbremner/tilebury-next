@@ -65,9 +65,9 @@ test('monthly observations follow one address, count a jam only once per tick, a
   assert.equal(residents.homes[0].jamShare, 0.5);
   assert.ok(year.losses > 0);
   const snapshot = history.snapshot(), save = town.toSave();
+  assert.deepEqual(save.cityHistory, snapshot);
   town.fromSave(save);
-  assert.equal(history.report().months.length, 0);
-  history.restore(snapshot);
+  assert.deepEqual(history.snapshot(), snapshot);
   assert.deepEqual(history.report().months, months);
   assert.equal(history.report().residents.homes[0].smokeMonths, 1);
   assert.deepEqual(town.toSave(), save);

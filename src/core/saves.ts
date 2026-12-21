@@ -3,8 +3,8 @@
    Saves restart at version 2, with no reader for version 1 (Rob, December 17, 2026). Kept: the
    calendar, the money and the game clock; the map; every building with its ID, occupants,
    happiness and crime, and any fire with the damage it has done; burning trees; the random
-   streams; House levels and streaks; farm growth and receipts; street history, Culture and the
-   news log. Not kept, because they are rebuilt or
+   streams; House levels and streaks; farm growth and receipts; street history, Culture, City
+   Statistics and the news log. Not kept, because they are rebuilt or
    start afresh: vehicles, flocks, particles, maps and trips, the undo history and this session's clock.
 
    A save is checked whole before any of it is used. One from a newer version, or one that fails a
@@ -23,9 +23,10 @@ import { LEANS, TRADE_ITEMS } from './trade-items.ts';
 import { NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
 import { inFootprint, newStreet, type District, type StreetState, type Tenant } from './street.ts';
+import { KEEP_MONTHS, type CityHistoryData } from './city-history.ts';
 import type { Mode } from './town.ts';
 
-export const SAVE_VERSION = 6; // v3: typed news. v4: farms. v5: Houses. v6: street history and Culture.
+export const SAVE_VERSION = 6; // v3: typed news. v4: farms. v5: Houses. v6: street history, Culture and City Statistics.
 
 // A building as saved. fire and burn appear only while it burns.
 export interface SavedBuilding {
@@ -82,6 +83,7 @@ export interface SavedTown {
   news: NewsLog;
   street: StreetState;
   culture: number;
+  cityHistory?: CityHistoryData; // Absent before observation began, including the first v6 towns.
   camera?: unknown;    // the shell's, not the town's
 }
 
@@ -104,7 +106,7 @@ export interface CheckedSave {
 }
 
 const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'tick', 'simAcc', 'variantSalt', 'rng', 'world', 'fires', 'news', 'camera'];
-const V6_KEYS = [...TOWN_KEYS, 'culture', 'street'];
+const V6_KEYS = [...TOWN_KEYS, 'culture', 'street', 'cityHistory'];
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
 const HOUSE_KEYS = [...BUILDING_KEYS, 'house'];
@@ -115,6 +117,12 @@ const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', '
 const V4_BARN = { maxWait: 2, firstResult: 3, lastResult: 6 } as const;
 const V5_HOUSE = { earliest: { 1: 0, 2: 6, 3: 18 }, decline: 12 } as const;
 const V6_STREET = { complaints: 7, duration: 10, lofts: 13 } as const;
+const V6_MAX_HOME = 360; // Capacity of the largest home in this format, the High-Rise.
+const PROGRESS_KEYS = ['tick', 'occupants', 'burning', 'samples', 'jams', 'smokeMonths', 'jamShare'];
+const MONTH_KEYS = ['year', 'month', 'pop', 'cap', 'funds', 'income', 'upkeep', 'net', 'happy', 'homes', 'residents',
+  'withoutWork', 'smoke', 'parks', 'shops', 'highCrime', 'noFireCover', 'noRoad', 'oftenJammed', 'closedYear'];
+const YEAR_KEYS = ['year', 'sinceMonth', 'firesObserved', 'burned', 'livedThere', 'lastFire', 'losses', 'lossesByArea',
+  'levelsGained', 'levelsLost'];
 const RANDOM_KEYS = ['occupancy', 'traffic', 'fire', 'events', 'trees'];
 const NEWS_KEYS = ['id', 'month', 'year', 'x', 'y'];
 
@@ -170,9 +178,108 @@ export function checkSave(d: unknown): CheckedSave {
   need(int(culture) && Number.isSafeInteger(culture) && culture >= 0 &&
     culture <= world.n * world.n * Math.max(0, now.closed - V6_STREET.lofts), 'Culture');
   const street = d.v >= 6 ? readStreet(d.street, world, now.closed, d.tick) : newStreet();
+  if (Object.hasOwn(d, 'cityHistory')) checkCityHistory(d.cityHistory, world, now, d.tick, d.mode);
   // Include both the level-1 House upgrade and the pre-Agriculture mixed herd guarantee.
   const savedWorld = d.v < 6 ? world.serialize() : d.world;
   return { saved: { ...d, v: SAVE_VERSION, news, culture, street, world: savedWorld } as SavedTown, world, rng };
+}
+
+function count(v: unknown, max = Number.MAX_SAFE_INTEGER): v is number {
+  return int(v) && v >= 0 && v <= max;
+}
+
+// First and last tick offsets from January. Years before the first observation
+// have no outcomes, even in an old town with an established street history.
+function checkOutcomes(o: unknown, world: World, year: number, first: number, last: number): void {
+  need(isFields(o), 'annual outcomes');
+  only(o, YEAR_KEYS, 'annual outcomes');
+  need(o.year === year && o.sinceMonth === (first ? Math.floor(first / TICKS_PER_MONTH) : null), 'outcome dates');
+  const sites = world.n * world.n;
+  const closes = Math.floor(last / TICKS_PER_MONTH) - Math.floor(first / TICKS_PER_MONTH);
+  need(count(o.levelsGained) && count(o.levelsLost) && o.levelsGained + o.levelsLost <= closes * sites, 'House changes');
+  need(count(o.losses, (last - first) * sites * V6_MAX_HOME) && isFields(o.lossesByArea), 'occupancy losses');
+  let losses = 0;
+  for (const [area, n] of Object.entries(o.lossesByArea)) {
+    need(/^[0-8]$/.test(area) && count(n, o.losses) && n > 0, 'neighborhood losses');
+    losses += n;
+  }
+  need(losses === o.losses, 'occupancy loss total');
+  need(typeof o.firesObserved === 'boolean' && count(o.burned, world.nextId - 1) &&
+    count(o.livedThere, o.burned * V6_MAX_HOME), 'fire losses');
+  const at = o.lastFire;
+  if (!o.burned) {
+    need(at === null, 'unexpected fire site');
+    return;
+  }
+  need(o.firesObserved && isFields(at), 'last fire');
+  only(at, ['x', 'y', 'siteId'], 'last fire');
+  need(int(at.x) && int(at.y) && world.inside(at.x, at.y) &&
+    int(at.siteId) && at.siteId > 0 && at.siteId < world.nextId, 'last fire site');
+  // Cleared ruins are fine. A replacement on the same tile has another ID.
+  const ruins = world.buildings.get(at.siteId);
+  if (ruins) need(ruins.type === BT.RUINS && BUILDINGS[ruins.variant].kind === 'res' &&
+    ruins.x === at.x && ruins.y === at.y, 'last fire identity');
+}
+
+// Population and the bill come from the closing market. Topic counts use
+// occupants after movement and House settlement, not that earlier population.
+function checkMonth(o: unknown, world: World, mode: Mode, year: number, month: number, start: number): void {
+  need(isFields(o), 'monthly reading');
+  only(o, MONTH_KEYS, 'monthly reading');
+  need(o.year === year && o.month === month, 'monthly reading date');
+  need(count(o.homes, world.n * world.n) && count(o.cap, o.homes * V6_MAX_HOME) && o.cap >= o.homes &&
+    count(o.pop, o.cap) && count(o.residents, o.cap), 'monthly population');
+  need(o.homes ? finite(o.happy) && o.happy >= 0 && o.happy <= 100 : o.happy === null, 'monthly happiness');
+  need(o.withoutWork === null || (o.pop > 0 && count(o.withoutWork, o.pop)), 'monthly unemployment');
+  need(count(o.highCrime, o.residents) && count(o.noRoad, o.residents), 'monthly crime and access');
+  for (const n of [o.smoke, o.parks, o.shops, o.noFireCover]) {
+    need(n === null || count(n, o.residents), 'monthly coverage');
+  }
+  need(o.oftenJammed === null || (o.homes > 0 && start <= month * TICKS_PER_MONTH &&
+    count(o.oftenJammed, o.residents - o.noRoad)), 'monthly traffic');
+  if (mode === 'budget') {
+    need(finite(o.funds) && count(o.income) && count(o.upkeep) && o.net === o.income - o.upkeep, 'monthly bill');
+  } else {
+    need(o.funds === null && o.income === null && o.upkeep === null && o.net === null, 'Sandbox bill');
+  }
+  if (month === 11) checkOutcomes(o.closedYear, world, year, start, 12 * TICKS_PER_MONTH);
+  else need(o.closedYear === null, 'unexpected annual outcomes');
+}
+
+function checkCityHistory(o: unknown, world: World, now: Calendar, tick: number, mode: Mode): asserts o is CityHistoryData {
+  need(isFields(o), 'city history');
+  only(o, ['seed', 'tick', 'sampledThrough', 'started', 'observations', 'homes', 'months', 'year'], 'city history');
+  const { started, homes, months } = o;
+  need(o.seed === world.seed && count(tick) && o.tick === tick && o.sampledThrough === tick &&
+    count(started, tick), 'city history clock');
+  const boundary = now.closed * TICKS_PER_MONTH, first = Math.max(started, boundary);
+  need(o.observations === tick - first, 'city observation count');
+  const closes = now.closed - Math.floor(started / TICKS_PER_MONTH);
+  need(Array.isArray(months) && months.length === Math.min(closes, KEEP_MONTHS), 'city history length');
+  const january = now.closed - now.month;
+  const start = (jan: number) => Math.max(0, started - jan * TICKS_PER_MONTH);
+  checkOutcomes(o.year, world, now.year, start(january), tick - january * TICKS_PER_MONTH);
+  for (let i = 0; i < months.length; i++) {
+    const index = now.closed - months.length + i, month = index % 12, jan = index - month;
+    checkMonth(months[i], world, mode, now.year - (january - jan) / 12, month, start(jan));
+  }
+
+  const live = new Set<number>();
+  for (const b of world.buildings.values()) if (BUILDINGS[b.type].kind === 'res') live.add(b.id);
+  need(Array.isArray(homes) && homes.length === live.size, 'city history homes');
+  for (const row of homes as unknown[]) {
+    need(Array.isArray(row) && row.length === 2, 'home observation');
+    const [id, p] = row as unknown[];
+    need(int(id) && live.delete(id) && isFields(p), 'home observation ID');
+    only(p, PROGRESS_KEYS, 'home observation');
+    // A home can have missed ticks while off the map before Undo. Traffic
+    // and fire can also change between a simulation tick and a paused save.
+    need(count(p.tick, tick) && p.tick >= first && p.occupants === world.buildings.get(id).occ &&
+      typeof p.burning === 'boolean', 'home observation');
+    need(count(p.samples, p.tick - first) && count(p.jams, p.samples) && count(p.smokeMonths, closes), 'home counts');
+    need(p.jamShare === null || (boundary - started >= TICKS_PER_MONTH && months.at(-1).oftenJammed !== null &&
+      finite(p.jamShare) && count(p.jamShare * TICKS_PER_MONTH, TICKS_PER_MONTH)), 'home traffic share');
+  }
 }
 
 // Read the history of real building IDs, not the transient cast or the paths.

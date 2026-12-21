@@ -158,6 +158,9 @@ export function month(town: Town, ledger: Ledger, neighbors: number[] = []) {
 export function checkpoint(town: Town) {
   const { funds, mode, ...saved } = town.toSave();
   assert.equal(saved.v, SAVE_VERSION);
+  // This assertion compares Budget with Sandbox. Set aside the treasury's
+  // history too, not the other readings. The closing bills are compared separately.
+  for (const m of saved.cityHistory?.months ?? []) m.funds = m.income = m.upkeep = m.net = null;
   return { saved, cars: town.cars.list.length, figures: town.sim.figures };
 }
 

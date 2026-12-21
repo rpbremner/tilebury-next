@@ -282,7 +282,7 @@ test('a House and a sheep trade settle together before the first listener can sa
   const house = town.world.buildingAt(x + 1, y + 1);
   assert.notEqual(house.comp, plot().comp);
   to(FIRST);
-  const { street, culture, ...old } = town.toSave(), copy = new Town({ settings: town.settings });
+  const { street, culture, cityHistory, ...old } = town.toSave(), copy = new Town({ settings: town.settings });
   for (const b of old.world.buildings) delete b.house;
   copy.fromSave({ ...old, v: 4 });
   assert.deepEqual(copy.world.buildings.get(farm.id).farm, savedFarm);
@@ -311,7 +311,7 @@ test('pre-farm saves upgrade in place; damaged barns and contradictory news are 
   copy.newCity(city);
   assert.ok(use(copy, 'shop', shop.x, shop.y));
   const original = copy.toSave();
-  const { street, culture, ...beforeV6 } = original;
+  const { street, culture, cityHistory, ...beforeV6 } = original;
   for (const v of [2, 3]) {
     const news = v === 2 ? { items: [], next: 1 } : original.news;
     copy.fromSave({ ...beforeV6, v, news });
@@ -333,7 +333,7 @@ test('pre-farm saves upgrade in place; damaged barns and contradictory news are 
     Object.assign(bad.world.buildings[0], change);
     assert.throws(() => copy.fromSave(bad), { kind: 'damaged' });
   }
-  const { street: history, culture: earned, ...legacy } = good;
+  const { street: history, culture: earned, cityHistory: observations, ...legacy } = good;
   assert.throws(() => copy.fromSave({ ...legacy, v: 3 }), { kind: 'damaged' });
   assert.deepEqual(copy.toSave(), original);
   copy.fromSave(good);

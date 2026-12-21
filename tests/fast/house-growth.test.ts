@@ -203,7 +203,7 @@ test('v2-v4 Houses start at level 1; only a saved qualifying streak can finish o
   for (const v of [2, 3, 4, 5, SAVE_VERSION]) {
     const input = structuredClone(saved);
     if (v < 5) for (const b of input.world.buildings) delete b.house;
-    const { street, culture, ...beforeV6 } = input;
+    const { street, culture, cityHistory, ...beforeV6 } = input;
     const old = { ...(v < 6 ? beforeV6 : input), v, news: v === 2 ? { next: 1, items: [] } : input.news };
     const copy = new Town({ settings: town.settings });
     copy.fromSave(old);
@@ -243,7 +243,7 @@ test('invalid or out-of-time progress cannot replace the town or attach to a non
   const other = structuredClone(saved);
   other.world.buildings.find(b => b.type === BT.SHOP)!.house = NEW_HOUSE;
   assert.throws(() => town.fromSave(other), { kind: 'damaged' });
-  const { street: history, culture, ...beforeV6 } = saved;
+  const { street: history, culture, cityHistory, ...beforeV6 } = saved;
   assert.throws(() => town.fromSave({ ...beforeV6, v: 4 }), { kind: 'damaged' });
   assert.deepEqual(town.toSave(), saved);
 });

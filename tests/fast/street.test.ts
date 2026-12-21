@@ -195,7 +195,7 @@ test('only the rounded city reading below 10 counts; no local trigger, populatio
 test('legacy v2-v5 have no inherited exposures, events or Culture, even on an established street', () => {
   const { town, to } = factoryRow();
   to(8);
-  const { culture, street, ...beforeV6 } = town.toSave();
+  const { culture, street, cityHistory, ...beforeV6 } = town.toSave();
   for (const v of [2, 3, 4, 5]) {
     const old = structuredClone({ ...beforeV6, v });
     if (v < 5) for (const b of old.world.buildings) {
@@ -230,7 +230,7 @@ test('strict v6 refuses broken history and unknown facts before replacing a city
     (s: any) => s.street.blocks[0].complaints.officeId = 2, (s: any) => s.street.blocks[0].complaints.opened = 0,
     (s: any) => s.news.items[story].kind = 'unknown', (s: any) => s.news.items[story].kind = 'complaints',
     (s: any) => delete s.news.items[story].siteId, (s: any) => s.news.items[story].reward = 1,
-    (s: any) => { s.v = 5; delete s.street; delete s.culture; },
+    (s: any) => { s.v = 5; delete s.street; delete s.culture; delete s.cityHistory; },
   ]) {
     const bad = structuredClone(saved);
     change(bad);

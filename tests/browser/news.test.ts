@@ -17,7 +17,7 @@ test('touch news survives reopening and visits the reported tile without selecti
   const site = await serveGame(), browser = await launch();
   try {
     const { town, home, shop } = twoNetworkTown();
-    const { street, culture, ...beforeV6 } = town.toSave();
+    const { street, culture, cityHistory, ...beforeV6 } = town.toSave();
     const old = { ...beforeV6, v: 2, news: { next: 3, items: [
       { id: 1, month: 0, year: town.year, text: 'City <i>report</i>' },
       { id: 2, month: 1, year: town.year, text: 'First bridge', x: 0, y: 0 },
