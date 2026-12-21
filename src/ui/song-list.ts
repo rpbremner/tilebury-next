@@ -20,18 +20,14 @@ export function buildSongPicker(music: Music, svgIcon: Icon) {
 export function buildSongList(music: Music) {
   const list = document.createElement('details');
   list.id = 'songList';
-  list.innerHTML = '<summary></summary><p id="songHint"></p>';
+  list.innerHTML = '<summary>Songs</summary>';
   list.addEventListener('keydown', e => {
     if (e.key === ' ') e.stopPropagation(); // Activate the control rather than pausing the town.
   });
-  for (const [i, song] of MUSIC_TRACKS.entries()) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'menu-item';
-    button.innerHTML = `<span class="song-icon"></span><span>${escapeHtml(song.name)}<small>${escapeHtml(song.genre)}</small></span>`;
-    button.addEventListener('click', () => music.select(i));
-    list.appendChild(button);
-  }
+  list.addEventListener('click', e => {
+    const button = e.target instanceof Element && e.target.closest<HTMLButtonElement>('button[data-track]');
+    if (button && !button.disabled) music.select(Number(button.dataset.track));
+  });
   return list;
 }
 
@@ -39,20 +35,28 @@ export function updateSongControls(ui: UI, svgIcon: Icon) {
   const row = ui.$('menu')!.querySelector<HTMLElement>('.menu-song')!, on = !!ui.game.settings.music;
   const music: Music = ui.game.music;
   ui.setText('song', row.querySelector('.song-name'), music.name);
-  row.title = `Song ${music.playlist.indexOf(music.track) + 1} of ${music.playlist.length}`;
   row.classList.toggle('off', !on);
   for (const b of row.querySelectorAll('button')) b.disabled = !on;
-  const list = ui.$('songList')!, hint = ui.$('songHint')!;
-  const next = MUSIC_TRACKS.find((_, i) => music.lock(i));
-  list.querySelector('summary')!.textContent = `Songs: ${music.playlist.length} of ${MUSIC_TRACKS.length} unlocked`;
-  hint.hidden = !next;
-  hint.textContent = next ? `Next: ${next.name}. ${next.unlock}` : '';
-  list.querySelectorAll('button').forEach((button, i) => {
-    const song = MUSIC_TRACKS[i], lock = music.lock(i), current = i === music.track;
-    button.disabled = !on || !!lock;
-    button.title = lock;
+  // Keep the catalog index, not the position in the playable list. Grants can arrive
+  // out of order. Leave the other buttons (and keyboard focus) in place on a grant.
+  const list = ui.$('songList')!;
+  let next = list.querySelector('button');
+  for (const i of music.playlist) {
+    const song = MUSIC_TRACKS[i], current = i === music.track;
+    if (next?.dataset.track !== String(i)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'menu-item';
+      button.dataset.track = String(i);
+      button.setAttribute('aria-label', `${song.name}, ${song.genre}`);
+      button.innerHTML = `<span class="song-icon"></span><span>${escapeHtml(song.name)}<small>${escapeHtml(song.genre)}</small></span>`;
+      list.insertBefore(button, next);
+      next = button;
+    }
+    const button = next;
+    button.disabled = !on;
     button.setAttribute('aria-current', String(current));
-    button.setAttribute('aria-label', `${song.name}, ${song.genre}${lock ? ', locked' : ''}`);
-    button.querySelector('.song-icon')!.innerHTML = svgIcon(lock ? 'lock' : current ? 'note' : 'play');
-  });
+    button.querySelector('.song-icon')!.innerHTML = svgIcon(current ? 'note' : 'play');
+    next = button.nextElementSibling as HTMLButtonElement | null;
+  }
 }

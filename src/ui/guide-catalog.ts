@@ -1,0 +1,344 @@
+/* A read-only index of the catalogs and the records still in this city. Open it once
+   per visit: looking something up never visits a site, reads News or claims a reward. */
+import {
+  BT, BUILDINGS, CATEGORIES, FARM_SIZES, buildingLock, lockText,
+  type BuildingDef, type HouseLevel,
+} from '../core/catalog.ts';
+import {
+  BRIDGE_COST, BRIDGE_UPKEEP, GAME_TITLE, OVERLAYS, POP_MILESTONES, ROAD_COST, ROAD_UPKEEP,
+  START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TOOLS, type Tool,
+} from '../core/config.js';
+import { LABOR_SHARE } from '../core/economy.ts';
+import { BASE_HAPPINESS, POINTS, VIEW_REACH } from '../core/effects.ts';
+import { assessHouse, type HouseCheck, type HouseProgress } from '../core/houses.ts';
+import { NEWS_LIMIT } from '../core/news.ts';
+import type { Building, Town } from '../core/town.ts';
+import { TRADE_ITEMS, offers } from '../core/trade-items.ts';
+import { fmtInt, fmtMoney } from '../core/util.js';
+import { MUSIC_TRACKS, type Music } from './audio.js';
+import { buildingCard, landscapeHint } from './build-info.ts';
+import {
+  CITY_STATISTICS, DATA_VIEW_TEXT, EFFECTS, ENCYCLOPEDIA_CATEGORIES, ENCYCLOPEDIA_GROUPS as groups,
+  ENCYCLOPEDIA_LABELS as label, ENCYCLOPEDIA_STATUS as status, FARM_STAGES, HOUSE_LEVEL_TEXT,
+  HOW_TO_GET, NATURE_SOURCES, NOUNS, OUTCOME_TEXT, SHEEP_SOURCE, counted, fillGuide,
+  type EffectKey, type EncyclopediaCategory, type EncyclopediaCategoryId, type GuideArt,
+  type GuideFacts, type GuideLink,
+} from './guide-copy.ts';
+import { LEVELS, levelName } from './house-inspector.ts';
+import { taxText } from './inspector.ts';
+import { toolName } from './markup.ts';
+
+export type Picture = GuideArt | { icon: string } | { item: string } | { level: HouseLevel }
+  | { farm: BuildingDef; stage: number };
+export type Fact = readonly [label: string, value: string, style?: 'key' | 'good' | 'bad'];
+
+export interface Entry {
+  id: string;
+  aliases?: string[]; // All sizes link to the same page.
+  name: string;
+  art: Picture;
+  group?: string;
+  state?: 'unknown' | 'locked' | 'next';
+  status?: string;
+  sub?: string;
+  text: string;
+  facts?: Fact[];
+  how?: string;
+  quote?: string;
+  links?: GuideLink[];
+}
+
+export interface Chapter extends EncyclopediaCategory {
+  entries: Entry[];
+}
+
+// Only register reactions supplied by the running game. Keep the surprise out of
+// the title, description and search index; a notice needs evidence in this city.
+export interface GuideReaction {
+  id: string;
+  name: string;
+  art: GuideArt;
+  text: string;
+  how: string;
+  seen: boolean;
+  notice?: string;
+}
+
+export interface CatalogOptions {
+  reactions?: (town: Town) => readonly GuideReaction[];
+  overlayEnds?: Readonly<Record<string, readonly string[]>>;
+  toolCostText?: (tool: Tool) => string;
+}
+
+const list = new Intl.ListFormat('en-US');
+const percent = (value: number) => value.toLocaleString('en-US', { style: 'percent' });
+const menuName = (id: string) => CATEGORIES.find(g => g.id === id)!.name;
+const dataViews = () => OVERLAYS.filter(o => o.id !== 'none');
+const buildingLink = (type: number): GuideLink => ({ category: 'buildings', entry: BUILDINGS[type].key });
+
+export function guideFacts(): GuideFacts {
+  const sizes = Object.entries(FARM_SIZES).map(([n, name]) => `${name} ${n}\u00d7${n}`);
+  const free = MUSIC_TRACKS.filter(s => !s.unlock).length;
+  const farmsMenu = menuName('farms');
+  const direct = TOOLS.some(({ building }) => {
+    const def = building && BUILDINGS[building];
+    return def && def.group && def.kind === 'farm' && def.focus === 'sheep';
+  });
+  return {
+    homesMenu: menuName('homes'), commerceMenu: menuName('commerce'), industryMenu: menuName('industry'),
+    farmsMenu, servicesMenu: menuName('services'), landscapeMenu: menuName('land'),
+    gameTitle: GAME_TITLE, farmSizes: `${fmtInt(sizes.length)} sizes: ${list.format(sizes)}`,
+    sheepSource: direct ? fillGuide(SHEEP_SOURCE.build, { farmsMenu }) : SHEEP_SOURCE.livestock,
+    baseHappiness: fmtInt(BASE_HAPPINESS), viewReach: fmtInt(VIEW_REACH), laborShare: percent(LABOR_SHARE),
+    dataViews: list.format(dataViews().map(o => o.name.toLowerCase())), newsLimit: fmtInt(NEWS_LIMIT),
+    freeSongs: fmtInt(free), earnedSongs: fmtInt(MUSIC_TRACKS.length - free),
+    startFunds: fmtMoney(START_FUNDS), roadUpkeep: taxText(ROAD_UPKEEP), bridgeUpkeep: taxText(BRIDGE_UPKEEP),
+    taxResident: taxText(TAX_PER_RESIDENT), taxWorker: taxText(TAX_PER_WORKER),
+  };
+}
+
+function cityRecords(town: Town) {
+  const goods = new Set<string>(), outcomes = new Set<string>();
+  const remember = (type: number) => {
+    const def = BUILDINGS[type];
+    if (def.kind === 'outcome') outcomes.add(def.outcome);
+  };
+  const sites: Iterable<Building> = town.world.buildings.values();
+  for (const b of sites) {
+    remember(b.type === BT.RUINS ? b.variant : b.type);
+    for (const receipt of b.farm?.receipts ?? b.tradeHistory ?? []) goods.add(receipt.itemId);
+  }
+  for (const item of town.news.items) {
+    if (item.kind === 'trade') goods.add(item.receipt.itemId);
+    else if (item.kind === 'transformation') remember(item.buildingType);
+  }
+  return { goods, outcomes };
+}
+
+function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
+  const buildings: Entry[] = [], outcomes: Entry[] = [];
+  const tools = new Map(TOOLS.map(t => [t.building, t]));
+  const families = new Map<string, number[]>();
+  for (const key of Object.keys(BUILDINGS)) {
+    const type = Number(key), d = BUILDINGS[type];
+    const family = d.kind === 'outcome' ? d.outcome : d.kind === 'farm' ? `${d.focus}_farm` : d.key;
+    if (!families.has(family)) families.set(family, []);
+    families.get(family)!.push(type);
+  }
+  for (const types of families.values()) {
+    types.sort((a, b) => BUILDINGS[a].size - BUILDINGS[b].size);
+    const type = types.find(t => t === BUILDINGS[t].art) ?? types[0];
+    const def = BUILDINGS[type], card = buildingCard(def), tool = def.group && tools.get(type);
+    const sizes: Fact[] = [];
+    for (const t of types) {
+      const d = BUILDINGS[t];
+      if (d.kind !== 'farm' && d.kind !== 'outcome') continue;
+      const c = buildingCard(d);
+      const scale = FARM_SIZES[d.size as keyof typeof FARM_SIZES];
+      const price = d.group && tools.has(t) ? ` \u00b7 ${c.price}` : '';
+      sizes.push([`${scale} ${c.size}`, counted(fmtInt(d.jobs), d.jobs, NOUNS.job) + price]);
+    }
+    const art = { building: def.key }, aliases = types.map(t => BUILDINGS[t].key);
+    if (def.kind === 'outcome') {
+      const known = seen.has(def.outcome);
+      if (def.income && town.mode === 'budget') sizes.push([CITY_STATISTICS.finances.operating, `${fmtMoney(def.income)}/mo`]);
+      outcomes.push({
+        id: def.outcome, aliases, name: card.name, art, sub: status.notBuilt,
+        status: known ? status.seen : status.notSeen, state: known ? undefined : 'unknown',
+        text: OUTCOME_TEXT[def.outcome], facts: sizes, how: HOW_TO_GET.outcome,
+        quote: known ? def.notice : undefined,
+        links: [{ topic: 'farms' }, { category: 'goods' }, ...(def.outcome === 'studio' ? [{ category: 'songs' } as const] : [])],
+      });
+      continue;
+    }
+    const farm = def.kind === 'farm', ruins = def.kind === 'ruins';
+    const name = farm ? card.name.replace(`${FARM_SIZES[def.size as keyof typeof FARM_SIZES]} `, '') : card.name;
+    const group = farm ? facts.farmsMenu : card.category ?? groups.buildings.notBuilt;
+    const lock = tool && buildingLock(type, false);
+    const info: Fact[] = [];
+    if (tool) info.push([label.menu, card.category!]);
+    if (tool?.key) info.push([label.key, tool.key, 'key']);
+    if (farm) info.push(...sizes);
+    else if (!ruins) info.push([label.size, card.size]);
+    if (tool && !farm) info.push([label.price, card.price]);
+    if (tool) info.push([label.upkeep, card.upkeep]);
+    const links: GuideLink[] = [];
+    if (type === BT.HOUSE) links.push({ topic: 'homes' }, { category: 'levels' });
+    if (farm) links.push({ topic: 'farms' }, { category: 'levels' });
+    if (farm && def.focus === 'sheep') links.push({ category: 'goods' }, { category: 'outcomes' });
+    const effect = def.kind === 'service' ? def.cover : def.effects?.map;
+    if (effect) links.push({ category: 'effects', entry: effect });
+    if (ruins) links.push({ topic: 'safety' });
+    buildings.push({
+      id: def.key, aliases, name, art, group, sub: farm ? facts.farmSizes : card.facts,
+      state: lock ? 'locked' : undefined, status: lock ? status.locked : tool ? status.unlocked : status.notBuilt,
+      text: [card.does, card.build, card.pollution].filter(Boolean).join(' '), facts: info, links,
+      how: lock || (tool ? fillGuide(HOW_TO_GET.building, { menu: card.category })
+        : ruins ? HOW_TO_GET.ruins : farm && def.focus === 'sheep' ? facts.sheepSource : status.notBuilt),
+    });
+  }
+  const order: string[] = [...CATEGORIES.map(g => g.name), groups.buildings.notBuilt];
+  buildings.sort((a, b) => order.indexOf(a.group!) - order.indexOf(b.group!));
+  return { buildings, outcomes };
+}
+
+function toolPages(facts: GuideFacts, options: CatalogOptions) {
+  const entries: Entry[] = [];
+  for (const t of TOOLS) {
+    if (t.building !== undefined) continue;
+    const group = t.group === 'tools' ? groups.tools.toolbar : t.group === 'land'
+      ? fillGuide(groups.tools.landscape, facts) : menuName(t.group);
+    const info: Fact[] = [[label.menu, group]];
+    if (t.key) info.push([label.key, t.key, 'key']);
+    const cost = options.toolCostText?.(t) ?? (t.id === 'road'
+      ? `${fmtMoney(ROAD_COST)} per tile, ${fmtMoney(BRIDGE_COST)} on water, plus any groundwork`
+      : t.cost ? `${fmtMoney(t.cost)} per ${['raise', 'lower', 'level'].includes(t.id) ? 'step' : 'tile'}` : '');
+    if (cost) info.push([label.price, cost]);
+    entries.push({
+      id: t.id, name: toolName(t), group, art: { icon: t.icon ?? 'cursor' },
+      text: landscapeHint(t.id, t.hint ?? ''), facts: info, status: status.unlocked,
+      links: [{ topic: t.group === 'land' ? 'land' : 'building' }, { topic: 'controls' }],
+    });
+  }
+  const descriptions: Readonly<Record<string, string>> = DATA_VIEW_TEXT;
+  for (const { id, name } of dataViews()) {
+    const info: Fact[] = [[label.menu, groups.tools.views], [label.key, 'V', 'key']];
+    const ends = options.overlayEnds?.[id];
+    if (ends) info.push([label.colors, ends.join(' \u2192 ')]);
+    entries.push({
+      id, name, group: groups.tools.views, art: { icon: 'layers' }, facts: info, status: status.unlocked,
+      text: descriptions[id] ?? `Shows ${name.toLowerCase()} on the map.`, links: [{ topic: 'views' }],
+    });
+  }
+  return entries;
+}
+
+// Read the rules, not the progress of one particular House. They must also be
+// available before the player has built one.
+function requirements(rule: NonNullable<HouseProgress['keep']>, keep: boolean) {
+  const condition = (c: HouseCheck) => {
+    switch (c.key) {
+      case 'happiness': return `happiness of ${fmtInt(c.minimum)} or more`;
+      case 'jobs': return `jobs on its roads with at most ${percent(c.maximum)} unemployment`;
+      case 'shop': return `a working ${BUILDINGS[BT.SHOP].name} or ${BUILDINGS[BT.MALL].name} nearby`;
+      case 'park': return `a ${BUILDINGS[BT.PARK].name} nearby`;
+      case 'police': return 'police cover';
+      case 'fire': return 'fire cover';
+      case 'occupied': return 'residents';
+      case 'road': return 'road access';
+      case 'notBurning': return 'no fire';
+    }
+  };
+  const run = `${fmtInt(rule.months)} months in a row`, needs = list.format(rule.checks.map(condition));
+  return keep ? `Keep ${needs}. Missing any of these for ${run} costs a level.`
+    : `${run} with ${needs}. Only a few Houses grow each month, longest run first, with jobs for the newcomers.`;
+}
+
+function levelPages(budget: boolean) {
+  const rules = LEVELS.map(level => assessHouse(
+    { occ: 1, happy: 100, fire: 0, house: { level, goodMonths: 0, badMonths: 0 } },
+    { shop: true, park: true, police: true, fire: true }, null,
+  ));
+  const entries: Entry[] = rules.map(({ level, capacity, taxPerResident, keep }, i) => {
+    const info: Fact[] = [[label.room, counted(fmtInt(capacity), capacity, NOUNS.resident)]];
+    if (budget) info.push([label.taxes, `${taxText(taxPerResident)} per resident each month`]);
+    const grow = rules[i - 1]?.next;
+    const description = HOUSE_LEVEL_TEXT[level];
+    return {
+      id: `house-${level}`, name: levelName(level), art: { level }, group: groups.levels.house,
+      text: !budget && /tax/i.test(description) ? '' : description, facts: info,
+      how: grow && keep ? `${label.toReach}: ${requirements(grow, false)} ${label.toKeep}: ${requirements(keep, true)}` : '',
+      links: [{ topic: 'homes' }, buildingLink(BT.HOUSE)],
+    };
+  });
+  const farm = Object.values<BuildingDef>(BUILDINGS).find(d => d.kind === 'farm');
+  if (farm) FARM_STAGES.forEach(({ name, text }, stage) => entries.push({
+    id: `farm-${stage}`, name, text, group: groups.levels.farm, art: { farm, stage },
+    links: [{ topic: 'farms' }, { category: 'goods' }],
+  }));
+  return entries;
+}
+
+function goodsPages(town: Town, found: Set<string>): Entry[] {
+  const reached = POP_MILESTONES[town.milestone - 1] ?? 0;
+  return TRADE_ITEMS.filter(item => !item.retired || found.has(item.id)).map(item => {
+    const { id, name, partnerType } = item;
+    const from = BUILDINGS[partnerType].name, known = found.has(id);
+    const available = (population: number) => offers(population).get(partnerType)?.some(o => o.id === id);
+    const later = !item.retired && !available(reached);
+    const minimum = later && POP_MILESTONES.find(available);
+    const condition = minimum ? `Reach ${counted(fmtInt(minimum), minimum, NOUNS.resident)}.` : HOW_TO_GET.goodLater;
+    const lock = later ? lockText(condition, false) : '';
+    return {
+      id, name, art: { item: id }, group: from, facts: [[label.from, from]],
+      state: lock ? 'locked' : known ? undefined : 'unknown',
+      status: lock ? status.locked : known ? status.found : status.notFound,
+      text: 'The flock keeps this in the barn. What it brings home can influence what the farm becomes.',
+      how: item.retired ? 'No longer traded.' : [lock, HOW_TO_GET.good, `Connect the farm and the ${from} by road.`].filter(Boolean).join(' '),
+      quote: known ? item.note : undefined,
+      links: [buildingLink(partnerType), { topic: 'farms' }, { category: 'outcomes' }],
+    };
+  });
+}
+
+function songPages(music: Pick<Music, 'lock'>): Entry[] {
+  const next = MUSIC_TRACKS.findIndex((_, i) => music.lock(i));
+  return MUSIC_TRACKS.map(({ id, name, genre, unlock }, i) => {
+    const lock = music.lock(i);
+    return {
+      id, name, art: { icon: 'note' }, facts: [[label.genre, genre]],
+      status: lock ? i === next ? status.next : status.locked : unlock ? status.unlocked : status.free,
+      state: lock ? i === next ? 'next' : 'locked' : undefined,
+      text: lock ? '' : 'Choose this song under Music in the menu.',
+      how: lock || unlock, links: [{ topic: 'music' }, { category: 'outcomes', entry: 'studio' }],
+    };
+  });
+}
+
+const effectNames: Record<EffectKey, string> = {
+  park: 'Park nearby', shop: 'Shops nearby', civic: 'Civic pride', nature: 'Nice views', police: 'Police cover',
+  fire: 'Fire cover', poll: 'Pollution exposure', crime: 'Crime', traffic: 'Traffic', jobless: 'Unemployment',
+  noRoad: 'No road', onFire: 'On fire',
+};
+
+function effectPages(facts: GuideFacts, reactions: readonly GuideReaction[]) {
+  const effects: Entry[] = EFFECTS.map(({ key, art, text }) => {
+    const points = key === 'noRoad' ? POINTS.noRoad + POINTS.jobless : POINTS[key];
+    const delta = `${points > 0 ? '+' : '\u2212'} ${fmtInt(Math.abs(points))}`;
+    const sources = Object.values<BuildingDef>(BUILDINGS).filter(d =>
+      d.effects?.map === key || (d.kind === 'service' && d.cover === key));
+    const info: Fact[] = [[label.upTo, delta, points > 0 ? 'good' : 'bad']];
+    if (key === 'nature') info.push([label.comesFrom, NATURE_SOURCES]);
+    if (sources.length) info.push([label.comesFrom, list.format(sources.map(d => d.name))]);
+    return {
+      id: key, name: effectNames[key], art, sub: delta, facts: info, text: fillGuide(text, facts),
+      group: points > 0 ? groups.effects.raise : groups.effects.lower,
+      links: [{ topic: 'happiness' }, ...sources.map(d => ({ category: 'buildings', entry: d.key } as const))],
+    };
+  });
+  for (const { id, name, art, text, how, seen, notice } of reactions) effects.push({
+    id, name, art, text, how, group: groups.effects.reactions, quote: seen ? notice : undefined,
+    status: seen ? status.seen : status.notSeen, state: seen ? undefined : 'unknown',
+  });
+  return effects;
+}
+
+export function encyclopedia(town: Town, music: Pick<Music, 'lock'>, facts: GuideFacts, options: CatalogOptions = {}): Chapter[] {
+  const records = cityRecords(town);
+  const pages: Record<EncyclopediaCategoryId, Entry[]> = {
+    ...buildingPages(town, facts, records.outcomes),
+    tools: toolPages(facts, options), levels: levelPages(town.mode === 'budget'),
+    goods: goodsPages(town, records.goods), songs: songPages(music),
+    effects: effectPages(facts, options.reactions?.(town) ?? []),
+  };
+  return ENCYCLOPEDIA_CATEGORIES.map(category => {
+    const entries = pages[category.id], total = fmtInt(entries.length);
+    const count = fillGuide(category.count, {
+      ...facts, count: total, total, found: fmtInt(records.goods.size), seen: fmtInt(records.outcomes.size),
+      unlocked: fmtInt(pages.songs.filter(s => !s.state).length),
+    });
+    const local = category.id === 'goods' || category.id === 'outcomes';
+    const intro = fillGuide(category.intro, facts) + (local ? ' Counts reflect this city’s buildings, barns and recent news.' : '');
+    return { ...category, entries, count, intro };
+  });
+}
