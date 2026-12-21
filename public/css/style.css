@@ -834,7 +834,8 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #flyout .service-picker .tool .label { font-size: 10px; letter-spacing: -0.01em; }
   .rci { min-width: 24px; }
   #rciPanel { padding: 2px; }
-  #statsPanel { gap: 6px; padding: 5px 6px; }
+  #statsPanel { gap: 4px; padding: 5px 4px; }
+  .stat { gap: 3px; }
   #controls { gap: 0; }
   .sep { margin: 0 2px; }
 }
@@ -911,9 +912,10 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #flyout .farm-picker .farm-size b { display: block; font-size: inherit; }
   #hud { top: calc(6px + var(--safe-top)); max-width: calc(100% - 308px); gap: 4px; }
   #cityPanel, #stNet { display: none; }
-  #statsPanel { display: grid; grid-template-columns: auto auto; padding: 4px 7px; gap: 2px 8px; }
+  #statsPanel { display: grid; grid-template-columns: auto auto; padding: 4px; gap: 2px 4px; }
   .stat { font-size: 12px; gap: 3px; }
   .stat .icon { width: 14px; height: 14px; }
+  #controls { gap: 0; }
   #controls .icon-btn { width: 28px; height: 32px; }
   .sep { margin: 0 2px; }
   #rciPanel { order: -1; padding: 2px; }
