@@ -92,6 +92,18 @@ test('the real queue posts forms at the painted window, loads, tips into the fur
   }
 });
 
+test('a change of occupancy does not restart a delivery or move the queue', () => {
+  const { town, to, factory } = factoryRow(), { draw } = streetView(town);
+  to(16);
+  const before = draw();
+  assert.ok(before.types.includes(THING.TRUCK));
+  const home: Building | undefined = town.street.blocks[0].homes.map(h => town.world.buildings.get(h.homeId))
+    .find(b => b?.type === BT.HOUSE && b.occ && b.comp === factory.comp);
+  assert.ok(home);
+  home.occ = 0;
+  assert.deepEqual(draw(1).items, before.items);
+});
+
 test('a street follows the actual records through Undo, route loss, House growth, reload and a new city', () => {
   const { town, office, factory, to } = factoryRow(), { draw, appearance, street } = streetView(town);
   to(16);

@@ -9,6 +9,11 @@
      desk line. Show one channel at a time, never both side by side.
    - They exaggerate motives, forecasts and blame, never facts: no invented arrests, injuries,
      deaths, damage, tax changes or penalties, and nothing about buildings the town may not have.
+   - A report states only what its saved fact shows. Who lived or worked in a building that burned,
+     the food balance, a Casino's income (only a staffed Casino earns any, and only in Budget mode)
+     and whether anything is still there are not part of it. Everything else reads plainly as a
+     station's opinion, forecast or question. Quote only the game's own notes and notices, or the
+     other station's words.
    - They never explain or spoil what the player can see on the map, and they don't report every
      recurring street scene. Frequent scenes that read at a glance, such as the rush-hour jams,
      get no headline.
@@ -31,8 +36,9 @@
                      { kind: item.kind }
      note            no subject: plainCopy(headline(item, city))
    and its facts: city (game.cityName), residents (fmtInt), building (BUILDINGS[type].name),
-   jobs (fmtInt of that building's jobs), partner (the partner's name), item
-   (tradeItem(itemId).name), title (the town title reached) and art (the kind of art unlocked). */
+   jobs (fmtInt of that building's jobs, said only while its fire burns), partner (the partner's
+   name), item (tradeItem(itemId).name), title (the town title reached) and art (the kind of art
+   unlocked). */
 
 import type { OutcomeId } from './guide-copy.ts';
 
@@ -65,7 +71,7 @@ export type NewsToken =
   | 'city'       // game.cityName
   | 'residents'  // a population milestone, such as "2,500"
   | 'building'   // the name of the building in a fire report
-  | 'jobs'       // that building's jobs; only in copy for workplaces
+  | 'jobs'       // that building's jobs; only in copy for a workplace still on fire
   | 'partner'    // the name of the building a flock traded with
   | 'item'       // the trade item's name
   | 'title'      // the town title just reached
@@ -109,7 +115,7 @@ export const NEWS_UI = {
   previousViewLabel: 'Go back to where you were before Show on map',
   newReport: 'New',
   empty: 'No news yet. Milestones, fires and sheep trades will show up here.',
-  siteGone: 'The building in this report is gone. This is where it stood.',
+  siteGone: 'The building in this report is gone.',
 } as const;
 
 export const NEWS_BEATS: Readonly<Record<NewsBeat, string>> = {
@@ -170,7 +176,7 @@ export type TradeGroup = 'homes' | 'business' | 'industry' | 'public' | 'leisure
 
 const TRADE_GROUPS: Readonly<Record<string, TradeGroup>> = {
   house: 'homes', apartment: 'homes', tower: 'homes',
-  shop: 'business', office: 'business', mall: 'business', farmers_market: 'business',
+  shop: 'business', office: 'business', mall: 'business', farmers_market: 'public',
   factory: 'industry', machine_shop: 'industry', wrecking_yard: 'industry', cannery: 'industry',
   fireworks_plant: 'industry', cement_works: 'industry', freight_yard: 'industry',
   shipyard: 'industry', optics_plant: 'industry',
@@ -191,7 +197,7 @@ export type SiteGroup = 'home' | 'business' | 'industry' | 'public' | 'farm';
 
 const SITE_GROUPS: Readonly<Record<string, SiteGroup>> = {
   house: 'home', apartment: 'home', tower: 'home',
-  shop: 'business', office: 'business', mall: 'business', farmers_market: 'business',
+  shop: 'business', office: 'business', mall: 'business', farmers_market: 'public',
   casino: 'business', studio: 'business', petting_farm: 'business',
   factory: 'industry', wool_mill: 'industry', space_center: 'industry', lab: 'industry',
   machine_shop: 'industry', wrecking_yard: 'industry', cannery: 'industry',
@@ -223,10 +229,10 @@ export const MILESTONE_COPY: Readonly<Record<MilestoneTier, StoryCopy>> = {
     beat: 'population',
     3: {
       headline: 'Hardworking Families Build {city} to {residents} Residents Without Help From Town Hall',
-      desk: 'Families built a thriving community from scratch. Enjoy it before Channel 6 shows up to call neighborliness \u201cexclusionary.\u201d',
+      desk: 'Families built a thriving community from scratch. Enjoy it before Channel 6 shows up to call neighborliness exclusionary.',
     },
     6: {
-      headline: '{city} Has Reached {residents} Residents, and Suburban Sprawl Is Already Winning',
+      headline: '{city} Has Reached {residents} Residents, and Suburban Sprawl Is Already Circling',
       desk: 'Lot after lot is going to whoever builds first, and nobody has asked how to make {city} inclusive or transit-first.',
     },
   },
@@ -259,7 +265,7 @@ export const DEBT_COPY: StoryCopy = {
   beat: 'treasury',
   3: {
     headline: 'Reckless Town Hall Spending Plunges {city}\u2019s Budget Into the Red',
-    desk: 'Any family that spent more than it earned would cut up the credit cards tonight, yet {city}\u2019s bureaucrats refuse to rein in bloated upkeep.',
+    desk: 'Any family that spent more than it earned would cut up the credit cards tonight, and it\u2019s time {city}\u2019s bureaucrats did the same to bloated upkeep.',
   },
   6: {
     headline: 'Don\u2019t Fall for Austerity Panic. {city}\u2019s Budget Deficit Is a Corporate Tax Problem.',
@@ -279,7 +285,7 @@ export const TRADE_COPY: Readonly<Record<TradeGroup, StoryCopy>> = {
       desk: 'Neighbors and farmers struck a deal on their own terms, the exact kind of freedom Town Hall would license out of existence if it could.',
     },
     6: {
-      headline: 'Residents at the {partner} Traded Away {item}. Ask Why They Needed To.',
+      headline: 'Residents at the {partner} Traded {item} to a Sheep Farm. Ask Why They Needed To.',
       desk: 'Nobody parts with their belongings in a barnyard swap unless the rent, the bills or the landlord left them no choice.',
     },
   },
@@ -308,8 +314,8 @@ export const TRADE_COPY: Readonly<Record<TradeGroup, StoryCopy>> = {
   public: {
     beat: 'trade',
     3: {
-      headline: 'The {partner} Trades Away {item}, and Taxpayers Paid for Every Bit of It',
-      desk: 'Every item in a public building was bought with your money, and now it sits in a barn while officials shrug.',
+      headline: 'The {partner} Hands {item} to a Sheep Farm. Taxpayers Deserve an Inventory.',
+      desk: 'If a public building can give its belongings to livestock, taxpayers have every right to ask what else is missing.',
     },
     6: {
       headline: 'The {partner} Just Traded {item} to Sheep. Where Is the Public Oversight?',
@@ -323,8 +329,8 @@ export const TRADE_COPY: Readonly<Record<TradeGroup, StoryCopy>> = {
       desk: 'Anything run by a committee eventually goes missing, so thank goodness a private farm got there first.',
     },
     6: {
-      headline: 'Even the {partner} Isn\u2019t Safe: A Sheep Farm Now Owns {item}',
-      desk: 'Shared spaces belong to everyone, which is exactly why every last piece of them keeps getting carried off.',
+      headline: 'Even the {partner} Isn\u2019t Safe: {item} Went to a Sheep Farm',
+      desk: 'Shared spaces belong to everyone, which is exactly why no piece of them should end up in a private barn.',
     },
   },
   other: {
@@ -368,7 +374,7 @@ export const TRADE_ITEM_COPY: Readonly<Record<string, StoryCopy>> = {
   'cracked-laptop': {
     beat: 'trade',
     3: {
-      headline: 'Crushing Government Audits Drive {city} Office Tower to Offload Broken Laptop to Sheep',
+      headline: 'Crushing Audits Drive {city} Office Tower to Offload Broken Laptop to Sheep',
       desk: 'A cracked computer from an audit-day mess just landed in a pasture barn, showing what happens when red tape distracts businesses from real work.',
     },
     6: {
@@ -390,7 +396,7 @@ export const TRADE_ITEM_COPY: Readonly<Record<string, StoryCopy>> = {
   'council-minutes': {
     beat: 'trade',
     3: {
-      headline: 'Corrupt Politicians Censor Council Minutes Traded to Sheep to Hide Taxpayer-Funded Lunches',
+      headline: 'Council Minutes Traded to Sheep Hide Every Word From Taxpayers Except the Free Lunch',
       desk: 'Official records carried home to a pasture barn black out every word our leaders debated except \u201cLunch was provided.\u201d',
     },
     6: {
@@ -402,15 +408,16 @@ export const TRADE_ITEM_COPY: Readonly<Record<string, StoryCopy>> = {
 
 // ---- Changes of use ---------------------------------------------------------------------------
 
-// The six outcomes of a Sheep Farm. Each quotes or shows only what its catalog notice and
-// artwork already show. The Studio's copy doesn't promise a song: a Studio earns one only if
-// one is left and its plot hasn't earned one before.
+// The six outcomes of a Sheep Farm. Each quotes only its catalog notice, never describes the
+// artwork, and claims nothing the saved report can't show. The Studio's copy doesn't promise a
+// song: a Studio earns one only if one is left and its plot hasn't earned one before. The Casino's
+// doesn't mention money: only a staffed Casino earns any, and only in Budget mode.
 export const TRANSFORMATION_COPY: Readonly<Record<OutcomeId, StoryCopy>> = {
   wool_mill: {
     beat: 'transformation',
     3: {
-      headline: 'Enterprising Sheep Farm Grows Into a Brick Wool Mill, Bringing Blue-Collar Industry Back',
-      desk: 'Thrifty pasture barter built a working textile mill on the same lot, proving domestic manufacturing thrives when government steps back.',
+      headline: 'Enterprising Sheep Farm Grows Into a Wool Mill, Bringing Blue-Collar Industry Back',
+      desk: 'Thrifty pasture barter built a textile mill on the same lot, proving domestic manufacturing thrives when government steps back.',
     },
     6: {
       headline: 'A Sheep Farm Became a Wool Mill, Exploiting the Very Flock That Built the Business',
@@ -431,18 +438,18 @@ export const TRANSFORMATION_COPY: Readonly<Record<OutcomeId, StoryCopy>> = {
   casino: {
     beat: 'transformation',
     3: {
-      headline: 'Sheep Farm Reopens as a Booming Casino, Defying Nanny-State Scolds With Monthly City Cash',
-      desk: 'A hoofprint-licensed gaming hall now pays the treasury every month it\u2019s staffed, however loudly Channel 6 clutches its pearls.',
+      headline: 'Sheep Farm Reopens as a Casino, Defying Nanny-State Scolds',
+      desk: 'A gaming license signed with a hoofprint and notarized by the clerk is free enterprise at its finest, however loudly Channel 6 clutches its pearls.',
     },
     6: {
-      headline: 'Turning a Sheep Farm Into a Predatory Casino Is No Way to Fund {city}\u2019s Budget',
-      desk: 'Relying on flashing neon to pay for city services is a regressive tax on working people dressed up as harmless entertainment.',
+      headline: 'Turning a Sheep Farm Into a Predatory Casino Is No Way to Build a Community',
+      desk: 'Gambling takes the most from the people who can least afford it, and no hoofprint on a license makes that harmless entertainment.',
     },
   },
   studio: {
     beat: 'transformation',
     3: {
-      headline: 'Private Sheep Barn Turns Into a Hit Music Studio, Proving {city} Can Cut Arts Handouts',
+      headline: 'Private Sheep Farm Turns Into a Music Studio, Proving {city} Can Cut Arts Handouts',
       desk: 'A working farm became a Music Production Studio without asking Town Hall for a cent, which is more than the arts lobby can say.',
     },
     6: {
@@ -453,23 +460,23 @@ export const TRANSFORMATION_COPY: Readonly<Record<OutcomeId, StoryCopy>> = {
   space_center: {
     beat: 'transformation',
     3: {
-      headline: 'Former Sheep Farm Launches Private Space Center While Federal Bureaucrats Push Paper',
-      desk: 'Where sheep once grazed now stands a working rocket pad and gantry, a triumph of frontier ambition over red tape.',
+      headline: 'Former Sheep Farm Launches a Private Space Center While Bureaucrats Push Paper',
+      desk: 'Even the county had to approve vertical launches over a former pasture, a triumph of frontier ambition over red tape.',
     },
     6: {
-      headline: 'A Sheep Farm Turned Into a Rocket Pad Because Deregulation Handed Over {city}\u2019s Sky',
-      desk: 'Vertical launches are now approved over a former pasture, and not one neighbor was asked before the county signed off.',
+      headline: 'A Sheep Farm Became a Space Center, and the County Just Handed Over {city}\u2019s Sky',
+      desk: 'The county approved vertical launches and told everyone to bring in their livestock. Did anyone ask the neighbors?',
     },
   },
   lab: {
     beat: 'transformation',
     3: {
-      headline: 'Creepy Windowless Lab Replaces Sheep Farm, and Bureaucrats Tell Taxpayers to Butt Out',
-      desk: 'Street lights flicker in the fog while a night inspection memo says \u201cNo further action,\u201d keeping everyone in the dark about the new neighbor.',
+      headline: 'Creepy Research Lab Replaces Sheep Farm, and Bureaucrats Tell Taxpayers to Butt Out',
+      desk: 'A night inspection memo says \u201cNo further action,\u201d keeping taxpayers in the dark about their strange new neighbor.',
     },
     6: {
       headline: 'Regulators Rubber-Stamp Mysterious Research Lab on Former Farmland Despite Eerie Night Fog',
-      desk: 'A fenced concrete bunker now hums after dark where a flock once grazed, and inspectors logged it as \u201cwithin municipal tolerance.\u201d',
+      desk: 'Inspectors logged the fog and hum as \u201cwithin municipal tolerance\u201d and moved on, exactly how polluters get to write their own rules.',
     },
   },
 };
@@ -477,14 +484,16 @@ export const TRANSFORMATION_COPY: Readonly<Record<OutcomeId, StoryCopy>> = {
 // ---- Fires ------------------------------------------------------------------------------------
 
 // By kind and by what burned. Fire reports name the building, never a cause, a location or a
-// toll the town didn't report: whether engines came, how close a station is or who lived there.
+// toll the town didn't report: whether engines came, how close a station is, or who lived or
+// worked there. Only a fire still burning can put the building's jobs at risk, and the farm
+// copy leaves the food balance alone.
 export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, StoryCopy>>>> = {
   fire: {
     home: {
       beat: 'fire',
       3: {
-        headline: 'Fire Hits the {building} as Families Wait on Engines Their Taxes Already Paid For',
-        desk: 'Every household in {city} pays for fire protection, and today one of them finds out whether Town Hall spent it wisely.',
+        headline: 'Fire Hits the {building}, and Taxpayers Are About to Learn What Their Fire Service Is Worth',
+        desk: 'Fire protection is the one service government can\u2019t afford to get wrong, and today shows whether Town Hall spent wisely.',
       },
       6: {
         headline: 'Fire at the {building} Shows How Little Stands Between {city} Families and Homelessness',
@@ -505,8 +514,8 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
     industry: {
       beat: 'fire',
       3: {
-        headline: '{building} Fire Threatens Blue-Collar Livelihoods in {city} While Green Radicals Cheer',
-        desk: 'Up to {jobs} industrial jobs hang in the balance as anti-growth activists use the blaze to demand job-killing rules.',
+        headline: '{building} Fire Threatens Blue-Collar Jobs in {city}, and Green Radicals Will Call It Progress',
+        desk: 'Up to {jobs} industrial jobs hang in the balance, and anti-growth activists will use the blaze to push job-killing rules.',
       },
       6: {
         headline: '{city}\u2019s {building} Is Burning, and Working-Class Neighbors Breathe the Price',
@@ -516,7 +525,7 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
     public: {
       beat: 'fire',
       3: {
-        headline: 'Fire at the {building}: Another Public Building Taxpayers Will Be Asked to Rebuild',
+        headline: 'Fire at the {building}: One Public Building Taxpayers Shouldn\u2019t Have to Rebuild',
         desk: 'If government can\u2019t keep its own buildings from burning, why should anyone trust it with the rest of {city}?',
       },
       6: {
@@ -528,11 +537,11 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
       beat: 'fire',
       3: {
         headline: 'Fire on the {building} Threatens a Family Farm\u2019s Livelihood',
-        desk: 'Farmers feed this town with their own two hands, and they deserve fire engines that can find a country road.',
+        desk: 'Farmers feed this town with their own two hands, and they deserve a fire service that treats every field like it matters.',
       },
       6: {
-        headline: 'Fire at the {building} Shows How Exposed {city}\u2019s Food Supply Really Is',
-        desk: 'When one farm burns, {city} leans harder on food trucked in from somewhere else, and that\u2019s no way to feed a community.',
+        headline: 'Fire at the {building}: Who Protects the People Who Grow {city}\u2019s Food?',
+        desk: 'Farmwork is already some of the most dangerous work there is, and a blaze in the fields is one more risk nobody pays farmworkers enough to take.',
       },
     },
   },
@@ -551,7 +560,7 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
     business: {
       beat: 'fire',
       3: {
-        headline: 'Firefighters Save the {building}, and {jobs} Jobs Live to See Another Payday',
+        headline: 'Firefighters Save the {building}, and Private Enterprise Lives to See Another Day',
         desk: 'Taxpayers funded those engines, and today they protected the businesses that fund everything else.',
       },
       6: {
@@ -562,12 +571,12 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
     industry: {
       beat: 'fire',
       3: {
-        headline: 'Fire Crews Save the {building} and the Paychecks That Keep {city} Running',
+        headline: 'Fire Crews Save the {building} and the Industry That Keeps {city} Running',
         desk: 'Industry is the backbone of this town, and the engines got there before the activists could start celebrating.',
       },
       6: {
         headline: 'The {building} Fire Is Out, but the Hazard Next Door Hasn\u2019t Gone Anywhere',
-        desk: 'Neighbors can breathe again for now, though nobody has asked why they live this close to an industrial fire risk.',
+        desk: 'Neighbors can breathe again for now, so why is anyone living this close to an industrial fire risk?',
       },
     },
     public: {
@@ -589,7 +598,7 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
       },
       6: {
         headline: 'The {building} Is Saved, but {city}\u2019s Farmland Deserves More Than Luck',
-        desk: 'A rescue this close calls for a real plan for the farms that feed us, not another round of applause.',
+        desk: 'Every farm fire is a warning, and the farms that feed us deserve a real plan, not another round of applause.',
       },
     },
   },
@@ -601,37 +610,37 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
         desk: 'A home is gone, and the people who paid for fire protection deserve to know why it wasn\u2019t saved.',
       },
       6: {
-        headline: 'Fire Destroyed the {building}. Who Will House the People Who Lived There?',
-        desk: 'A burned-out home means displaced neighbors, and {city} has no plan for the people a fire leaves behind.',
+        headline: 'Fire Destroyed the {building}, and {city} Can\u2019t Afford to Lose a Single Home',
+        desk: 'Every home lost to fire is one fewer roof in a town that should be building more of them, not watching them burn.',
       },
     },
     business: {
       beat: 'fire',
       3: {
-        headline: 'The {building} Burned to Ruins, and {jobs} Jobs Went With It',
+        headline: 'The {building} Burned to Ruins, and Hard Work Went Up in Smoke',
         desk: 'Somebody built that business from nothing, and nothing is exactly what the town\u2019s fire planning left them.',
       },
       6: {
-        headline: 'Fire Wiped Out the {building}, and the Workers Pay First',
-        desk: 'The owners will talk about rebuilding, but the people who earned a living there can\u2019t pay rent with sympathy.',
+        headline: 'Fire Wiped Out the {building}. Watch Who Gets Taken Care Of First.',
+        desk: 'When a business burns, the owners have insurance, and everyone else who counted on it is left to fend for themselves.',
       },
     },
     industry: {
       beat: 'fire',
       3: {
-        headline: 'The {building} Lies in Ruins, and {city} Just Lost {jobs} Jobs to a Fire',
-        desk: 'Every one of those jobs was a paycheck, and the regulators who never stop talking about industry were nowhere to be found.',
+        headline: 'The {building} Lies in Ruins, and {city}\u2019s Industrial Base Just Took a Hit',
+        desk: 'Industry is what keeps this town working, and the regulators who never stop talking about it were nowhere to be found.',
       },
       6: {
-        headline: 'The {building} Is Gone. Its Workers Deserve More Than a Pink Slip.',
-        desk: 'When a workplace burns down, the people who worked there are the ones left with nothing.',
+        headline: 'The {building} Is Gone. Whoever Worked There Deserves More Than a Shrug.',
+        desk: 'When industry burns, the owners file a claim, and nobody checks on the people who live downwind.',
       },
     },
     public: {
       beat: 'fire',
       3: {
         headline: 'The {building} Burned Down. Expect Town Hall to Ask for More Money.',
-        desk: 'Taxpayers will be asked to replace a building the government couldn\u2019t protect, and the bill will somehow be bigger than last time.',
+        desk: 'Taxpayers will be asked to replace a building the government couldn\u2019t protect, and nobody at Town Hall will be held accountable.',
       },
       6: {
         headline: 'Losing the {building} to Fire Leaves {city}\u2019s Most Vulnerable Without a Service',
@@ -641,12 +650,12 @@ export const FIRE_COPY: Readonly<Record<FireKind, Readonly<Record<SiteGroup, Sto
     farm: {
       beat: 'fire',
       3: {
-        headline: 'Fire Destroys the {building}, Another Farm Lost on Town Hall\u2019s Watch',
-        desk: 'Farmers ask for nothing but a fair shake and a fire engine that knows the way out of town.',
+        headline: 'Fire Destroys the {building}, and It Happened on Town Hall\u2019s Watch',
+        desk: 'Farmers ask for nothing but a fair shake, and today they didn\u2019t even get that.',
       },
       6: {
-        headline: 'The {building} Burned Down, and {city} Will Just Import What It Used to Grow',
-        desk: 'Every farm we lose makes this town more dependent on food from somewhere else, and nobody at Town Hall seems worried.',
+        headline: 'The {building} Burned Down. Watch Who Comes Shopping for the Land.',
+        desk: 'Lost farmland rarely stays farmland for long, and the developers circling it know exactly what it\u2019s worth.',
       },
     },
   },
@@ -677,23 +686,14 @@ export const FIRE_STORIES: Readonly<Record<string, StoryCopy>> = {
       desk: 'Everyone is cheering a narrow escape, while nobody asks why working tenants are packed into high-risk rental buildings in the first place.',
     },
   },
-  'burned:shop': {
-    beat: 'fire',
-    3: {
-      headline: 'A Neighborhood Shop Burned to Ruins, and Town Hall Owes Its Owner an Explanation',
-      desk: 'A small business burned to the ground on Town Hall\u2019s watch, another indictment of municipal planning.',
-    },
-    6: {
-      headline: 'A Neighborhood Shop Burned Down. Would It Have Happened Across Town?',
-      desk: 'Some streets get fire engines on call while others get charred rubble, and the difference is never an accident.',
-    },
-  },
 };
 
 // ---- The street and the town ------------------------------------------------------------------
 
 // Reported once when each begins. Neither station names the visual details of a scene: the
-// furnace, the stakeout, the riot's props or what happens to the gold are for the player to find.
+// furnace and its truck, how the artists look or what they carry, the riot's props, the stakeout
+// or what happens to the gold are for the player to find. complaints, lofts and riot are live;
+// the planned kinds still need checking against their facts when their features report them.
 export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
   complaints: {
     beat: 'town',
@@ -709,22 +709,22 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
   lofts: {
     beat: 'town',
     3: {
-      headline: 'Trust-Fund Hipsters Are Turning {city}\u2019s Working-Class Factory Block Into an Art Commune',
-      desk: 'Tie-dyed bohemians are converting honest housing right beside the Factory into trendy lofts while blue-collar families do the real work.',
+      headline: 'Trust-Fund Hipsters Are Turning a {city} Factory Block Into an Art Commune',
+      desk: 'Bohemians are converting honest housing right beside the Factory into trendy lofts while blue-collar families do the real work.',
     },
     6: {
-      headline: '{city}\u2019s Housing Crisis Is So Bleak That Artists Are Living Under a Factory Smokestack',
-      desk: 'Priced out of wealthier blocks, creative workers are converting homes right beside heavy industry just to keep a roof over their easels.',
+      headline: 'If Artists Are Moving In Under a Smokestack, Don\u2019t Tell Us {city} Has No Housing Crisis',
+      desk: 'Nobody chooses to live in factory smoke unless they\u2019ve been priced out of everywhere else, and {city}\u2019s creative workers deserve better.',
     },
   },
   riot: {
     beat: 'unrest',
     3: {
       headline: 'Lawless Mobs Take to {city}\u2019s Streets as Soft-on-Crime Leaders Look the Other Way',
-      desk: 'Decent residents are locking their doors while rioters roam free, and Channel 6 is already calling it a \u201cprotest.\u201d',
+      desk: 'Decent residents deserve leaders who restore order, and Channel 6 is already calling it a \u201cprotest.\u201d',
     },
     6: {
-      headline: '{city} Residents Are in the Streets Because Town Hall Stopped Listening Long Ago',
+      headline: '{city} Residents Took to the Streets in Protest Because Town Hall Stopped Listening Long Ago',
       desk: 'Happiness doesn\u2019t collapse overnight, and people pushed this far are showing their leaders exactly what neglect looks like.',
     },
   },
@@ -808,30 +808,30 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
   parkCamp: {
     beat: 'town',
     3: {
-      headline: 'Soft-on-Crime Cops Pal Around With {city}\u2019s New Park Drug Camp on Your Tax Dime',
-      desk: 'Taxpayers paid for manicured lawns, only to watch open-air drug dealing take over while beat officers trade small talk.',
+      headline: 'Soft-on-Crime Cops Shrug at {city}\u2019s New Park Drug Camp on Your Tax Dime',
+      desk: 'Taxpayers paid for manicured lawns, only to watch open-air drug dealing take over while nobody at Town Hall seems to mind.',
     },
     6: {
       headline: 'Why Refusing to Sweep {city}\u2019s New Park Camp Is a Win for Compassionate Policing',
-      desk: 'Despite Channel 3\u2019s fearmongering over tents on the grass, officers building rapport with unhoused neighbors make public space safer for everyone.',
+      desk: 'Despite Channel 3\u2019s fearmongering over tents on the grass, policing that doesn\u2019t sweep unhoused neighbors away makes public space safer for everyone.',
     },
   },
   goldStreet: {
     beat: 'town',
     3: {
       headline: 'Runaway City Spending Hits Peak Insanity as {city} Paves a Street in Solid Gold',
-      desk: 'When politicians run out of sensible ways to indulge civic vanity, they literally lay bullion under commuter tires outside Town Hall.',
+      desk: 'When politicians run out of sensible ways to indulge civic vanity, they literally pave the commute in gold.',
     },
     6: {
       headline: 'Paving a Street in Gold Is Obscene in a City Still Shaped by Inequality',
-      desk: 'Gilding the road outside Town Hall while ordinary blocks make do with bare asphalt is a monument to out-of-touch wealth.',
+      desk: 'Gilding one road while ordinary blocks make do with bare asphalt is a monument to out-of-touch wealth.',
     },
   },
   independence: {
     beat: 'town',
     3: {
       headline: 'Cut-Off Neighborhood Raises Its Own Flag and Runs a Stronger Border Than Town Hall',
-      desk: 'Left off the municipal road grid, self-reliant homeowners built a sentry checkpoint and proved real security starts when bureaucrats stay away.',
+      desk: 'Left off the municipal road grid, self-reliant homeowners proved real security starts when bureaucrats stay away.',
     },
     6: {
       headline: 'Neglected by Town Hall\u2019s Road Map, an Isolated Street Descends Into Armed Separatism',
@@ -853,18 +853,18 @@ export const EVENT_COPY: Readonly<Record<NewsEventKind, StoryCopy>> = {
     beat: 'unrest',
     3: {
       headline: 'Breakaway Standoff in {city} Turns to Trench War as Town Hall Dithers',
-      desk: 'Families are packing moving vans to escape the shelling, and the leaders who never built that one road are nowhere to be seen.',
+      desk: 'Families are fleeing the fighting, and the leaders who never built that one road are nowhere to be seen.',
     },
     6: {
       headline: 'War Breaks Out Over a Missing Road, and {city}\u2019s Residents Are the Ones Fleeing',
-      desk: 'Neglect left one neighborhood cut off, and now ordinary households are paying for it with moving vans.',
+      desk: 'Neglect left one neighborhood cut off, and now ordinary households are the ones paying for it.',
     },
   },
   warOver: {
     beat: 'town',
     3: {
       headline: 'Peace Returns to {city}, and Taxpayers Get the Bill for a War Town Hall Allowed',
-      desk: 'Cleanup crews are filling the craters at public expense, all because one road came too late.',
+      desk: 'The cleanup lands on the public, all because one road came too late.',
     },
     6: {
       headline: 'The War Over {city}\u2019s Missing Road Is Over. Never Forget Who Let It Start.',

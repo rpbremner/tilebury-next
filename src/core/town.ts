@@ -21,6 +21,7 @@ import { Scheduler } from './scheduler.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
 import { planHouses, type HouseState } from './houses.ts';
 import { newStreet, planStreet, saveStreet, updateRiot, type StreetState } from './street.ts';
+import { observeCity } from './city-history.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
@@ -163,6 +164,7 @@ export class Town {
   street: StreetState = newStreet();
   culture = 0;
   readonly schedule = new Scheduler();
+  private readonly history: ReturnType<typeof observeCity>;
   private closedThrough = 0;
   private closingEvents: TownEvent[] | null = null;
   readonly undoStack: Edit[] = [];
@@ -196,6 +198,8 @@ export class Town {
         town.emit({ type: 'toast', text, kind: 'bad' });
       };
     });
+    // Register once, after the rules it observes and before any listener can save.
+    this.history = observeCity(this);
   }
 
   // Calls listener with every event from now on. Returns a function that stops it.
@@ -244,12 +248,13 @@ export class Town {
     this.timeOfDay = 0.33;
     this.milestone = 0;
     this.sim.recompute();
+    this.history.restore();
   }
 
   // What it takes to carry on later (saves.ts). Vehicles, the simulation's maps and trips, the
   // undo history and this session's clock are not kept.
   toSave(): SavedTown {
-    return {
+    const saved: SavedTown = {
       v: SAVE_VERSION, name: this.name, mode: this.mode, funds: this.funds, month: this.month, year: this.year,
       timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick, simAcc: this.simAcc,
       variantSalt: this.variantSalt, rng: this.rng.toSave(), world: this.world.serialize() as SavedWorld,
@@ -258,6 +263,8 @@ export class Town {
       news: { ...this.news, items: this.news.items.map(item =>
         item.kind === 'trade' ? { ...item, receipt: { ...item.receipt } } : { ...item }) },
     };
+    if (this.history.hasRecords) saved.cityHistory = this.history.snapshot();
+    return saved;
   }
 
   // Carries on from a saved town (d as parsed from the save, so not yet trusted), exactly as it
@@ -288,6 +295,7 @@ export class Town {
     this.sim.recompute();
     // The crime map from the buildings' own crime, which a tick rebuilds every four ticks.
     this.sim.computeCrimeMap();
+    this.history.restore(saved.cityHistory);
   }
 
   // ---- Time -----------------------------------------------------------------
@@ -314,6 +322,7 @@ export class Town {
   // The last part of Sim.step. A rule due today sees all milestones crossed by this tick's
   // population sample. Announce only the highest, after the calendar is safe to save.
   finishTick(): void {
+    this.history.sample();
     const { pop, income, upkeep } = this.sim.figures;
     const { month, year, milestone } = this;
     while (this.milestone < POP_MILESTONES.length && pop >= POP_MILESTONES[this.milestone]) this.milestone++;
@@ -632,6 +641,7 @@ export class Town {
     this.sim.computeCrimeMap();
     this.sim.rebuildTrips();
     this.cars.update(0);
+    this.history.refreshHomes();
     this.emit({ type: 'changed' });
   }
 

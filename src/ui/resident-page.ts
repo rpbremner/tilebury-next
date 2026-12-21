@@ -67,6 +67,7 @@ function developments(town: Town, report: CityReport, go: MapButton) {
     return `<li class="stats-change" data-tone="${c.improved ? 'good' : 'bad'}"><p>${esc(label)} \u00b7 ${count(c.residents, c.ids.length)}</p>` +
       go(label, { x: c.x, y: c.y, siteId: c.ids[0], ids: c.ids, overlay }) + '</li>';
   });
+  if (report.months.length && !report.comparisonReady && !items.length) return '';
   return section(text.changed, items.length ? `<ul class="stats-changes">${items.join('')}</ul>` :
     empty(report.months.length ? text.nothingChanged : states.noHistory), date(items.length && report.changedIn ? report.changedIn : town));
 }

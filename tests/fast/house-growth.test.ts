@@ -159,6 +159,9 @@ test('after twelve bad closes a House loses one level, not its identity, and res
   run(copy, ledger, SIM_STEP, 1, () => ledger.months.length === 1);
   const b = copy.world.buildingAt(east.x, east.y);
   assert.deepEqual([b.id, b.occ, b.house], [east.id, 9, { level: 2, goodMonths: 0, badMonths: 0 }]);
+  const history = copy.toSave().cityHistory!;
+  assert.equal(history.year.levelsLost, 1);
+  assert.equal(history.homes.find(([id]) => id === east.id)![1].occupants, 9);
   assert.equal(copy.sim.figures.cap, 21);
   assert.equal(copy.sim.trips.total, copy.sim.figures.pop);
 });
@@ -203,7 +206,7 @@ test('v2-v4 Houses start at level 1; only a saved qualifying streak can finish o
   for (const v of [2, 3, 4, 5, SAVE_VERSION]) {
     const input = structuredClone(saved);
     if (v < 5) for (const b of input.world.buildings) delete b.house;
-    const { street, culture, ...beforeV6 } = input;
+    const { street, culture, cityHistory, ...beforeV6 } = input;
     const old = { ...(v < 6 ? beforeV6 : input), v, news: v === 2 ? { next: 1, items: [] } : input.news };
     const copy = new Town({ settings: town.settings });
     copy.fromSave(old);
@@ -243,7 +246,7 @@ test('invalid or out-of-time progress cannot replace the town or attach to a non
   const other = structuredClone(saved);
   other.world.buildings.find(b => b.type === BT.SHOP)!.house = NEW_HOUSE;
   assert.throws(() => town.fromSave(other), { kind: 'damaged' });
-  const { street: history, culture, ...beforeV6 } = saved;
+  const { street: history, culture, cityHistory, ...beforeV6 } = saved;
   assert.throws(() => town.fromSave({ ...beforeV6, v: 4 }), { kind: 'damaged' });
   assert.deepEqual(town.toSave(), saved);
 });

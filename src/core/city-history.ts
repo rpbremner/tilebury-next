@@ -9,7 +9,7 @@ import type { World } from './world.js';
 
 // Month closes, not wall time. Keep two years so a reader can compare the
 // same month in consecutive years. Only the latest comparison needs site IDs.
-const KEEP_MONTHS = 24;
+export const KEEP_MONTHS = 24;
 
 export interface MonthReading {
   year: number;
@@ -61,7 +61,9 @@ export interface Change {
 // Follow the same buildings through edits. A move, demolition, road
 // renumbering or unavailable reading is not evidence that a problem cleared.
 function compare(before: HomeReading[], after: HomeReading[]): Change[] {
-  const previous = new Map(before.map(h => [h.id, h]));
+  if (!before.length || !after.length) return [];
+  const previous = new Map<number, HomeReading>();
+  for (const h of before) previous.set(h.id, h);
   const changes = new Map<string, Change>();
   function add(h: HomeReading, kind: Change['kind'], improved: boolean) {
     const key = `${kind}:${h.area}:${improved}`;
@@ -95,8 +97,11 @@ interface Progress extends StreetHistory {
   jams: number;
 }
 
+type Home = Building & { roads: number[] };
+
 function startYear(town: Town, sinceMonth: number | null): YearOutcomes {
-  return { year: town.year, sinceMonth, firesObserved: town.settings.fires, burned: 0, livedThere: 0,
+  // A setting at midnight isn't an observation of the coming year.
+  return { year: town.year, sinceMonth, firesObserved: false, burned: 0, livedThere: 0,
     lastFire: null, losses: 0, lossesByArea: {}, levelsGained: 0, levelsLost: 0 };
 }
 
@@ -133,25 +138,27 @@ class CityHistory {
   private tick = 0;
   private started = 0;
   private observations = 0;
+  private recorded = false;
   private progress = new Map<number, Progress>();
+  private readonly homes: Home[] = [];
+  private readonly readings: Progress[] = [];
   private months: MonthReading[] = [];
   private year!: YearOutcomes;
   private previous: HomeReading[] = [];
-  private recent: Change[] = [];
+  private recent?: Change[];
 
   constructor(town: Town) {
     this.town = town;
-    this.syncWorld();
     town.on(event => {
       if (event.type !== 'burned' || BUILDINGS[event.building.type].kind !== 'res') return;
-      this.syncWorld();
+      this.recorded = true;
+      this.year.firesObserved = true;
       this.year.burned++;
       this.year.livedThere += event.building.occ;
       this.year.lastFire = { x: event.ruins.x, y: event.ruins.y, siteId: event.ruins.id };
       this.progress.delete(event.building.id);
     });
     town.schedule.every(1, close => {
-      this.sample();
       // Capture the sites before settlement. The House rule replaces its
       // immutable level record, then we compare after it has applied.
       const sites = town.sim.hasHouses ? close.sites : [];
@@ -159,34 +166,39 @@ class CityHistory {
     });
   }
 
-  private syncWorld() {
-    const { town } = this;
-    if (this.world === town.world) return;
-    this.world = town.world;
-    this.tick = this.started = town.sim.tick;
-    this.observations = 0;
-    this.months = [];
-    this.recent = [];
-    this.progress.clear();
-    this.year = startYear(town, this.tick % (12 * TICKS_PER_MONTH) ? town.month : null);
-    this.previous = readResidents(town).homes;
-    for (const h of this.previous) this.progress.set(h.id, startHome(this.world.buildings.get(h.id), this.tick));
+  // Rebind after an edit, including Undo, which restores the ID on a new object.
+  // Keep observed absences until the close, but don't accumulate unobserved
+  // addresses during an arbitrarily long run of paused edits.
+  refreshHomes(): void {
+    if (this.world !== this.town.world) { this.restore(); return; }
+    for (let i = 0; i < this.homes.length; i++) {
+      const id = this.homes[i].id, p = this.readings[i];
+      if (!p.samples && !p.smokeMonths && p.jamShare === null && !p.burning && !this.world.buildings.has(id)) {
+        this.progress.delete(id);
+      }
+    }
+    this.homes.length = this.readings.length = 0;
+    for (const b of this.world.buildings.values() as Iterable<Home>) {
+      if (BUILDINGS[b.type].kind !== 'res') continue;
+      let p = this.progress.get(b.id);
+      if (!p) this.progress.set(b.id, p = startHome(b, this.tick));
+      this.homes.push(b);
+      this.readings.push(p);
+    }
   }
 
-  // Called by the HUD and at every close. Also safe at the start of finishTick:
-  // two calls on the same tick never count twice. Don't invent missed samples.
+  // One pass over the bound homes and their adjacent roads on an actual tick.
+  // A second call (including a HUD refresh on pause) is constant time.
   sample(): void {
-    this.syncWorld();
     const { sim } = this.town, tick = sim.tick;
     if (tick === this.tick) return;
     const traffic = sim.maps!.traffic;
-    this.year.firesObserved ||= this.town.settings.fires;
+    this.recorded = true;
+    if (this.town.settings.fires) this.year.firesObserved = true;
     this.observations++;
-    for (const b of this.world.buildings.values() as Iterable<Building & { roads: number[] }>) {
-      if (BUILDINGS[b.type].kind !== 'res') continue;
-      let p = this.progress.get(b.id);
-      if (!p) this.progress.set(b.id, p = startHome(b, tick));
-      if (p.tick === this.tick && !p.burning && !b.fire && p.occupants > b.occ) {
+    for (let i = 0; i < this.homes.length; i++) {
+      const b = this.homes[i], p = this.readings[i];
+      if (p.tick === tick - 1 && !p.burning && !b.fire && p.occupants > b.occ) {
         const area = neighborhoodId(this.world, b.x, b.y), loss = p.occupants - b.occ;
         this.year.losses += loss;
         this.year.lossesByArea[area] = (this.year.lossesByArea[area] ?? 0) + loss;
@@ -196,8 +208,8 @@ class CityHistory {
       p.burning = b.fire > 0;
       if (b.road) {
         p.samples++;
-        for (const road of b.roads) {
-          if (traffic[road] >= TRAFFIC_HEAVY) { p.jams++; break; }
+        for (let j = 0; j < b.roads.length; j++) {
+          if (traffic[b.roads[j]] >= TRAFFIC_HEAVY) { p.jams++; break; }
         }
       }
     }
@@ -212,7 +224,7 @@ class CityHistory {
       if (level > b.house.level) this.year.levelsGained += level - b.house.level;
       if (level < b.house.level) this.year.levelsLost += b.house.level - level;
     }
-    const fullMonth = this.started <= this.tick - TICKS_PER_MONTH && this.observations > 1;
+    const fullMonth = this.observations === TICKS_PER_MONTH;
     for (const [id, p] of this.progress) {
       const b: Building | undefined = world.buildings.get(id);
       if (!b) { this.progress.delete(id); continue; }
@@ -222,19 +234,26 @@ class CityHistory {
       p.smokeMonths = town.sim.maps!.poll[town.sim.centre(b)] > 0 ? p.smokeMonths + 1 : 0;
     }
     this.observations = 0;
-    const current = readResidents(town, this.progress);
-    const { homes, residents, locks } = current, f = close.figures, budget = close.mode === 'budget';
-    const count = (test: (h: HomeReading) => boolean) => homes.reduce((n, h) => n + (test(h) ? h.residents : 0), 0);
+    const { homes, residents, locks } = readResidents(town, this.progress);
+    const f = close.figures, budget = close.mode === 'budget';
+    let smoke = 0, parks = 0, shops = 0, highCrime = 0, noFireCover = 0, noRoad = 0;
+    let oftenJammed: number | null = null;
+    for (const h of homes) {
+      if (h.smoke > 0) smoke += h.residents;
+      if (h.park) parks += h.residents;
+      if (h.shop) shops += h.residents;
+      if (h.highCrime) highCrime += h.residents;
+      if (h.noFireCover) noFireCover += h.residents;
+      if (h.network < 0) noRoad += h.residents;
+      if (h.oftenJammed !== null) oftenJammed = (oftenJammed ?? 0) + (h.oftenJammed ? h.residents : 0);
+    }
     this.months.push({
       year: close.year, month: close.month, pop: f.pop, cap: f.cap, happy: town.sim.stats.happy,
       funds: budget ? town.funds : null, income: budget ? f.income : null,
       upkeep: budget ? f.upkeep : null, net: budget ? close.net : null,
       homes: homes.length, residents, withoutWork: f.labor ? Math.round(f.labor * f.unemp) : null,
-      smoke: locks.smoke ? null : count(h => h.smoke > 0), parks: locks.parks ? null : count(h => h.park),
-      shops: locks.shops ? null : count(h => h.shop), highCrime: count(h => h.highCrime),
-      noFireCover: town.settings.fires && !locks.fire ? count(h => !!h.noFireCover) : null,
-      noRoad: count(h => h.network < 0),
-      oftenJammed: homes.some(h => h.jamShare !== null) ? count(h => !!h.oftenJammed) : null,
+      smoke: locks.smoke ? null : smoke, parks: locks.parks ? null : parks, shops: locks.shops ? null : shops,
+      highCrime, noFireCover: town.settings.fires && !locks.fire ? noFireCover : null, noRoad, oftenJammed,
       closedYear: town.year !== this.year.year ? this.year : null,
     });
     if (this.months.length > KEEP_MONTHS) this.months.shift();
@@ -244,37 +263,50 @@ class CityHistory {
   }
 
   report() {
-    this.syncWorld();
     const residents = readResidents(this.town, this.progress);
     const changes = compare(this.previous, residents.homes);
     const last = changes.length ? undefined : this.months.at(-1);
-    return { residents, changes: last ? this.recent : changes, changedIn: last, year: this.year, months: this.months };
+    return { residents, changes: last && this.recent ? this.recent : changes, changedIn: last,
+      comparisonReady: this.recent !== undefined, year: this.year, months: this.months };
+  }
+
+  get hasRecords(): boolean {
+    return this.recorded;
   }
 
   snapshot(): CityHistoryData {
-    this.syncWorld();
+    // An edit listener can save before afterChange rebinds the homes. The
+    // world, not the cache or the undo stack, owns the list of live IDs.
+    const homes: CityHistoryData['homes'] = [];
+    for (const b of this.world.buildings.values() as Iterable<Building>) {
+      if (BUILDINGS[b.type].kind === 'res') homes.push([b.id, this.progress.get(b.id) ?? startHome(b, this.tick)]);
+    }
     return structuredClone({
       seed: this.world.seed, tick: this.town.sim.tick, sampledThrough: this.tick, started: this.started,
-      observations: this.observations, homes: [...this.progress.entries()].filter(([id]) => this.world.buildings.has(id)),
-      months: this.months, year: this.year,
+      observations: this.observations, homes, months: this.months, year: this.year,
     });
   }
 
-  // Takes data already validated by the save reader, after the town is restored.
-  restore(checked: CityHistoryData): void {
-    this.syncWorld();
-    if (checked.seed !== this.world.seed || checked.tick !== this.town.sim.tick || checked.year.year !== this.town.year) {
+  // The save reader has checked all fields. Start older cities at the current
+  // tick, not at founding. Maps, figures and fire settings must be ready here.
+  restore(checked?: CityHistoryData): void {
+    const { town } = this;
+    if (checked && (checked.seed !== town.world.seed || checked.tick !== town.sim.tick || checked.year.year !== town.year)) {
       throw new Error('City history does not match this town');
     }
-    const data = structuredClone(checked);
-    this.tick = data.sampledThrough;
-    this.started = data.started;
-    this.observations = data.observations;
-    this.progress = new Map(data.homes);
-    this.months = data.months.slice(-KEEP_MONTHS);
-    this.year = data.year;
-    this.previous = readResidents(this.town, this.progress).homes;
-    this.recent = [];
+    const data = checked && structuredClone(checked);
+    this.world = town.world;
+    this.recorded = !!data;
+    this.tick = data?.sampledThrough ?? town.sim.tick;
+    this.started = data?.started ?? this.tick;
+    this.observations = data?.observations ?? 0;
+    this.progress = new Map(data?.homes);
+    this.months = data?.months.slice(-KEEP_MONTHS) ?? [];
+    this.year = data?.year ?? startYear(town, this.tick % (12 * TICKS_PER_MONTH) ? town.month : null);
+    this.homes.length = this.readings.length = 0;
+    this.refreshHomes();
+    this.previous = this.homes.length ? readResidents(town, this.progress).homes : [];
+    this.recent = undefined;
   }
 }
 

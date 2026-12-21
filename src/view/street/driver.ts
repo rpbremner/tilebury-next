@@ -167,7 +167,9 @@ export class StreetDriver implements StreetHost {
       const office = visit && n && this.time < opened + COMPLAINT_MONTHS * MONTH
         ? world.buildings.get(visit.officeId) : null;
       const counter = office?.type === BT.OFFICE && office.comp === b.factory.comp && working(office, sim.figures) ? office : null;
-      if (different || old !== n || b.office !== counter) {
+      // Occupancy moves the smoke, not a truck already on its way to the office.
+      if (different || old !== n) changed = true;
+      if (b.office !== counter) {
         b.office = counter;
         b.opened = opened;
         b.run = counter ? delivery(town, b.factory, counter, roofs) : null;

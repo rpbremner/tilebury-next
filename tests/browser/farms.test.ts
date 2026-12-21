@@ -106,9 +106,8 @@ test('the real barn keeps the final trade and the notice follows the flock or tr
       await advance(2 * TICKS_PER_MONTH - 1);
       assert.match(await notice.innerText(), /Shop.*Secondhand Fiddle/s);
       await advance(2 * TICKS_PER_MONTH);
-      await page.locator('#btnMenu').dispatchEvent('click');
-      await page.getByRole('button', { name: /^News/ }).dispatchEvent('click');
-      await page.getByRole('button', { name: 'Show on map' }).first().dispatchEvent('click');
+      await page.locator('.news-open').dispatchEvent('click');
+      await page.locator('.news-foot .news-jump').dispatchEvent('click');
       await advance(1);
       assert.equal(await notice.textContent(), '');
       assert.equal(await panel.locator('.insp-title').innerText(), 'Medium Sheep Farm');
@@ -187,7 +186,12 @@ test('the game reopens with the Fiddle but no trip; replaying the same Studio ca
       const barn = t.world.buildings.get(farmId).farm;
       t.fromSave(before);
       g.setSpeed(1);
-      for (let i = 0; i < ticks; i++) g.update(dt);
+      g.update(dt);
+      const news = document.querySelector<HTMLButtonElement>('.news-open')!;
+      news.click(); // Reading the report must not eat the pending release.
+      for (let i = 1; i < ticks; i++) g.update(dt);
+      news.click();
+      news.click(); // Or erase the announcement while it's on screen.
       const notice = document.getElementById('farmNotice')!.textContent;
       t.fromSave(before);
       t.update(dt, 1);
