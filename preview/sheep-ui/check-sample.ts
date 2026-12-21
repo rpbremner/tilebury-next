@@ -31,6 +31,7 @@ console.log('Shared example: barn, trade notice and headline agree. The flock ad
 // The second checkpoint keeps the original site and its receipts when its use changes.
 const { BUILDINGS, BT, outcomeType } = await load('src/core/catalog.ts');
 if (outcomeType) {
+  const { TICKS_PER_MONTH, TOOL_BY_ID } = await load('src/core/config.js');
   for (const p of plots) {
     const def = BUILDINGS[BT[`${p.kind.toUpperCase()}_FARM_${p.size}`]];
     assert.equal(`${p.sizeName} ${p.name}`, def.name);
@@ -39,6 +40,7 @@ if (outcomeType) {
     assert.equal(p.does, def.does);
     assert.equal(p.build, def.build);
     assert.ok(def.needsRoad && def.needsStaff);
+    assert.equal(Object.hasOwn(TOOL_BY_ID, def.key), p.kind !== 'sheep');
   }
   const last = story(plot).at(-1)!;
   assert.ok(last.result);
@@ -52,9 +54,10 @@ if (outcomeType) {
   // Read the actual Meadowbank test site across both closes. The later items in
   // the standalone story are examples and need not be this town's draws.
   const { meadowbank } = await load('tests/fast/lib/towns.ts');
-  const { TICKS_PER_MONTH } = await load('src/core/config.js');
   const example = meadowbank();
+  assert.equal(example.plot().type, BT.LIVESTOCK_FARM_3);
   example.to(4 * TICKS_PER_MONTH);
+  assert.equal(example.plot().type, BT.SHEEP_FARM_3);
   assert.deepEqual(barn(example.plot(), tradeItem), first.news);
   example.to(8 * TICKS_PER_MONTH);
   const [closingTrade, transformation] = example.town.news.items.slice(-2);
@@ -67,5 +70,5 @@ if (outcomeType) {
   assert.equal(history.length, 3);
   assert.deepEqual(history[0], tradeNotice({ type: 'news', item: closingTrade }, tradeItem));
   assert.deepEqual(history.at(-1), row);
-  console.log('Meadowbank: nine cards, April barn, August trade and change, retained history and all six notices agree.');
+  console.log('Meadowbank: nine farm types, six tools, April barn, August trade and change, retained history and all six notices agree.');
 }

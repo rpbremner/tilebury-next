@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BT, BUILDINGS, type BuildingDef } from '../../src/core/catalog.ts';
+import { BT, BUILDINGS, FARM_NAMES, type BuildingDef } from '../../src/core/catalog.ts';
 import * as config from '../../src/core/config.js';
 import { BASE_HAPPINESS, POINTS, effectNumbers } from '../../src/core/effects.ts';
 import { World } from '../../src/core/world.js';
 import { buildingCard, placementHint } from '../../src/ui/build-info.ts';
-import { budgetTown, findSite } from './lib/towns.ts';
+import { Town } from '../../src/core/town.ts';
+import { city } from './fixtures/sheep-trade.ts';
+import { assertRules, budgetTown, findSite, Ledger } from './lib/towns.ts';
 
 test('saved type numbers resolve to the same buildings through config and the catalog', () => {
   assert.equal(config.BT, BT);
@@ -29,6 +31,14 @@ test('saved type numbers resolve to the same buildings through config and the ca
   }
 });
 
+test('Agriculture follows Homes in the build menu and offices stay in Commerce', () => {
+  const groups = config.TOOL_GROUPS;
+  assert.deepEqual(groups.slice(0, 4).map(g => g.name), ['Homes', 'Agriculture', 'Commerce', 'Industry']);
+  assert.deepEqual(groups.flatMap(g => 'bar' in g ? [g.bar] : []), ['r', 'a', 'c', 'i']);
+  assert.equal(groups[1].id, 'farms');
+  assert.ok(groups[2].tools.some(t => t.building === BT.OFFICE));
+});
+
 test('only buildable types have tools, each planning its own footprint at the catalog price', () => {
   const { town } = budgetTown();
   const { x, y } = findSite(town, 4, 4);
@@ -46,10 +56,42 @@ test('only buildable types have tools, each planning its own footprint at the ca
     assert.equal(plan.cost, def.cost, def.key);
   }
   assert.deepEqual([...missing], []);
-  town.mode = 'sandbox';
-  for (const def of Object.values(BUILDINGS)) {
-    if (def.kind !== 'outcome') continue;
-    assert.equal(town.commit({ tool: def.key, sx: x, sy: y, ex: x, ey: y }), false, def.key);
+});
+
+test('only Crop and Livestock are sold, by plot area, with no Sheep or outcome tool even in Sandbox', () => {
+  const farms = config.TOOL_GROUPS.find(g => g.id === 'farms')!.tools;
+  assert.deepEqual(farms.map(t => t.id).sort(), [
+    'crop_farm_2', 'crop_farm_3', 'crop_farm_4', 'livestock_farm_2', 'livestock_farm_3', 'livestock_farm_4',
+  ]);
+  for (const mode of ['budget', 'sandbox']) {
+    const town = new Town();
+    town.newCity({ ...city, mode });
+    const ledger = new Ledger(town), { x, y } = findSite(town, 4, 4);
+    const drag = (tool: string) => ({ tool, sx: x, sy: y, ex: x, ey: y });
+    for (const t of farms) {
+      const { size } = BUILDINGS[t.building!], before = town.funds;
+      const paid = mode === 'budget' ? 100 * size * size : 0;
+      assert.ok(town.commit(drag(t.id)));
+      assert.equal(town.funds, before - paid);
+      assert.equal(town.commit(drag(t.id)), false, 'occupied land');
+      assert.ok(town.undo());
+      assert.equal(town.funds, before);
+      assert.ok(town.redo());
+      assert.equal(town.funds, before - paid);
+      assert.ok(town.undo());
+      assertRules(town, ledger, `${mode} ${t.id}`);
+    }
+    const before = town.toSave(), events = ledger.events.length;
+    for (const def of Object.values(BUILDINGS)) {
+      if (def.kind !== 'outcome' && !(def.kind === 'farm' && def.focus === 'sheep')) continue;
+      if (def.kind === 'farm') assert.ok(def.name.includes(FARM_NAMES.sheep));
+      assert.equal(config.TOOL_BY_ID[def.key], undefined);
+      assert.equal(town.plan(drag(def.key), true), null);
+      assert.equal(town.commit(drag(def.key)), false, def.key);
+    }
+    assert.deepEqual(town.toSave(), before);
+    assert.equal(ledger.events.length, events);
+    assert.ok(town.redo(), 'a rejected tool must not clear the redo stack');
   }
 });
 

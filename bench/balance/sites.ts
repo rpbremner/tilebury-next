@@ -1,7 +1,10 @@
 import { BT, BUILDINGS, type BuildingDef } from '../../src/core/catalog.ts';
 import type { Drag } from '../../src/core/town.ts';
 
-export const BUILDABLE = Object.values(BT).map((id): BuildingDef => BUILDINGS[id]).filter(d => d.group !== null);
+// Old catalog recordings include Sheep purchases. Keep their names, not their tools.
+export const PROJECT_TYPES = Object.values(BT).map((id): BuildingDef => BUILDINGS[id])
+  .filter(d => d.group !== null || d.kind === 'farm');
+export const BUILDABLE = PROJECT_TYPES.filter(d => d.group !== null);
 
 export const DISTRICTS = {
   starter: 'Starter streets',
@@ -35,7 +38,7 @@ export function projectName(id: string) {
     court: `6 ${apartments} + 3 Parks`, smallCourt: `4 ${apartments} + 2 Parks`,
     lane: `6 ${apartments} + road`, garden: `4 ${apartments} + road + 3 Parks`, parks: '3 Parks',
   };
-  const name = BUILDABLE.find(def => def.key === id)?.name ?? names[id];
+  const name = PROJECT_TYPES.find(def => def.key === id)?.name ?? names[id];
   if (!name) throw new Error(`Unknown balance project: ${id}`);
   return name;
 }

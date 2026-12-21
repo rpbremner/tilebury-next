@@ -57,6 +57,7 @@ export const OVERLAY_PALETTES = {
 };
 OVERLAY_PALETTES.traffic = OVERLAY_PALETTES.bad;
 OVERLAY_PALETTES.crime = OVERLAY_PALETTES.bad;
+OVERLAY_PALETTES.smoke = OVERLAY_PALETTES.bad;
 const MIN_ZOOM = 10, MAX_ZOOM = 150;
 // Sunlight in view space (from the left of the screen, high up), for shading slopes.
 const SUN_DIR = [-0.5 / 1.1874, 0.4 / 1.1874, 1 / 1.1874];

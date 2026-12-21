@@ -1,5 +1,5 @@
 import { assess, availableIn, AXES, outcomes, type Axis, type Differences, type Screen } from './choices.ts';
-import { BUILDABLE } from './sites.ts';
+import { PROJECT_TYPES } from './sites.ts';
 import type { Pathway } from './mayors.ts';
 import type { Decision } from './replay.ts';
 
@@ -15,7 +15,8 @@ export function margins(start: Pick<Differences, 'residents' | 'workers'> & { ne
 
 export function roles(decisions: Decision[], months: number, mode: Screen, base: Differences) {
   const axes = AXES.filter(k => mode !== 'sandbox' || k !== 'cash');
-  const table = BUILDABLE.map(def => ({
+  const types = PROJECT_TYPES.filter(def => def.group !== null || decisions.some(d => d.paths.some(p => p.id === def.key)));
+  const table = types.map(def => ({
     key: def.key, name: def.name, tested: 0, available: 0, comparable: 0, useful: 0, competitive: 0,
     maps: new Set<number>(), example: '',
   }));

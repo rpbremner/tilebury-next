@@ -107,4 +107,5 @@ export const OVERLAYS = [
   { id: 'police', name: 'Police cover' },
   { id: 'fire', name: 'Fire cover' },
   { id: 'happy', name: 'Happiness' },
+  { id: 'smoke', name: 'Smoke' },
 ];

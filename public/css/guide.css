@@ -66,6 +66,8 @@
      small, p with mark around matches), p.guide-empty when nothing matches.
    - Custom properties on .guide: --guide-width, --guide-height, --guide-nav, --guide-pad,
      --guide-art and --guide-art-lg.
+   - Long labels wrap. Names in the index, cards, results, badges, links and crumbs wrap
+     between words and break a word too long for its line; card names show up to three lines.
 
    Keyboard and scrolling
    - The header stays put. The index and the page scroll separately and never move the town.
@@ -483,8 +485,8 @@
 .guide-card-name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
   overflow-wrap: anywhere;
   font-size: 12px;
@@ -581,6 +583,20 @@
 .guide mark { padding: 0 1px; border-radius: 3px; background: var(--accent-soft); color: inherit; }
 .guide p.guide-empty { max-width: 34ch; margin: 28px auto; text-align: center; color: var(--muted); }
 .guide-empty b { display: block; margin-bottom: 4px; color: var(--text); }
+
+/* ---- Long labels ----
+   A long building, item or topic name wraps between words. A word still too long for its line
+   hyphenates where the language allows, or breaks, so no label can widen a pane or push a
+   button off the screen on a phone. Tabs keep one line and an ellipsis instead. */
+
+.guide :is(.guide-title, .guide-subhead, .guide-group > h3, .guide-see > h4, .guide-sec > h4,
+  .guide-item b, .guide-cat b, .guide-result b, .guide-card-name, .guide-levels b,
+  .guide-facts dt, .guide-badge, .guide-link, .guide-crumb) {
+  overflow-wrap: anywhere;
+  -webkit-hyphens: auto;
+  hyphens: auto;
+}
+.guide :is(.guide-link, .guide-crumb) { max-width: 100%; text-align: start; }
 
 /* ---- Focus inside the scrolling panes ---- */
 

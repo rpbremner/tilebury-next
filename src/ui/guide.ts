@@ -1,62 +1,192 @@
-import { BRIDGE_UPKEEP, BUILDINGS, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TOOLS, TOOL_GROUPS, type Tool } from '../core/config.js';
-import { POINTS } from '../core/effects.ts';
-import { buildingCard, landscapeHint } from './build-info.ts';
-import { houseHelp } from './house-inspector.ts';
-import { taxText } from './inspector.ts';
-import { escapeHtml, toolName } from './markup.ts';
+import { GUIDE_UI as words, fillGuide, type StatsTabId } from './guide-copy.ts';
+import { guidePages, type GuideOptions, type GuidePage, type GuideTab } from './guide-pages.ts';
+import { escapeHtml as h } from './markup.ts';
 import type { UI } from './ui.js';
 
-export function addGuideMenu(ui: UI) {
-  ui.addMenuItem('help', 'How to play', () => ui.openModal('help'));
+const hooks = new WeakMap<UI, GuideOptions>();
+
+export function addGuideMenu(ui: UI, options: GuideOptions = {}) {
+  hooks.set(ui, options);
+  ui.addMenuItem('help', words.help, () => openHelp(ui)).setAttribute('aria-keyshortcuts', 'h ?');
+  ui.addMenuItem('layers', words.encyclopedia, () => openGuide(ui, 'encyclopedia'));
 }
 
-// The menu and the H and ? shortcuts all open the same guide.
+// H, ? and the menu always start a fresh visit, at the top of the index.
 export function openHelp(ui: UI) {
-  ui.openContentDialog('help', dlg => { dlg.innerHTML = helpHtml(); });
+  openGuide(ui, 'help');
 }
 
-function helpHtml() {
-  const row = (t: Tool) => {
-    const card = t.building && buildingCard(BUILDINGS[t.building]);
-    const detail = card ? `<b>${escapeHtml(card.facts)}</b><br>${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep} \u00b7 ${card.pollution}<br>${escapeHtml(card.does)}`
-      : escapeHtml(landscapeHint(t.id, t.hint!));
-    return `<tr><td>${escapeHtml(toolName(t))}</td><td>${t.key ? `<kbd>${t.key}</kbd>` : ''}</td><td>${detail}</td></tr>`;
-  };
-  const groups = [['tools', 'Tools']].concat(TOOL_GROUPS.map(g => [g.id, g.name]));
-  const toolRows = groups.map(([id, title]) => `<tr class="grp"><td colspan="3">${escapeHtml(title)}</td></tr>` +
-    TOOLS.filter(t => t.group === id).map(row).join('')).join('');
-  return `
-      <h2>How to play</h2>
-      <table class="keys">
-        <tr><td>Move the map</td><td colspan="2">Drag with the Select tool, right- or middle-drag, or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrow keys</td></tr>
-        <tr><td>Zoom</td><td colspan="2">Mouse wheel, pinch, or <kbd>+</kbd> <kbd>\u2212</kbd></td></tr>
-        <tr><td>Turn the view</td><td colspan="2"><kbd>Q</kbd> <kbd>E</kbd>, or the arrow buttons at the top</td></tr>
-        <tr><td>Build</td><td colspan="2">Pick a tool, then click or drag on the map. On touch, tap a building to read its card, then tap the map once to close the menu and again to build. Right-click or <kbd>Esc</kbd> cancels.</td></tr>
-        <tr><td>Data views</td><td colspan="2"><kbd>V</kbd> steps through traffic, crime, police and fire cover, and happiness</td></tr>
-        <tr><td>Undo / redo</td><td colspan="2"><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td></tr>
-        <tr><td>Pause</td><td colspan="2"><kbd>Space</kbd></td></tr>
-        <tr><td>Grid lines</td><td colspan="2"><kbd>G</kbd></td></tr>
-        <tr><td>Music</td><td colspan="2"><kbd>M</kbd> turns it on or off. Change songs and set the volumes in the menu</td></tr>
-        <tr><td>News</td><td colspan="2">Open News in the menu to read recent reports. Choose Show on map to visit the site.</td></tr>
-        <tr><td>Demolish selected</td><td colspan="2"><kbd>Delete</kbd> or <kbd>Backspace</kbd></td></tr>
-        <tr><td>Help</td><td colspan="2"><kbd>H</kbd> or <kbd>?</kbd></td></tr>
-      </table>
-      <h3>Demand bars</h3>
-      <p>Click a bar to open its menu. Above the line means the town wants more. Below it, the bar turns red.</p>
-      <p><b>R</b> compares jobs with job seekers. Small towns get a head start. A higher bar and happier residents help homes fill up. If the bar turns red, add jobs on roads that serve homes.</p>
-      <p><b>C</b> (shops and offices) and <b>I</b> (factories) compare jobs with population. These bars are guides only.</p>
-      <p><b>Budget.</b> Monthly taxes start at ${taxText(TAX_PER_RESIDENT)} per resident and increase as Houses grow. Each worker pays ${taxText(TAX_PER_WORKER)}. Upkeep covers services, roads (${taxText(ROAD_UPKEEP)} per tile) and bridges (${taxText(BRIDGE_UPKEEP)} per tile).</p>
-      <h3>Tools</h3>
-      <table class="keys tools">${toolRows}</table>
-      <h3>How the town grows</h3>
-      <p><b>Jobs.</b> People can only work on their own road network. Select a building to check its local jobs and job seekers.</p>
-      <p><b>Houses.</b> ${escapeHtml(houseHelp())}</p>
-      <p><b>Farms.</b> Give a farm a road and workers to help it grow. Once grown, a Sheep Farm sends its flock out to trade. Select the farm to see the barn, or open News to find the latest trade. Eventually the farm becomes something else.</p>
-      <p><b>Happiness.</b> Select a home to see what helps or hurts it. The meter takes a few moments to catch up. Nearby shopping adds up to ${POINTS.shop} points and civic pride up to ${POINTS.civic}.</p>
-      <p><b>Pollution.</b> Output is measured at the source. Exposure drops with distance and adds up at each home. An exposure of 1 or more costs the maximum ${Math.abs(POINTS.poll)} happiness points.</p>
-      <p><b>Traffic.</b> Residents drive to work, shops and parks by the quickest route, busiest at the morning and evening rush. Busy roads back up, and homes on jammed streets are less happy, so give traffic more than one way through.</p>
-      <p><b>Crime</b> rises with crowding, joblessness and unhappiness. A police station cuts it nearby and sends patrols where it is worst.</p>
-      <p><b>Fires</b> break out now and then, far less often near a fire station. Engines drive from the nearest station; a fire left burning brings the building down. You can turn fires off in the menu.</p>
-      <p><b>Hills.</b> Roads follow the slope, and buildings need fairly level ground: use Raise, Lower and Level under Landscape. Your city saves automatically in this browser.</p>
-      <div class="actions"><button type="button" class="primary" data-act="close">Got it</button></div>`;
+interface Location {
+  tab: GuideTab;
+  page?: GuidePage;
+  query?: string;
+}
+
+interface Visit {
+  location: Location;
+  navTop: number;
+  pageTop: number;
+  expanded: boolean;
+  focus?: string;
+}
+
+function openGuide(ui: UI, tab: GuideTab) {
+  const opener = document.activeElement;
+  const target = opener instanceof HTMLElement && opener !== document.body && !opener.closest('#menu, #flyout, #modal')
+    ? opener : ui.$('btnMenu');
+  ui.openContentDialog(tab, dlg => mount(ui, dlg, tab, hooks.get(ui) ?? {}), target);
+}
+
+function mount(ui: UI, dlg: HTMLElement, start: GuideTab, options: GuideOptions) {
+  const book = guidePages(ui, options);
+  dlg.classList.add('guide');
+  dlg.setAttribute('aria-labelledby', 'guideName');
+  const tabs: GuideTab[] = ['help', 'encyclopedia'];
+  dlg.innerHTML = `
+    <header class="guide-head" tabindex="-1" aria-labelledby="guideHeading">
+      <span class="vh" id="guideName">${h(words.dialog)}</span><h2 class="vh" id="guideHeading"></h2>
+      <div class="guide-tabs" role="tablist" aria-label="${h(words.dialog)}">${tabs.map(t =>
+        `<button type="button" role="tab" id="guide-${t}" aria-controls="guidePanel" data-tab="${t}">${h(words[t])}</button>`
+      ).join('')}</div>
+      <label class="guide-search"><span class="vh">${h(words.searchLabel)}</span>
+        <input type="search" placeholder="${h(words.search)}" autocomplete="off" maxlength="100" spellcheck="false">
+      </label>
+      <button type="button" class="icon-btn guide-close" data-act="close" aria-label="${h(words.close)}">${book.icon('close')}</button>
+      <span class="vh" role="status"></span>
+    </header>
+    <div class="guide-main" id="guidePanel" role="tabpanel">
+      <nav class="guide-nav"></nav>
+      <article class="guide-page" tabindex="-1" aria-labelledby="guideTitle"></article>
+    </div>`;
+  const header = dlg.querySelector('header')!, heading = header.querySelector('h2')!;
+  const tabButtons = [...header.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+  const panel = dlg.querySelector<HTMLElement>('.guide-main')!;
+  const nav = panel.querySelector('nav')!, page = panel.querySelector('article')!;
+  const input = header.querySelector('input')!, announcement = header.querySelector('[role="status"]')!;
+  const history: Visit[] = [];
+  let here: Location = { tab: start };
+
+  function remember(focus?: string) {
+    history.push({
+      location: here, navTop: nav.scrollTop, pageTop: page.scrollTop,
+      expanded: !!page.querySelector('details[open]'), focus,
+    });
+  }
+
+  function show(location: Location) {
+    const { tab, query, page: doc } = location;
+    const view = query ? 'search' : doc ? 'page' : 'index';
+    const changed = here.tab !== tab || here.page?.index !== doc?.index;
+    here = location;
+    dlg.dataset.view = view;
+    heading.textContent = words[tab];
+    panel.setAttribute('aria-labelledby', `guide-${tab}`);
+    for (const button of tabButtons) {
+      const selected = button.dataset.tab === tab;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+    }
+    if (changed || !nav.childElementCount) {
+      nav.setAttribute('aria-label', tab === 'help' ? words.topics : words.categories);
+      nav.innerHTML = book.navigation(tab, doc?.index);
+    }
+    if (input.value !== (query ?? '')) input.value = query ?? '';
+    const previous = history.at(-1)?.location;
+    const place = previous?.query ? words.results : previous?.page?.title ?? words[tab];
+    const back = `<button type="button" class="guide-crumb" aria-label="${h(fillGuide(words.backTo, { place }))}">` +
+      `${book.icon('chevl')}${h(place)}</button>`;
+    const results = query ? book.search(query) : null;
+    page.hidden = view === 'index';
+    page.innerHTML = page.hidden ? '' : back + (results?.html ?? doc!.render());
+    announcement.textContent = results?.announcement ?? '';
+    dlg.scrollTop = page.scrollTop = 0;
+    if (page.hidden) nav.scrollTop = 0;
+    else if (changed) nav.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function go(button: HTMLElement) {
+    const key = button.dataset.go!;
+    if (key.startsWith('stats/')) {
+      options.openStats?.(key.slice('stats/'.length) as StatsTabId);
+      return;
+    }
+    const doc = book.pages.get(key);
+    if (!doc) return;
+    if (nav.contains(button) && (here.page || here.query)) {
+      // Selecting another section in the sidebar starts a new branch.
+      history.length = 0;
+      history.push({ location: { tab: doc.tab }, navTop: 0, pageTop: 0, expanded: false, focus: key });
+    } else remember(key);
+    show({ tab: doc.tab, page: doc });
+    page.focus({ preventScroll: true });
+  }
+
+  function back(searchFocus = false) {
+    const last = history.pop();
+    if (!last) return;
+    show(last.location);
+    const details = page.querySelector('details');
+    if (details) details.open = last.expanded;
+    nav.scrollTop = last.navTop;
+    page.scrollTop = last.pageTop;
+    if (here.query || searchFocus) input.focus({ preventScroll: true });
+    else {
+      const pane = here.page ? page : nav;
+      const previous = [...pane.querySelectorAll<HTMLElement>('[data-go]')].find(b => b.dataset.go === last.focus);
+      (previous ?? (here.page ? page : header)).focus({ preventScroll: true });
+      previous?.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function selectTab(index: number) {
+    history.length = 0;
+    show({ tab: tabs[index] });
+    tabButtons[index].focus({ preventScroll: true });
+  }
+  tabButtons.forEach((button, i) => button.addEventListener('click', () => selectTab(i)));
+  panel.addEventListener('click', e => {
+    const button = e.target instanceof Element && e.target.closest('button');
+    if (!button) return;
+    if (button.classList.contains('guide-crumb')) back();
+    else if (button.dataset.go) go(button);
+  });
+  input.addEventListener('input', () => {
+    const query = input.value;
+    if (!query.trim()) {
+      if (here.query) back(true);
+      return;
+    }
+    if (!here.query) remember();
+    show({ tab: here.tab, query });
+  });
+
+  // Bound to this mount's children, never to the shared dialog or window.
+  function keydown(e: KeyboardEvent) {
+    if (e.isComposing) return;
+    const tab = tabButtons.indexOf(e.target as HTMLButtonElement);
+    if (e.key === 'Tab') {
+      const stops = [...dlg.querySelectorAll<HTMLElement>('button:not(:disabled), input, summary')]
+        .filter(el => el.tabIndex >= 0 && el.getClientRects().length);
+      if (e.shiftKey && (e.target === header || e.target === stops[0])) stops.at(-1)!.focus();
+      else if (!e.shiftKey && e.target === stops.at(-1)) stops[0].focus();
+      else return;
+    } else if (tab !== -1 && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+      selectTab(e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : 1 - tab);
+    } else if (e.target === input && here.query && (e.key === 'ArrowDown' || e.key === 'Enter')) {
+      const first = page.querySelector<HTMLElement>('.guide-result');
+      if (first) e.key === 'Enter' ? go(first) : first.focus();
+    } else if (e.target === input && here.query && e.key === 'Escape') {
+      back(true);
+    } else if (e.target !== input && e.key === '/' && !e.ctrlKey && !e.metaKey) {
+      input.focus();
+    } else if (history.length && ((e.altKey && e.key === 'ArrowLeft') || (e.key === 'Backspace' && e.target !== input))) {
+      back();
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  header.addEventListener('keydown', keydown);
+  panel.addEventListener('keydown', keydown);
+  show(here);
+  return header;
 }

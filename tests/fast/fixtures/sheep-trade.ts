@@ -1,5 +1,6 @@
 // Shared 3.3 example. A 48-wide flat river town, fires off. Build the road and the
-// three sites in ID order. The apartment supplies workers and is also a possible partner.
+// three sites in ID order. The Livestock Farm becomes a Sheep Farm at maturity.
+// The apartment supplies workers and is also a possible partner.
 import type { FarmState } from '../../../src/core/farms.ts';
 import type { TownEvent } from '../../../src/core/town.ts';
 
@@ -11,6 +12,13 @@ export const apartment = { id: 3, x: 5, y: 11, size: 1 };
 export const road = [
   [4, 10], [5, 10], [6, 10], [7, 10], [8, 10], [9, 10], [10, 10],
   [11, 10], [12, 10], [13, 10], [14, 10], [14, 11], [14, 12], [14, 13],
+] as const;
+
+// Map seed, result and trade count for this layout, with real Livestock placement.
+export const studioSeed = 206;
+export const meadowbankChanges = [
+  [city.seed, 'WOOL_MILL', 3], [27, 'PETTING_FARM', 3], [7, 'CASINO', 5],
+  [studioSeed, 'STUDIO', 6], [26, 'SPACE_CENTER', 3], [245, 'LAB', 4],
 ] as const;
 
 // Saved on the building at the close of April. UI: tradeItem(receipt.itemId) gives

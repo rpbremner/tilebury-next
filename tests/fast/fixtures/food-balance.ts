@@ -7,7 +7,6 @@ export const foodBalance = {
   pop: 320,
   food: { local: 260, imports: 60, surplus: 0 },
   demand: { a: 0.1875 },
-} as const satisfies Pick<TownFigures, 'pop'> & {
-  food: { local: number; imports: number; surplus: number };
-  demand: { a: number };
+} as const satisfies Pick<TownFigures, 'pop' | 'food'> & {
+  demand: Pick<TownFigures['demand'], 'a'>;
 };

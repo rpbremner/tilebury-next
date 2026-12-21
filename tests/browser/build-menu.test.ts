@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { TOOL_GROUPS } from '../../src/core/config.js';
 import type { Town } from '../../src/core/town.ts';
 import { budgetTown, findSite, twoNetworkTown } from '../fast/lib/towns.ts';
 import { launch, openGame, SAVE_KEY } from './lib/browser.ts';
@@ -9,7 +10,10 @@ type GameWindow = typeof window & {
   tilebury: {
     town: Town;
     tool: string;
+    selectedId: number;
+    speedIndex: number;
     setSpeed(index: number): void;
+    setHover(point: { x: number; y: number } | null, screen: { x: number; y: number } | null): void;
     select(id: number): void;
     renderer: { centerOn(x: number, y: number): void; pan(x: number, y: number): void };
   };
@@ -26,20 +30,62 @@ test('demand bars and cards explain the paused town without changing it', async 
     await page.evaluate(() => (window as GameWindow).tilebury.setSpeed(0));
     await page.clock.resume();
     const bar = (group: string) => page.locator(`.rci[data-group="${group}"]`);
+    const category = (group: string) => page.locator(`.cat[data-group="${group}"]`);
+    const details = page.getByRole('dialog', { name: 'City Statistics' });
     const menu = page.locator('#flyout'), card = menu.locator('.tool-card[aria-hidden=false]');
     const choices = menu.locator('.choices .tool');
     const r = bar('homes'), c = bar('commerce');
+    const current = () => page.evaluate(() => {
+      const { tool, selectedId, speedIndex, town } = (window as GameWindow).tilebury;
+      return { tool, selectedId, speedIndex, save: town.toSave() };
+    });
+    const before = await current();
+    const letters = TOOL_GROUPS.flatMap(g => 'bar' in g ? [g.bar.toUpperCase()] : []);
+    assert.deepEqual(await page.locator('.rci b').allTextContents(), letters);
+    if (letters.includes('A')) {
+      assert.deepEqual(letters, ['R', 'A', 'C', 'I']);
+      const a = bar('farms');
+      await a.hover();
+      const tip = await page.locator('#tooltip').innerText();
+      assert.match(tip, /Agriculture.*Residents \d+ .*Grown here 0 .*Imported \d+.*before imports/s);
+      assert.doesNotMatch(tip, /click to open/i);
+      await a.click();
+      assert.match(await details.locator('[data-group="farms"]').innerText(), /Grocers cover it automatically/);
+      assert.ok(await menu.isHidden());
+      await page.keyboard.press('Escape');
+    }
     await r.hover();
     assert.match(await page.locator('#tooltip').innerText(), /Jobs 32 .*Job seekers.*2 separate road networks/s);
+    assert.doesNotMatch(await page.locator('#tooltip').innerText(), /click|open/i);
+    assert.match(await r.getAttribute('aria-label') ?? '', /Opens demand details/);
+    assert.equal(await r.getAttribute('aria-controls'), 'dialog');
     await r.click();
+    assert.ok(await menu.isHidden());
+    assert.ok(await page.locator('#tooltip').isHidden());
+    assert.deepEqual(await details.locator('.stats-bar-letter').allTextContents(), letters);
+    assert.match(await details.innerText(), /Jobs 32 .*Job seekers.*2 separate road networks/s);
+    assert.equal(await details.locator('[data-tool], [data-open], .stats-demand button').count(), 0);
+    await page.keyboard.press('Escape');
+    assert.ok(await r.evaluate(b => b === document.activeElement));
+    for (const key of ['Space', 'Enter']) {
+      await c.focus();
+      await page.keyboard.press(key);
+      assert.ok(await details.isVisible());
+      assert.ok(await menu.isHidden());
+      assert.equal(await details.locator('.stats-bar[data-group="commerce"]').getAttribute('data-neg'), '1');
+      await details.getByRole('button', { name: 'Close' }).click();
+      assert.ok(await c.evaluate(b => b === document.activeElement));
+    }
+    assert.deepEqual(await current(), before);
+    await category('homes').click();
     assert.match(await card.innerText(), /6 residents.*Pollution output: 0/s);
     assert.doesNotMatch(await card.innerText(), /Homes \(R\)|R bar/);
-    await r.click();
+    await category('homes').click();
     assert.ok(await menu.isHidden());
     assert.equal(await c.locator('i').evaluate(i => getComputedStyle(i).backgroundColor), 'rgb(232, 121, 109)');
     await c.hover();
     assert.match(await page.locator('#tooltip').innerText(), /Guide only/);
-    await r.click();
+    await category('homes').click();
     await menu.getByRole('button', { name: 'Commerce' }).click();
     assert.deepEqual(await choices.evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))),
       ['Shop', 'Office Tower', 'Shopping Mall']);
@@ -53,6 +99,9 @@ test('demand bars and cards explain the paused town without changing it', async 
     assert.equal(await page.locator('.cat[data-group="commerce"]').getAttribute('data-shows'), 'mall');
     await page.keyboard.press('5');
     assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.tool), 'factory');
+    await page.evaluate(({ x, y }) => (window as GameWindow).tilebury.setHover({ x: x + 5, y: y + 3 }, { x: 300, y: 350 }), home);
+    assert.match(await page.locator('#cursorLabel').innerText(), /80 jobs on these roads.*More smoke for .*residents.*smoke-free today/s);
+    await page.evaluate(() => (window as GameWindow).tilebury.setHover(null, null));
     await page.keyboard.press('Escape');
     await page.evaluate(id => (window as GameWindow).tilebury.select(id), home.id);
     const inspector = page.locator('#inspector');
@@ -62,6 +111,9 @@ test('demand bars and cards explain the paused town without changing it', async 
     await page.evaluate(id => (window as GameWindow).tilebury.select(id), shop.id);
     assert.match(await inspector.innerText(), /Taxes.*\$1\.50\/mo.*3 job seekers .* 32 jobs.*Short of workers/s);
     await c.click();
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.selectedId), shop.id);
+    await category('commerce').click();
     const result = await page.evaluate(id => {
       const { town } = (window as GameWindow).tilebury;
       town.demolish(id);
@@ -99,6 +151,24 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
     const menu = page.locator('#flyout'), build = page.locator('.cat[data-group="build"]');
     const balance = () => page.evaluate(() => (window as GameWindow).tilebury.town.funds);
     await page.locator('.rci[data-group="industry"]').tap();
+    assert.ok(await menu.isHidden());
+    assert.match(await page.getByRole('dialog').innerText(), /Factory jobs.*Guide only/s);
+    await page.getByRole('dialog').getByRole('button', { name: 'Close' }).tap();
+    assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.tool), 'inspect');
+    await build.tap();
+    const farmGroup = TOOL_GROUPS.find(g => g.id === 'farms')!, agriculture = 'bar' in farmGroup;
+    const order = agriculture ? ['homes', 'farms', 'commerce', 'industry'] : ['homes', 'commerce', 'industry', 'farms'];
+    assert.deepEqual(await menu.getByRole('tab').evaluateAll(tabs => tabs.slice(0, 4).map(t => t.id)), order.map(g => `tab-${g}`));
+    await menu.getByRole('tab', { name: 'Homes' }).press('ArrowRight');
+    assert.equal(await menu.getByRole('tab', { selected: true }).getAttribute('id'), `tab-${order[1]}`);
+    await menu.getByRole('tab', { name: agriculture ? 'Agriculture' : 'Farms' }).tap();
+    assert.equal(await menu.getByRole('menuitemradio').count(), agriculture ? 6 : 9);
+    assert.equal(await menu.locator('[data-tool^="sheep_farm_"]').count(), agriculture ? 0 : 3);
+    await menu.locator('[data-tool="crop_farm_3"]').press('ArrowDown');
+    assert.ok(await menu.locator('[data-tool="livestock_farm_3"]').evaluate(b => b === document.activeElement));
+    await page.keyboard.press('ArrowUp');
+    assert.ok(await menu.locator('[data-tool="crop_farm_3"]').evaluate(b => b === document.activeElement));
+    await menu.getByRole('tab', { name: 'Industry' }).tap();
     assert.match(await menu.innerText(), /Guide only.*Factory.*80 jobs.*Pollution output: 1\.2.*46 happiness points/s);
     await menu.getByRole('tab', { name: 'Services' }).tap();
     await menu.locator('[data-tool="park"]').tap();
@@ -106,6 +176,12 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
     assert.ok(await menu.isVisible());
     await page.touchscreen.tap(180, 190);
     assert.ok(await menu.isHidden());
+    assert.equal(await balance(), town.funds);
+    const hold = { pointerType: 'touch', pointerId: 31, button: 0, clientX: 180, clientY: 190 };
+    await page.locator('#view').dispatchEvent('pointerdown', hold);
+    assert.match(await page.locator('#cursorLabel').innerText(), /park bonus/);
+    await page.locator('#view').dispatchEvent('pointercancel', hold);
+    assert.ok(await page.locator('#cursorLabel').isHidden());
     assert.equal(await balance(), town.funds);
     await page.touchscreen.tap(180, 190);
     assert.equal(await balance(), town.funds - 150);
@@ -133,7 +209,10 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
     });
     for (const [width, height] of [[740, 360], [844, 390], [915, 412], [568, 320]]) {
       await page.setViewportSize({ width, height });
-      await page.locator('.rci[data-group="homes"]').tap();
+      if (width <= 640) {
+        await build.tap();
+        await menu.getByRole('tab', { name: 'Homes' }).tap();
+      } else await page.locator('.cat[data-group="homes"]').tap();
       assert.ok(await cardFits(), `Homes card at ${width}x${height}`);
       if (width <= 640) await menu.getByRole('tab', { name: 'Services' }).tap();
       else await page.locator('.cat[data-group="services"]').tap();

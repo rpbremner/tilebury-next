@@ -3,8 +3,11 @@
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
 import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
 import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES } from '../core/catalog.ts';
-import { hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
+import { farmCapacity, farmFood, hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
+import { observeCity } from '../core/city-history.ts';
+import { placementImpact } from '../core/local-effects.ts';
+import { HIGH_CRIME } from '../core/residents.ts';
 import { houseProgress } from '../core/houses.ts';
 import { tradeItem } from '../core/trade-items.ts';
 import { buildingIcon } from '../view/sprites.js';
@@ -14,12 +17,16 @@ import { itemArtFor, itemIcon } from '../view/farms/items.ts';
 import { barn, dateOf, tradeNotice } from './farm-reports.ts';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
 import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
+import { impactHint } from './placement-effects.ts';
 import { happinessChips, jobShortfall, localNote, networkText, taxText } from './inspector.ts';
 import { houseView } from './house-inspector.ts';
 import { housePicture, houseStyle } from './house-pictures.ts';
 import { MUSIC_TRACKS } from './audio.js';
 import { escapeHtml, toolName } from './markup.ts';
 import { addGuideMenu, openHelp } from './guide.ts';
+import { CITY_STATISTICS, HELP_TOPICS, WELCOME, fillGuide, keyParts } from './guide-copy.ts';
+import { openCityStatistics } from './city-statistics.ts';
+import { happinessTone } from './statistics-markup.ts';
 import { addNewsMenu, openNews, updateNewsCount } from './news-panel.ts';
 import { buildSongList, buildSongPicker, updateSongControls } from './song-list.ts';
 
@@ -100,12 +107,11 @@ function toolCardHtml(t, allUnlocked) {
 function demandHtml(group, info, tooltip) {
   const shortcuts = !tooltip && info.shortOfJobs ? ['commerce', 'industry'].map(id =>
     `<button type="button" class="advice-link" data-open="${id}">${GROUPS[id].name}</button>`).join(' ') : '';
-  return `<div class="bar-head"><b>${tooltip ? group.bar.toUpperCase() + ' &nbsp;' : ''}${group.name}</b><strong>${info.state}</strong></div>` +
-    `<div class="bar-numbers">${info.numbers}</div><div class="bar-meaning">${info.meaning}</div>` +
+  return `<div class="bar-head"><b>${tooltip ? group.bar.toUpperCase() + ' &nbsp;' : ''}${escapeHtml(group.name)}</b><strong>${escapeHtml(info.state)}</strong></div>` +
+    `<div class="bar-numbers">${escapeHtml(info.numbers)}</div><div class="bar-meaning">${escapeHtml(info.meaning)}</div>` +
     (info.advice ? `<div class="bar-advice">${escapeHtml(info.advice)}</div>` : '') +
     (shortcuts ? `<div class="job-links" role="group" aria-label="Add jobs">${shortcuts}</div>` : '') +
-    (info.split ? `<div class="bar-split">${info.split}</div>` : '') +
-    (tooltip ? `<div class="tt-cost">Click to open ${group.name}.</div>` : '');
+    (info.split ? `<div class="bar-split">${escapeHtml(info.split)}</div>` : '');
 }
 
 // A House's next level: any risk of dropping a level first, then what it needs and what would help.
@@ -122,23 +128,25 @@ function houseGrowthHtml(v) {
 }
 
 // Ends of each data view's color scale.
-const OVERLAY_ENDS = {
+export const OVERLAY_ENDS = {
   traffic: ['Quiet', 'Jammed'],
   crime: ['Safe', 'High crime'],
   police: ['No cover', 'Full cover'],
   fire: ['No cover', 'Full cover'],
   happy: ['Unhappy', 'Happy'],
+  smoke: ['No smoke', 'Heavy smoke'],
 };
 
 // A data view's colors as an opaque CSS gradient.
 function overlayGradient(id) {
-  const pal = OVERLAY_PALETTES[id] || OVERLAY_PALETTES.good;
+  const pal = OVERLAY_PALETTES[id] || (id === 'smoke' ? OVERLAY_PALETTES.bad : OVERLAY_PALETTES.good);
   return `linear-gradient(90deg, ${pal.map(c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, 'rgb($1,$2,$3)')).join(', ')})`;
 }
 
 export class UI {
   constructor(game) {
     this.game = game;
+    this.cityHistory = observeCity(game.town);
     this.toolButtons = new Map();
     this.catButtons = new Map();
     this.barButtons = new Map();
@@ -207,21 +215,34 @@ export class UI {
   // ---- HUD ---------------------------------------------------------------
 
   buildHud() {
-    const set = (id, iconName) => { this.$(id).insertAdjacentHTML('afterbegin', svgIcon(iconName)); };
-    set('stPop', 'people');
-    set('stJobs', 'jobs');
-    set('stHappy', 'happy');
-    set('stFunds', 'money');
+    const set = (id, iconName, tab) => {
+      const stat = this.$(id);
+      stat.insertAdjacentHTML('afterbegin', svgIcon(iconName));
+      stat.tabIndex = 0;
+      stat.setAttribute('role', 'button');
+      stat.setAttribute('aria-haspopup', 'dialog');
+      stat.setAttribute('aria-controls', 'dialog');
+      stat.addEventListener('click', () => this.openCityStatistics(tab, stat));
+      stat.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if (!e.repeat) stat.click();
+      });
+    };
+    set('stPop', 'people', 'population');
+    set('stJobs', 'jobs', 'jobs');
+    set('stHappy', 'happy', 'residents');
+    set('stFunds', 'money', 'finances');
     for (const g of BAR_GROUPS) {
       const btn = document.createElement('button'), letter = g.bar.toUpperCase();
       btn.type = 'button';
       btn.className = 'rci';
       btn.dataset.group = g.id;
       btn.style.setProperty('--stripe', g.color);
-      btn.setAttribute('aria-expanded', 'false');
-      btn.setAttribute('aria-controls', 'flyout');
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.setAttribute('aria-controls', 'dialog');
       btn.innerHTML = `<span class="bar"><i id="rci${letter}"></i></span><b>${letter}</b>`;
-      btn.addEventListener('click', e => this.onCategory(g.id, e));
+      btn.addEventListener('click', () => this.openCityStatistics('demand', btn));
       btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.showDemand(g); });
       btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) this.showDemand(g); });
       btn.addEventListener('pointerleave', () => this.hideTooltip());
@@ -246,9 +267,9 @@ export class UI {
       el.style.top = d >= 0 ? (50 - pct) + '%' : '50%';
       el.dataset.neg = d < 0 ? '1' : '';
       const info = demandInfo(g.bar, figures);
-      const label = `${g.bar.toUpperCase()}, ${g.name}: ${info.state.slice(2)}. Opens ${g.name}.`;
-      btn.setAttribute('aria-label', label);
-      this.catButtons.get(g.id).setAttribute('aria-label', label);
+      btn.setAttribute('aria-label', fillGuide(CITY_STATISTICS.demand.barLabel, {
+        letter: g.bar.toUpperCase(), name: g.name, state: info.state.replace(/^[\u25b2\u25bc\u2248]\s*/, ''),
+      }));
       if (this.flyout === g.id) this.updateMenuHeader(g, info);
     }
     if (this.tipGroup) this.showDemand(this.tipGroup);
@@ -258,8 +279,18 @@ export class UI {
     if (this.shown[key] !== text) { this.shown[key] = text; el.textContent = text; }
   }
 
+  statLabel(id, name, value) {
+    if (this.shown[id] === value) return;
+    this.shown[id] = value;
+    this.$(id).setAttribute('aria-label', fillGuide(CITY_STATISTICS.opens, { name, value }));
+  }
+
   update() {
     const game = this.game, s = game.sim.figures;
+    this.cityHistory.sample();
+    if (this.statisticsMap && (this.statisticsMap.world !== game.world || this.statisticsMap.version !== game.world.version)) {
+      this.statisticsMap = null;
+    }
     this.setText('name', this.$('cityName'), game.cityName);
     this.setText('date', this.$('cityDateText'), `${MONTH_NAMES[game.month]} ${game.year}`);
     const clockEl = this.$('cityClock');
@@ -280,7 +311,7 @@ export class UI {
     this.setText('jobs', this.$('stJobs').querySelector('span'), `${fmtInt(s.workers)} / ${fmtInt(s.jobs)}`);
     const happyEl = this.$('stHappy'), happy = game.sim.stats.happy;
     this.setText('happy', happyEl.querySelector('span'), happy === null ? '\u2013' : `${Math.round(happy)}%`);
-    happyEl.dataset.level = happy === null ? '' : (happy >= 65 ? 'good' : happy >= 45 ? 'ok' : 'bad');
+    happyEl.dataset.level = happinessTone(happy);
     const fundsEl = this.$('stFunds'), netEl = this.$('stNet');
     if (game.mode === 'sandbox') {
       this.setText('funds', fundsEl.querySelector('span'), '\u221e');
@@ -294,6 +325,12 @@ export class UI {
       netEl.dataset.sign = net >= 0 ? 'pos' : 'neg';
     }
     fundsEl.dataset.neg = game.mode === 'budget' && game.funds < 0 ? '1' : '';
+    this.statLabel('stPop', this.$('stPop').title, this.shown.pop);
+    this.statLabel('stJobs', this.$('stJobs').title, this.shown.jobs);
+    this.statLabel('stHappy', CITY_STATISTICS.residents.happiness, happy === null ? CITY_STATISTICS.states.noData : this.shown.happy);
+    this.statLabel('stFunds', CITY_STATISTICS.finances.funds,
+      game.mode === 'sandbox' ? 'Unlimited' : `${this.shown.funds}, ${this.shown.net}`);
+    if (this.placementEffect && s !== this.lastFigures) this.updateCursor(game.currentPlan(), game.hoverScreen);
     this.updateDemand(s);
     this.$('btnUndo').disabled = !game.undoStack.length;
     this.$('btnRedo').disabled = !game.redoStack.length;
@@ -355,7 +392,8 @@ export class UI {
     db.addEventListener('click', () => { this.hideTooltip(); this.toggleFlyout('data'); this.game.sfx.play('click'); });
     db.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse' || this.flyout === 'data') return;
-      this.showTip('<div class="tt-head"><b>Data views</b><kbd>V</kbd></div><div>Color the map by traffic, crime, police and fire cover, or happiness.</div>', db);
+      const views = OVERLAYS.filter(o => o.id !== 'none').map(o => o.name.toLowerCase());
+      this.showTip(`<div class="tt-head"><b>Data views</b><kbd>V</kbd></div><div>Color the map by ${escapeHtml(new Intl.ListFormat('en-US', { type: 'disjunction' }).format(views))}.</div>`, db);
     });
     db.addEventListener('pointerleave', () => this.hideTooltip());
     views.appendChild(db);
@@ -464,7 +502,6 @@ export class UI {
     this.anchor = this.flyoutAnchor();
     this.anchor.setAttribute('aria-expanded', 'true');
     this.anchor.classList.add('open');
-    this.barButtons.get(g)?.setAttribute('aria-expanded', 'true');
     this.positionFlyout();
     this.refreshFlyout();
   }
@@ -479,6 +516,7 @@ export class UI {
       tab.type = 'button';
       tab.id = `tab-${g.id}`;
       tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-label', g.name);
       tab.setAttribute('aria-selected', String(g.id === group.id));
       tab.setAttribute('aria-controls', 'buildPanel');
       tab.tabIndex = g.id === group.id ? 0 : -1;
@@ -621,7 +659,6 @@ export class UI {
     const anchor = this.anchor;
     anchor.setAttribute('aria-expanded', 'false');
     anchor.classList.remove('open');
-    this.barButtons.get(this.flyout)?.setAttribute('aria-expanded', 'false');
     if (this.$('flyout').contains(document.activeElement)) anchor.focus({ preventScroll: true });
     this.flyout = null;
     document.body.classList.remove('flyout-open');
@@ -668,7 +705,7 @@ export class UI {
     this.lastPointer = e.pointerType;
     const t = e.target, menu = this.$('menu');
     if (!menu.classList.contains('hidden') && !menu.contains(t) && !this.$('btnMenu').contains(t)) this.toggleMenu(false);
-    if (this.flyout && !this.$('flyout').contains(t) && !t.closest('.cat, .rci')) this.closeFlyout();
+    if (this.flyout && !this.$('flyout').contains(t) && !t.closest('.cat')) this.closeFlyout();
   }
 
   showTip(html, btn) {
@@ -691,13 +728,16 @@ export class UI {
   }
 
   showGroupTooltip(g, btn) {
-    const names = g.id === 'farms' ? 'Crop, livestock and sheep farms in three sizes.' : g.tools.map(toolName).join(', ');
+    const names = g.id === 'farms'
+      ? Array.from(new Set(g.tools.map(t => FARM_NAMES[BUILDINGS[t.building].focus]))).join(', ') + ' \u00b7 ' + Object.values(FARM_SIZES).join(', ')
+      : g.tools.map(toolName).join(', ');
     this.showTip(`<div class="tt-head"><b>${escapeHtml(g.name)}</b></div><div>${escapeHtml(names)}</div><div class="muted">${escapeHtml(g.header)}</div>`, btn);
   }
 
   hideTooltip() { this.tipGroup = null; this.$('tooltip').classList.add('hidden'); }
 
   onToolChanged() {
+    this.statisticsMap = null;
     const game = this.game, tool = TOOL_BY_ID[game.tool];
     for (const [id, btn] of this.toolButtons) {
       const on = id === game.tool;
@@ -713,7 +753,7 @@ export class UI {
       if (btn.dataset.shows !== t.id) {
         btn.dataset.shows = t.id;
         btn.querySelector('.pic').innerHTML = t.building ? `<img class="thumb" alt="" src="${this.thumb(t.building)}">` : svgIcon(t.icon);
-        if (!g.bar || id === 'build') btn.setAttribute('aria-label', `${id === 'build' ? 'Build' : g.name}: ${toolName(t)}`);
+        btn.setAttribute('aria-label', `${id === 'build' ? 'Build' : g.name}: ${toolName(t)}`);
       }
     }
     this.refreshFlyout();
@@ -735,8 +775,11 @@ export class UI {
   // Floating label next to the pointer while placing.
   updateCursor(plan, screen) {
     const el = this.$('cursorLabel');
+    this.placementEffect = plan && screen ? placementImpact(this.game.town, plan) : null;
     if (!plan || !screen) { el.classList.add('hidden'); return; }
-    const nearby = placementHint(plan, this.game.world);
+    const forecast = plan.type && BUILDINGS[plan.type].kind === 'farm'
+      ? placementHint(plan, this.game.world, this.game.sim.figures) : '';
+    const nearby = [impactHint(this.placementEffect), forecast].filter(Boolean).join('\n');
     if (!plan.label && !nearby) { el.classList.add('hidden'); return; }
     const upkeep = this.game.mode === 'budget' && plan.type && plan.count ? upkeepSuffix(BUILDINGS[plan.type], plan.count) : '';
     const price = plan.bad && upkeep ? `${fmtMoney(plan.cost)}${upkeep}: not enough money` : plan.label + upkeep;
@@ -745,13 +788,14 @@ export class UI {
     el.classList.remove('hidden');
     const left = screen.x > innerWidth / 2;
     el.style.left = (screen.x + (left ? -18 : 18)) + 'px';
-    el.style.top = (screen.y + 14) + 'px';
+    el.style.top = Math.max(8, Math.min(screen.y + 14, innerHeight - el.offsetHeight - 8)) + 'px';
     el.style.transform = left ? 'translateX(-100%)' : '';
   }
 
   // ---- Data views ------------------------------------------------------------
 
   onOverlayChanged() {
+    this.statisticsMap = null;
     const id = this.game.overlay, o = OVERLAYS.find(x => x.id === id) || OVERLAYS[0], on = id !== 'none';
     const db = this.$('btnData');
     db.classList.toggle('active', on);
@@ -820,7 +864,7 @@ export class UI {
     this.addMenuItem('plus', 'New city\u2026', () => this.openModal('newcity'));
     this.addMenuItem('save', 'Save now', () => this.game.saveNow());
     this.addMenuItem('camera', 'Screenshot', () => this.game.screenshot());
-    addGuideMenu(this);
+    addGuideMenu(this, { svgIcon, toolCostText, overlayEnds: OVERLAY_ENDS, openStats: tab => this.openCityStatistics(tab) });
     menu.appendChild(Object.assign(document.createElement('div'), { className: 'menu-sep' }));
     const toggles = [['grid', 'Grid lines (G)'], ['dayNight', 'Day & night cycle'], ['fires', 'Fires'], ['sound', 'Sound effects', 'sfxLevel'], ['music', 'Music (M)', 'musicLevel'], ['minimap', 'Minimap']];
     for (const [key, label, volume] of toggles) {
@@ -973,13 +1017,14 @@ export class UI {
   // ---- Inspector -------------------------------------------------------
 
   showInspector(b) {
+    this.statisticsMap = null;
     const panel = this.$('inspector');
     if (!b) { panel.classList.add('hidden'); this.inspected = null; return; }
     const def = BUILDINGS[b.type], card = buildingCard(def), ruins = b.type === BT.RUINS;
     const converted = def.kind === 'outcome', farm = def.kind === 'farm' || converted;
     const house = b.type === BT.HOUSE && !!b.house;
     const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}`
-      : farm ? `${converted ? 'Formerly Sheep Farm' : 'Farms'} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
+      : farm ? `${converted ? 'Formerly Sheep Farm' : GROUPS.farms.name} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
       : `${card.category} \u00b7 ${card.pollution}`;
     const description = converted && def.outcome === 'studio' && this.game.music.playlist.length === MUSIC_TRACKS.length
       ? 'All available songs are unlocked.' : card.does;
@@ -998,7 +1043,7 @@ export class UI {
         <div id="inspRows"></div>
         <div id="inspFactors" class="factors"></div>
         <div class="insp-note" id="inspNote"></div>
-        ${ruins || converted ? '' : `<div class="insp-footer">${escapeHtml(card.build)}
+        ${!def.group ? '' : `<div class="insp-footer">${escapeHtml(card.build)}
           <div>${card.price} to build${def.upkeep ? '' : ` \u00b7 ${card.upkeep}`}</div></div>`}
         <button type="button" class="danger" id="inspDemolish">${svgIcon('trash')}<span>${ruins ? 'Clear ruins' : 'Demolish'}</span></button>
       </div>`;
@@ -1026,7 +1071,7 @@ export class UI {
   updateInspector() {
     const game = this.game, b = game.selectedBuilding();
     if (!b) { this.showInspector(null); return; }
-    if (b.id === this.inspected && b.type !== this.inspectedType && b.tradeHistory && game.farms.awaitingReveal(b.id)) return;
+    if (b.id === this.inspected && b.type !== this.inspectedType && (b.farm || b.tradeHistory) && game.farms.awaitingReveal(b.id)) return;
     if (b.id !== this.inspected || b.type !== this.inspectedType) { this.showInspector(b); return; }
     const def = BUILDINGS[b.type], figures = game.sim.figures, net = networkOf(figures, b);
     const split = activeNetworks(figures) > 1;
@@ -1041,6 +1086,11 @@ export class UI {
     } else if (def.jobs) {
       rows.push(['Workers', `${b.occ} / ${def.jobs}`, bar(b.occ, def.jobs)]);
     }
+    if (def.kind === 'farm') {
+      const current = farmFood(b, net?.fill ?? 0), capacity = farmCapacity(def);
+      rows.push(['Residents fed', `${current} / ${capacity}`, bar(current, capacity)]);
+      if (def.focus === 'livestock' && b.farm.stage === 2) this.$('inspDoes').textContent = 'A mixed herd. The land stays a farm.';
+    }
     if (def.kind === 'service') {
       const name = b.type === BT.FIRE ? 'Fire engines out' : 'Patrol cars out';
       const out = game.cars.outFrom(b.id);
@@ -1049,7 +1099,7 @@ export class UI {
       rows.push([name, limit && out <= limit ? `${out} / ${limit}` : String(out), '']);
     }
     if (def.kind === 'res' || def.kind === 'com' || def.kind === 'ind') {
-      rows.push(['Crime', b.crime < 0.15 ? 'Low' : (b.crime < 0.35 ? 'Moderate' : 'High'), bar(b.crime, 1, 'bad')]);
+      rows.push(['Crime', b.crime < 0.15 ? 'Low' : (b.crime < HIGH_CRIME ? 'Moderate' : 'High'), bar(b.crime, 1, 'bad')]);
     }
     if (b.fire > 0) {
       const ruin = game.fires.ruinAt(b);
@@ -1183,6 +1233,19 @@ export class UI {
     updateNewsCount(this);
   }
 
+  /** @param {import('./guide-copy.ts').StatsTabId} tab @param {HTMLElement | null} [returnFocus] */
+  openCityStatistics(tab, returnFocus = null) {
+    openCityStatistics(this, tab, returnFocus, svgIcon);
+  }
+
+  /** @param {import('./resident-page.ts').MapSpot} spot */
+  showStatisticsSite(spot) {
+    this.closeModal();
+    this.game.setOverlay(OVERLAYS.some(o => o.id === spot.overlay) ? spot.overlay : 'none');
+    this.game.jumpToNews(spot);
+    this.statisticsMap = { world: this.game.world, version: this.game.world.version, homeIds: new Set(spot.ids) };
+  }
+
   openModal(kind) {
     if (kind === 'help') return openHelp(this);
     if (kind === 'news') return openNews(this);
@@ -1198,54 +1261,80 @@ export class UI {
 
   /**
    * Mount into the empty dialog and optionally return its initial focus target.
-   * Without one, keep the usual primary button or first button focus.
+   * Without one, focus the top of the dialog, not a button below the fold.
    * @param {string} kind
    * @param {(dialog: HTMLElement) => HTMLElement | null | void} mount
    * @param {HTMLElement | null} [returnFocus]
    */
   openContentDialog(kind, mount, returnFocus = null) {
+    const modal = this.$('modal');
+    let trigger = document.activeElement;
+    if (modal.contains(trigger)) trigger = this.dialogReturnFocus;
+    if (this.$('flyout').contains(trigger)) trigger = this.anchor;
+    if (kind === 'news' || kind === 'newcity' || this.$('menu').contains(trigger)) trigger = this.$('btnMenu');
+    this.dialogReturnFocus = returnFocus ?? (trigger === document.body ? null : trigger);
     this.closePopups();
-    const modal = this.$('modal'), dlg = this.$('dialog');
     this.game.modalOpen = true;
     this.game.cancelDrag();
-    this.dialogReturnFocus = returnFocus;
-    dlg.replaceChildren();
+    this.game.input?.keys.clear();
+    // A new root also retires panel-specific listeners, scroll state, classes and ARIA.
+    const dlg = document.createElement('div');
+    dlg.id = 'dialog';
+    dlg.className = 'dialog panel';
+    dlg.setAttribute('role', 'dialog');
+    dlg.setAttribute('aria-modal', 'true');
+    dlg.tabIndex = -1;
     dlg.dataset.kind = kind;
-    const initial = mount(dlg);
+    modal.replaceChildren(dlg);
+    let initial;
+    try {
+      initial = mount(dlg);
+    } catch (error) {
+      this.closeModal();
+      throw error;
+    }
+    const heading = dlg.querySelector('h2');
+    if (heading && !dlg.hasAttribute('aria-label') && !dlg.hasAttribute('aria-labelledby')) {
+      heading.id ||= 'dialogTitle';
+      dlg.setAttribute('aria-labelledby', heading.id);
+    }
+    if (!this.modalBackground) {
+      this.modalBackground = [...document.body.children].filter(el => el !== modal && !el.inert && !el.matches('script, noscript'));
+      for (const el of this.modalBackground) el.inert = true;
+    }
     modal.classList.remove('hidden');
     dlg.querySelectorAll('[data-act="close"]').forEach(b => b.addEventListener('click', () => this.closeModal()));
+    dlg.scrollTop = 0;
     if (initial instanceof HTMLElement && dlg.contains(initial)) {
-      dlg.scrollTop = 0;
-      initial.focus();
+      initial.focus({ preventScroll: true });
       if (document.activeElement === initial) return;
     }
-    const focusable = dlg.querySelector('.primary') || dlg.querySelector('button');
-    if (focusable) focusable.focus();
+    dlg.focus({ preventScroll: true });
   }
 
   closeModal() {
     const modal = this.$('modal');
-    const target = this.dialogReturnFocus ?? (this.$('dialog').dataset.kind === 'news' ? this.$('btnMenu') : null);
+    const target = this.dialogReturnFocus;
     this.dialogReturnFocus = null;
     modal.classList.add('hidden');
+    if (this.modalBackground) for (const el of this.modalBackground) el.inert = false;
+    this.modalBackground = null;
     this.game.modalOpen = false;
     if (target instanceof HTMLElement && target.isConnected && !modal.contains(target)) target.focus({ preventScroll: true });
     if (this.game.settings.sound) this.game.sfx.ensure();
   }
 
   welcomeHtml() {
+    // Keep the short opening sentence of each First steps tip. The Guide has the rest.
+    const tips = HELP_TOPICS.find(t => t.id === WELCOME.tips).sections.filter(s => s.kind === 'text')
+      .map(s => `<li><b>${escapeHtml(s.heading)}.</b> ${escapeHtml(s.text.split(/(?<=\.) /, 1)[0])}</li>`).join('');
+    const footer = keyParts(WELCOME.footer).map(p => p.key ? `<kbd>${escapeHtml(p.text)}</kbd>` : escapeHtml(p.text)).join('');
     return `
-      <h2>Welcome to ${GAME_TITLE}</h2>
-      <p>A tiny city-building sandbox. Shape the hills, lay roads and fill your town with homes, shops and workplaces.</p>
-      <ul class="tips">
-        <li><b>Roads first.</b> Buildings need a road alongside before anyone moves in.</li>
-        <li><b>Homes need jobs</b> on the same road network. Click a demand bar to build.</li>
-        <li><b>Try a Sheep Farm.</b> Connect it to homes and a Shop, then watch what the flock brings back.</li>
-        <li><b>Keep people happy</b> with parks, shops and civic buildings. Keep factories and jammed roads away from homes.</li>
-        <li><b>Police and fire stations</b> keep crime down and put out fires.</li>
-      </ul>
-      <p class="muted">Drag with the Select tool or the right mouse button to move around, scroll or pinch to zoom, and press <kbd>Q</kbd> <kbd>E</kbd> to turn the view. Press <kbd>H</kbd> for all controls.</p>
-      <div class="actions"><button type="button" class="primary" data-act="close">Start building</button></div>`;
+      <h2>${escapeHtml(fillGuide(WELCOME.title, { gameTitle: GAME_TITLE }))}</h2>
+      <p>${escapeHtml(WELCOME.lead)}</p>
+      <ul class="tips">${tips}</ul>
+      <p class="muted">${footer}</p>
+      <div class="actions"><button type="button" class="primary" data-act="close">${escapeHtml(WELCOME.start)}</button></div>`;
   }
 
   // At startup, when the saved city couldn't be opened: it is kept, and this town isn't saved over it.

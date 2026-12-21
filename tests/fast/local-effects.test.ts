@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { BT, BUILDINGS, TERRAIN } from '../../src/core/config.js';
+import { placementImpact, smokeOverlayValue } from '../../src/core/local-effects.ts';
+import { World } from '../../src/core/world.js';
+import { impactHint } from '../../src/ui/placement-effects.ts';
+import { budgetTown } from './lib/towns.ts';
+
+test('the Factory preview separates more smoke from first exposure and skips capped homes', () => {
+  const { town } = budgetTown();
+  const w = town.world = new World(48, 1, 'river');
+  w.addBuilding(BT.FACTORY, 9, 10, 0, 0);
+  w.addBuilding(BT.FACTORY, 10, 7, 0, 0);
+  const capped = w.addBuilding(BT.HOUSE, 11, 10, 0, 5);
+  const more = w.addBuilding(BT.HOUSE, 14, 13, 0, 4);
+  const fresh = w.addBuilding(BT.TOWER, 19, 10, 0, 18);
+  w.addRoad(15, 12);
+  w.terrain[0] = TERRAIN.WATER;
+  town.afterChange();
+  const { sim } = town, before = town.toSave();
+  const drag = { tool: 'factory', sx: 15, sy: 10, ex: 15, ey: 10 };
+  const impact = placementImpact(town, town.plan(drag, true)!)!;
+  assert.deepEqual(impact.homeIds.sort(), [more.id, fresh.id].sort());
+  assert.deepEqual(impact.firstIds, [fresh.id]);
+  assert.match(impactHint(impact), /80 jobs on these roads.*More smoke for 2 homes \(22 residents\), 1 smoke-free today/s);
+  assert.deepEqual(town.toSave(), before);
+  const old = sim.factorsFor(more).poll;
+  assert.ok(old > 0);
+  assert.equal(sim.factorsFor(capped).poll, 1);
+  assert.equal(smokeOverlayValue(sim, sim.centre(fresh)), 0);
+  assert.equal(smokeOverlayValue(sim, 0), -1);
+  assert.ok(town.commit(drag));
+  assert.equal(sim.factorsFor(capped).poll, 1);
+  assert.ok(sim.factorsFor(more).poll > old);
+  assert.ok(sim.factorsFor(fresh).poll > 0);
+  assert.equal(smokeOverlayValue(sim, w.idx(fresh.x, fresh.y)), sim.factorsFor(fresh).poll);
+  assert.equal(placementImpact(town, town.plan(drag, true)!), null);
+});
+
+test('a fully covered home gets no extra benefit from a second station or another park', () => {
+  const { town } = budgetTown();
+  const w = town.world = new World(48, 1, 'river');
+  const home = w.addBuilding(BT.HOUSE, 8, 9, 0, 6);
+  w.addRoad(6, 10);
+  w.addBuilding(BT.PARK, 8, 8, 0, 0);
+  w.addBuilding(BT.PARK, 7, 9, 0, 0);
+  w.addBuilding(BT.FIRE, 7, 10, 0, BUILDINGS[BT.FIRE].jobs);
+  town.afterChange();
+  const preview = (tool: string) => placementImpact(town, town.plan({ tool, sx: 10, sy: 10, ex: 10, ey: 10 }, true)!)!;
+  assert.deepEqual(preview('fire').homeIds, []);
+  assert.deepEqual(preview('park').homeIds, []);
+  assert.deepEqual(preview('police').homeIds, [home.id]);
+  assert.match(impactHint(preview('office')), /jobs with a road alongside.*shopping bonus/s);
+});
