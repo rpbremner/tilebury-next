@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  LIGHT_DARK, LIGHT_LIT, LOOK_BUILDING, lookFacing, lookFamily, lookSize, lookStage, lookType, lookVariant, makeLook,
+  viewKey, viewSprite,
+} from '../../src/core/look.ts';
+import { rotX, rotY } from '../../src/core/util.js';
+import { paintBuildingSprite } from '../../src/view/building-art.ts';
+import { MAX_BUILDING_HEIGHT } from '../../src/view/building-geometry.ts';
+import { FarmModel, orderParts } from '../../src/view/farms/model.ts';
+import { houseFacingToward } from '../../src/view/houses/house-sprites.ts';
+import { renderSprite, spriteLayout } from '../../src/view/sprites.js';
+import {
+  DISTRICT_ART, DISTRICT_KEYS, STAGE, districtBuildingArt, districtIcon, districtLook, districtPlumes, districtSprite, frontFacing,
+  type DistrictKey,
+} from '../../src/view/districts/index.ts';
+
+// The catalog's keys and footprints for the expansion's art.
+const ROSTER: Readonly<Record<DistrictKey, number>> = {
+  machine_shop: 1, wrecking_yard: 3, cannery: 2, fireworks_plant: 1, cement_works: 3, freight_yard: 3, shipyard: 4, optics_plant: 2,
+  town_plaza: 2, sports_field: 3, woodland_park: 4, clinic: 2, public_pool: 3, bus_depot: 2, art_school: 2, city_museum: 3,
+  amphitheater: 3, farmers_market: 2, library: 2, school: 2,
+  street_sculpture: 1, sculpture_garden: 2, monument: 3, fountain: 4,
+};
+
+// ---- A canvas that records what is painted, for Node --------------------------------------------
+
+class Gradient { addColorStop(): void {} }
+
+// The device-space bounds of everything painted, through the current transform and inside the
+// current clip (the lot's shadows and light pools are clipped to the lot, as on a real canvas).
+class Recorder {
+  readonly canvas: Canvas;
+  fillStyle: unknown = '#000'; strokeStyle: unknown = '#000';
+  lineWidth = 1; lineCap = 'butt'; lineJoin = 'miter'; globalAlpha = 1; globalCompositeOperation = 'source-over';
+  font = ''; textAlign = 'start'; textBaseline = 'alphabetic';
+  ops = 0; bad = 0; fills: string[] = [];
+  minX = Infinity; minY = Infinity; maxX = -Infinity; maxY = -Infinity;
+  private m = [1, 0, 0, 1, 0, 0];
+  private clipBox = [-Infinity, -Infinity, Infinity, Infinity];
+  private path = [Infinity, Infinity, -Infinity, -Infinity];
+  private readonly stack: { m: number[]; clip: number[] }[] = [];
+  constructor(canvas: Canvas) { this.canvas = canvas; }
+  private pt(x: number, y: number): void {
+    const [a, b, c, d, e, f] = this.m, X = a * x + c * y + e, Y = b * x + d * y + f;
+    if (!Number.isFinite(X) || !Number.isFinite(Y)) { this.bad++; return; }
+    this.path = [Math.min(this.path[0], X), Math.min(this.path[1], Y), Math.max(this.path[2], X), Math.max(this.path[3], Y)];
+    const [cx0, cy0, cx1, cy1] = this.clipBox;
+    if (X < cx0 - 0.5 || X > cx1 + 0.5 || Y < cy0 - 0.5 || Y > cy1 + 0.5) return;
+    this.minX = Math.min(this.minX, X); this.maxX = Math.max(this.maxX, X);
+    this.minY = Math.min(this.minY, Y); this.maxY = Math.max(this.maxY, Y);
+  }
+  private box(x0: number, y0: number, x1: number, y1: number): void { this.pt(x0, y0); this.pt(x1, y0); this.pt(x0, y1); this.pt(x1, y1); }
+  save(): void { this.stack.push({ m: [...this.m], clip: [...this.clipBox] }); }
+  restore(): void { const s = this.stack.pop(); if (s) { this.m = s.m; this.clipBox = s.clip; } }
+  transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
+    const m = this.m;
+    this.m = [m[0] * a + m[2] * b, m[1] * a + m[3] * b, m[0] * c + m[2] * d, m[1] * c + m[3] * d, m[0] * e + m[2] * f + m[4], m[1] * e + m[3] * f + m[5]];
+  }
+  setTransform(a: number, b: number, c: number, d: number, e: number, f: number): void { this.m = [a, b, c, d, e, f]; }
+  translate(x: number, y: number): void { this.transform(1, 0, 0, 1, x, y); }
+  scale(x: number, y: number): void { this.transform(x, 0, 0, y, 0, 0); }
+  rotate(r: number): void { this.transform(Math.cos(r), Math.sin(r), -Math.sin(r), Math.cos(r), 0, 0); }
+  beginPath(): void { this.path = [Infinity, Infinity, -Infinity, -Infinity]; }
+  closePath(): void {}
+  clip(): void {
+    const [x0, y0, x1, y1] = this.path, c = this.clipBox;
+    this.clipBox = [Math.max(c[0], x0), Math.max(c[1], y0), Math.min(c[2], x1), Math.min(c[3], y1)];
+  }
+  moveTo(x: number, y: number): void { this.pt(x, y); }
+  lineTo(x: number, y: number): void { this.pt(x, y); }
+  quadraticCurveTo(cx: number, cy: number, x: number, y: number): void { this.pt(cx, cy); this.pt(x, y); }
+  bezierCurveTo(ax: number, ay: number, bx: number, by: number, x: number, y: number): void { this.pt(ax, ay); this.pt(bx, by); this.pt(x, y); }
+  arc(x: number, y: number, r: number): void { this.box(x - r, y - r, x + r, y + r); }
+  ellipse(x: number, y: number, rx: number, ry: number): void { this.box(x - rx, y - ry, x + rx, y + ry); }
+  rect(x: number, y: number, w: number, h: number): void { this.box(x, y, x + w, y + h); }
+  fill(): void { this.ops++; this.fills.push(String(this.fillStyle)); }
+  stroke(): void { this.ops++; this.fills.push(`stroke ${String(this.strokeStyle)}`); }
+  fillRect(x: number, y: number, w: number, h: number): void { this.ops++; this.box(x, y, x + w, y + h); this.fills.push(String(this.fillStyle)); }
+  strokeRect(x: number, y: number, w: number, h: number): void { this.ops++; this.box(x, y, x + w, y + h); }
+  clearRect(): void {}
+  drawImage(): void { this.ops++; }
+  createRadialGradient(): Gradient { return new Gradient(); }
+  createLinearGradient(): Gradient { return new Gradient(); }
+}
+
+class Canvas {
+  width = 0; height = 0;
+  readonly ctx = new Recorder(this);
+  getContext(): Recorder { return this.ctx; }
+}
+
+function withCanvas<T>(run: () => T): T {
+  const g = globalThis as { document?: unknown };
+  const before = g.document;
+  g.document = { createElement: () => new Canvas() };
+  try { return run(); } finally {
+    if (before === undefined) Reflect.deleteProperty(g, 'document'); else g.document = before;
+  }
+}
+
+function inside(s: { canvas: unknown }, what: string): Recorder {
+  const c = s.canvas as Canvas, r = c.ctx;
+  assert.equal(r.bad, 0, `${what}: no NaN or infinite coordinates`);
+  assert.ok(r.ops > 0, `${what}: paints something`);
+  assert.ok(r.minX >= -0.6 && r.minY >= -0.6 && r.maxX <= c.width + 0.6 && r.maxY <= c.height + 0.6,
+    `${what}: art [${r.minX.toFixed(1)}, ${r.minY.toFixed(1)}]-[${r.maxX.toFixed(1)}, ${r.maxY.toFixed(1)}] inside ${c.width}x${c.height}`);
+  return r;
+}
+
+const fills = (s: { canvas: unknown }) => (s.canvas as Canvas).ctx.fills.join('|');
+const STAGES = [STAGE.OPEN, STAGE.BUSY, STAGE.CLOSED, STAGE.EVENT];
+
+// ---- The map -------------------------------------------------------------------------------------
+
+test('the map holds the expansion roster with each footprint, and each entry describes its stages', () => {
+  assert.deepEqual([...DISTRICT_KEYS].sort(), Object.keys(ROSTER).filter((k) => DISTRICT_KEYS.includes(k as DistrictKey)).sort());
+  for (const key of DISTRICT_KEYS) {
+    const art = DISTRICT_ART[key];
+    assert.equal(art.key, key);
+    assert.equal(art.size, ROSTER[key], `${key} footprint`);
+    assert.ok(art.height > 0 && art.height <= MAX_BUILDING_HEIGHT, `${key} height ${art.height}`);
+    assert.ok(Number.isInteger(art.variants) && art.variants >= 1 && art.variants <= 64);
+    assert.equal(art.stages.length, 4);
+    assert.ok(art.stages.every((s) => s.length > 3) && new Set(art.stages).size === 4, `${key} names four different stages`);
+    assert.ok(art.front.length > 10);
+  }
+});
+
+// ---- Parts, sorting and massing ------------------------------------------------------------------
+
+test('every key, variant and stage sorts in all four views with no loops, inside its lot and headroom', () => {
+  const problems: string[] = [];
+  for (const key of DISTRICT_KEYS) {
+    const art = DISTRICT_ART[key], E = 0.03;
+    for (let v = 0; v < art.variants; v++) {
+      for (const stage of STAGES) {
+        const m = art.model(v, stage);
+        assert.ok(m.parts.length >= 3 && m.parts.length <= 400, `${key} v${v} s${stage}: ${m.parts.length} parts`);
+        for (const q of m.parts) {
+          if (!(q.x0 >= -E && q.y0 >= -E && q.x1 <= art.size + E && q.y1 <= art.size + E && q.z1 <= art.height + 1e-9)) {
+            problems.push(`${key} v${v} s${stage}: part [${q.x0.toFixed(2)},${q.y0.toFixed(2)},${q.z0.toFixed(2)}..${q.x1.toFixed(2)},${q.y1.toFixed(2)},${q.z1.toFixed(2)}] leaves its lot or headroom`);
+          }
+        }
+        for (let rot = 0; rot < 4; rot++) {
+          const stats = { loops: 0 };
+          assert.equal(orderParts(m.parts, rot, art.size, stats).length, m.parts.length);
+          if (stats.loops) problems.push(`${key} v${v} s${stage} rot ${rot}: ${stats.loops} sorting loop(s)`);
+        }
+        const mass = art.massing(v, stage);
+        assert.ok(mass.length >= 1, `${key} has mass to pick`);
+        for (const [x, y, w, d, h] of mass) {
+          if (!(x >= -E && y >= -E && x + w <= art.size + E && y + d <= art.size + E && w > 0 && d > 0 && h > 0 && h <= art.height + 1e-9)) {
+            problems.push(`${key} v${v} s${stage}: mass [${[x, y, w, d, h].map((n) => n.toFixed(2))}] outside`);
+          }
+        }
+        assert.equal(art.massing(v, stage), mass, 'massing is cached per variant and stage');
+        assert.ok(Object.isFrozen(mass) && Object.isFrozen(mass[0]));
+      }
+    }
+  }
+  assert.deepEqual(problems, []);
+});
+
+test('build() hands sprites.js the same parts that paint() sorts and draws', () => withCanvas(() => {
+  for (const key of DISTRICT_KEYS) {
+    const art = DISTRICT_ART[key], seed = DISTRICT_KEYS.indexOf(key) * 97;
+    const m = new FarmModel();
+    art.build(m, 0, STAGE.BUSY);
+    const built = renderSprite(48, art.size, art.height, (p) => { for (const q of orderParts(m.parts, p.rot, art.size)) q.draw(p); }, true, true, seed, 1);
+    const painted = districtSprite(key, 48, { stage: STAGE.BUSY, view: 1, light: LIGHT_LIT });
+    const layout = spriteLayout(48, art.size, art.height);
+    assert.deepEqual([painted.canvas.width, painted.canvas.height, painted.ax, painted.ay], [layout.width, layout.height, layout.ax, layout.ay]);
+    assert.equal(fills(built), fills(painted), key);
+  }
+}));
+
+// ---- Pictures ------------------------------------------------------------------------------------
+
+test('every key paints inside its canvas in four views, by day, dark and lit, for each stage and variant', () => withCanvas(() => {
+  for (const key of DISTRICT_KEYS) {
+    const art = DISTRICT_ART[key];
+    for (const stage of STAGES) {
+      for (let view = 0; view < 4; view++) {
+        const day = inside(districtSprite(key, 64, { stage, view }), `${key} s${stage} v${view} day`);
+        const lit = districtSprite(key, 64, { stage, view, light: LIGHT_LIT });
+        inside(lit, `${key} s${stage} v${view} lit`);
+        if (view === 0) {
+          const dark = inside(districtSprite(key, 64, { stage, view, light: LIGHT_DARK }), `${key} s${stage} dark`);
+          assert.notEqual(day.fills.join('|'), dark.fills.join('|'), `${key} darkens at night`);
+          if (art.lit === 'staff' && stage !== STAGE.CLOSED) assert.notEqual(fills(lit), dark.fills.join('|'), `${key} s${stage}: lights come on when staffed`);
+        }
+      }
+    }
+    for (let v = 1; v < art.variants; v++) {
+      const a = inside(districtSprite(key, 64, { variant: v }), `${key} variant ${v}`);
+      assert.notEqual(a.fills.join('|'), fills(districtSprite(key, 64, { variant: 0 })), `${key} variant ${v} differs`);
+    }
+    // Activity is legible: the busy, closed and event stages each look different from the open one.
+    const open = fills(districtSprite(key, 64));
+    for (const stage of [STAGE.BUSY, STAGE.CLOSED, STAGE.EVENT]) assert.notEqual(fills(districtSprite(key, 64, { stage })), open, `${key} stage ${stage}`);
+  }
+}));
+
+test('the toolbar picture uses buildingIcon\'s scale for each footprint', () => withCanvas(() => {
+  const scale = [0, 0.95, 0.52, 0.36, 0.28];
+  for (const key of DISTRICT_KEYS) {
+    const art = DISTRICT_ART[key], icon = districtIcon(key, 64) as unknown as Canvas;
+    const layout = spriteLayout(Math.round(64 * scale[art.size]), art.size, art.height);
+    assert.deepEqual([icon.width, icon.height], [layout.width, layout.height], key);
+    assert.ok(icon.ctx.ops > 0);
+  }
+}));
+
+// ---- G5.3 and looks ------------------------------------------------------------------------------
+
+test('districtBuildingArt owns its looks, paints them and gives picking and shadow geometry in every rotation', () => withCanvas(() => {
+  const types = Object.fromEntries(DISTRICT_KEYS.map((key, i) => [key, 180 + i])) as Record<DistrictKey, number>;
+  const art = districtBuildingArt(types);
+  for (const key of DISTRICT_KEYS) {
+    const d = DISTRICT_ART[key];
+    for (const facing of [0, 1, 2, 3]) {
+      const look = art.look(key, d.variants + 1, STAGE.EVENT, facing);
+      assert.deepEqual([lookFamily(look), lookType(look), lookVariant(look), lookSize(look), lookStage(look), lookFacing(look)],
+        [LOOK_BUILDING, types[key], 1 % d.variants, d.size, STAGE.EVENT, facing]);
+      assert.equal(look, districtLook(types[key], key, d.variants + 1, STAGE.EVENT, facing));
+      assert.ok(art.owns(look) && art.keyOf(look) === key);
+      assert.equal(art.height(look), d.height);
+      for (let rot = 0; rot < 4; rot++) {
+        const boxes = art.geometry.viewBoxes(look, rot), hulls = art.geometry.shadowShapes(look, rot);
+        assert.equal(boxes.length, d.massing(1 % d.variants, STAGE.EVENT).length);
+        assert.equal(hulls.length, boxes.length);
+        for (const [a0, b0, a1, b1] of boxes) assert.ok(a0 >= -0.05 && b0 >= -0.05 && a1 <= d.size + 0.05 && b1 <= d.size + 0.05);
+        // Facing f seen with rotation r is the facing-0 look seen with rotation f + r.
+        assert.deepEqual(boxes, art.geometry.viewBoxes(art.look(key, d.variants + 1, STAGE.EVENT, 0), (facing + rot) & 3));
+      }
+      assert.ok(art.geometry.top(look) <= d.height + 1e-9);
+    }
+    const look = art.look(key);
+    inside(paintBuildingSprite(viewSprite(viewKey(look, 1), LIGHT_LIT), 48, art), `${key} through paintBuildingSprite`);
+  }
+  assert.equal(art.owns(makeLook(LOOK_BUILDING, 3, 0, 1, 1, 0, 0)), false, 'a Shop is not district art');
+  assert.throws(() => districtBuildingArt({ machine_shop: 200, cannery: 200 }), /two keys/);
+  assert.throws(() => districtBuildingArt({ machine_shop: 300 }), RangeError);
+  assert.throws(() => art.paint({} as never, makeLook(LOOK_BUILDING, 3, 0, 1, 1, 0, 0)), RangeError);
+}));
+
+test('plumes and fronts turn with the facing as the painter turns the model', () => {
+  for (let d = 0; d < 4; d++) assert.equal(frontFacing(d), houseFacingToward(d));
+  for (const key of DISTRICT_KEYS) {
+    const art = DISTRICT_ART[key];
+    for (let f = 0; f < 4; f++) {
+      const turned = districtPlumes(key, f);
+      assert.equal(turned.length, art.plumes.length);
+      turned.forEach((q, i) => {
+        const o = art.plumes[i];
+        assert.deepEqual([q.x, q.y, q.z, q.kind], [rotX(f, art.size, o.x, o.y), rotY(f, art.size, o.x, o.y), o.z, o.kind]);
+      });
+    }
+  }
+  assert.ok(DISTRICT_KEYS.some((k) => DISTRICT_ART[k].plumes.some((q) => q.kind === 'smoke')), 'a smokestack to hand to the particles');
+});
