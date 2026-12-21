@@ -73,7 +73,8 @@ const output = join(here, 'out', 'tilebury-market-street.html');
 mkdirSync(join(here, 'out'), { recursive: true });
 writeFileSync(output, html
   .replace('<title>Tilebury</title>', '<title>Tilebury | Market Street</title>')
-  .replace(css, () => `<style>${readFileSync(join(site, 'css', 'style.css'), 'utf8')}</style>`)
+  .replace(/<link rel="stylesheet" href="(css\/[\w-]+\.css)">/g,
+    (_, path) => `<style>${readFileSync(join(site, path), 'utf8')}</style>`)
   .replace(entry, () => `${readFileSync(join(here, 'guide.html'), 'utf8')}
 <script id="openings" type="application/json">${openings}</script>
 <script>${code.replace(/<\/script/gi, '<\\/script')}</script>`));

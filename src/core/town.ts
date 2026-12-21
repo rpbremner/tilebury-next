@@ -553,8 +553,9 @@ export class Town {
     const edit = recordEdit(this.world, paid, p.removeIds, () => this.applyPlan(p));
     this.redoStack.length = 0;
     // Removing a live fire is a boundary, even when it was only part of a larger drag.
-    if (edit.removed.some(b => b.fire) || edit.tiles.some(([i, , t]) => this.fires.trees.has(i) && !isTreeDeco(t.deco))) {
+    if (edit.removed.some(b => b.fire) || edit.tiles.some(([i, , t]) => this.fires.trees.has(i) && (t.id || !isTreeDeco(t.deco)))) {
       this.undoStack.length = 0;
+      this.fires.forgetGone();
     } else {
       this.undoStack.push(edit);
       if (this.undoStack.length > UNDO_STEPS) this.undoStack.shift();
@@ -575,12 +576,13 @@ export class Town {
       if (blocked) this.emit({ type: 'toast', text: `${p.reason}: ${blocked} tile${blocked === 1 ? '' : 's'} left out`, kind: 'warn' });
       this.emit({ type: 'sound', name: 'road' });
     } else if (t.id === 'bulldoze') {
+      // A park comes off as one piece, leaving all its trees for a separate edit.
+      const open = p.tiles!.filter(([x, y, ok]) => ok && !w.bld[y * n + x]);
       for (const id of p.removeIds!) {
         const b = w.removeBuilding(id);
         if (b) this.emit({ type: 'burst', building: b, count: 8 + b.size * 6 });
       }
-      for (const [x, y, ok] of p.tiles!) {
-        if (!ok) continue;
+      for (const [x, y] of open) {
         const k = y * n + x;
         if (w.road[k] || w.deco[k]) { w.road[k] = 0; w.deco[k] = 0; this.emit({ type: 'burstTile', x, y, count: 3 }); }
       }

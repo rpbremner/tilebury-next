@@ -133,7 +133,7 @@ export class Scene {
           if (bl.size === 1 && view.onScreen(a, b, MAX_BUILDING_HEIGHT * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, appearance);
         }
         const dv = world.deco[i];
-        if (dv && view.onScreen(a, b, v.T)) {
+        if (dv && !id && view.onScreen(a, b, v.T)) {
           const z = LAND_Z + HEIGHT_STEP * (view.vh(a, b) + view.vh(a + 1, b) + view.vh(a + 1, b + 1) + view.vh(a, b + 1)) / 4;
           list.sprite(viewKey(decoLook(dv), 0), LIGHT_DARK, a, b, z, d, 1);
         }
@@ -143,9 +143,9 @@ export class Scene {
         const bl = world.buildings.get(row.ids[j])!;
         building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, appearance);
       }
+      rails?.emit(list, d, false);
       appearance?.emit(list, d);
       game.street?.emit(list, d);
-      rails?.emit(list, d, false);
       for (let j = 0; j < row.nCars; j++) {
         const c = cars[row.cars[j]], a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
         const look = vehicleLook(c.kind || 'car', c.color, !!c.siren && blink, c.dir);

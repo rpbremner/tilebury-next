@@ -51,6 +51,7 @@ function buildClassicLevel1(m: HouseModel, vc: number): MassBox[] {
   const boxes: MassBox[] = [[x, y, w, d, 0.56]];
   if (vc === 2 || vc === 5) {
     const gx = x + w, gy = y + d - 0.34;
+    boxes.push([gx, gy, 0.16, 0.34, 0.26]);
     m.box(gx, gy, 0, 0.16, 0.34, 0.26, pal.wall, {
       faces: {
         s: (p: Painter) => p.wall('s', y + d, gx + 0.02, gx + 0.14, 0, 0.2, p.col('#a9a49a', p.shadeOf('s'))),

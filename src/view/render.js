@@ -1623,7 +1623,7 @@ export class Renderer {
     const pulse = 0.85 + 0.15 * Math.sin(this.game.clock * 5);
     for (const b of world.buildings.values()) {
       const burning = b.fire > 0;
-      if (!burning && (b.road || b.type === BT.PARK || b.type === BT.RUINS)) continue;
+      if (!burning && (b.road || !BUILDINGS[b.type].needsRoad)) continue;
       const s = b.size, va = this.bva(b), vb = this.bvb(b);
       if (va > r.a1 + 1 || vb > r.b1 + 1 || va + s < r.a0 || vb + s < r.b0) continue;
       const top = this.game.appearance.top(b);

@@ -184,13 +184,46 @@ test('parks preserve tree clusters but not rocks through placement, Undo, Redo a
     assert.deepEqual(w.deco, before);
     assert.ok(town.redo());
     assert.deepEqual(w.deco, placed);
-    assert.ok(town.demolish(w.bld[tree]) && town.undo());
+    assert.ok(town.demolish(w.bld[tree]));
+    assert.deepEqual(w.deco, placed);
+    assert.ok(town.undo());
+    assert.ok(use(town, 'bulldoze', 10, 10, 10 + def.size - 1, 10 + def.size - 1));
+    assert.deepEqual(w.deco, placed);
+    assert.ok(town.undo());
     assert.deepEqual(w.deco, placed);
     assertRules(town, ledger, def.key);
     town.fromSave(town.toSave());
     assert.deepEqual(town.world.deco, placed);
     assert.equal(town.world.buildingAt(10, 10).type, type);
     assert.deepEqual(town.sim.maps!.nature, nature);
+  }
+});
+
+test('placing a park over a burning tree ends the fire without leaving a refundable edit', () => {
+  const { town } = budgetTown(), { x, y } = findSite(town, 1, 1);
+  const i = town.world.idx(x, y);
+  town.world.deco[i] = treeDecoValue(3, 1, 1);
+  town.fires.igniteTree(i);
+  assert.ok(use(town, 'park', x, y));
+  assert.equal(town.fires.trees.size, 0);
+  assert.equal(town.undo(), false);
+  town.fromSave(town.toSave());
+  assert.equal(town.world.buildingAt(x, y).type, BT.PARK);
+});
+
+test('new building IDs are not valid old lots, ruins or fire reports', () => {
+  const { town } = budgetTown(), { x, y } = findSite(town, 1, 1);
+  assert.ok(use(town, 'machine_shop', x, y));
+  const { street, culture, cityHistory, ...old } = town.toSave();
+  const site = old.world.buildings[0];
+  for (const v of [4, 5]) {
+    assert.throws(() => town.fromSave({ ...old, v }), { kind: 'damaged' });
+    const world = { ...old.world, buildings: [{ ...site, type: BT.RUINS, variant: site.type }] };
+    assert.throws(() => town.fromSave({ ...old, v, world }), { kind: 'damaged' });
+    const empty = { ...old.world, buildings: [] };
+    const report = { id: 1, kind: 'fire', month: 0, year: old.year, buildingType: site.type };
+    const news = { next: 2, readThrough: 0, items: [report] };
+    assert.throws(() => town.fromSave({ ...old, v, world: empty, news }), { kind: 'damaged' });
   }
 });
 

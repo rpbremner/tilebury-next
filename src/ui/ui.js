@@ -772,7 +772,7 @@ export class UI {
     const def = t.building ? BUILDINGS[t.building] : null;
     let text;
     if (def) {
-      const how = def.size > 1 ? `${def.size}\u00d7${def.size}, click to place.` : 'click, or drag to place a row.';
+      const how = t.mode === 'single' ? `${def.size}\u00d7${def.size}, click to place.` : 'click, or drag to place a row.';
       text = `${def.name} (${toolCostText(t)}): ${how} ${def.needsRoad ? 'Needs a road alongside.' : 'No road needed.'}`;
     } else text = `${toolName(t)}: ${t.hint}`;
     this.$('toolHint').textContent = text;

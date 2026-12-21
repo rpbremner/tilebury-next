@@ -115,7 +115,7 @@ const OUTCOME_KEYS = [...BUILDING_KEYS, 'tradeHistory'];
 const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', 'partnerType', 'partnerTile', 'itemId', 'lean'];
 // Bounds on disk, not the current balance rules. Widen with a version upgrade.
 const V4_BARN = { maxWait: 2, firstResult: 3, lastResult: 6 } as const;
-const V5_HOUSE = { earliest: { 1: 0, 2: 6, 3: 18 }, decline: 12 } as const;
+const V5_HOUSE = { earliest: { 1: 0, 2: 6, 3: 18 }, decline: 12, styles: 6 } as const;
 const V6_STREET = { complaints: 7, duration: 10, lofts: 13 } as const;
 const V6_MAX_HOME = 360; // Capacity of the largest home in this format, the High-Rise.
 const PROGRESS_KEYS = ['tick', 'occupants', 'burning', 'samples', 'jams', 'smokeMonths', 'jamShare'];
@@ -135,6 +135,10 @@ function need(ok: unknown, what: string): asserts ok {
 const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v);
 const int = (v: unknown): v is number => Number.isInteger(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+function knownBuilding(type: unknown, version: number): type is number {
+  return int(type) && !!BUILDINGS[type] &&
+    (version >= 6 || type <= (version >= 4 ? BT.LAB_4 : BT.RUINS));
+}
 function only(o: Fields, keys: string[], what: string): void {
   for (const k of Object.keys(o)) need(keys.includes(k), `${what} has an unknown field, ${k}`);
 }
@@ -377,7 +381,7 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
     need(isFields(r), 'building');
     need(int(r.id) && r.id >= 1 && r.id < o.nextId && !ids.has(r.id), 'building ID');
     ids.add(r.id);
-    need(int(r.type) && BUILDINGS[r.type] && (version >= 4 || r.type <= BT.RUINS), `building ${r.id}'s type`);
+    need(knownBuilding(r.type, version), `building ${r.id}'s type`);
     const def = BUILDINGS[r.type];
     const leveled = version >= 5 && r.type === BT.HOUSE;
     only(r, leveled ? HOUSE_KEYS : def.kind === 'farm' ? FARM_KEYS : def.kind === 'outcome' ? OUTCOME_KEYS : BUILDING_KEYS, 'a building');
@@ -385,7 +389,7 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
     // Ruins take the size of the building that burned down, whose type they keep as their variant.
     const burned = r.type === BT.RUINS ? BUILDINGS[r.variant] : def;
     need(burned && burned.kind !== 'ruins' &&
-      (r.type !== BT.RUINS || version >= 4 || r.variant < BT.RUINS), `building ${r.id}'s variant`);
+      (r.type !== BT.RUINS || knownBuilding(r.variant, version)), `building ${r.id}'s variant`);
     need(int(r.x) && int(r.y) && w.canPlace(r.type, r.x, r.y, burned.size) === null, `building ${r.id}'s site`);
     if (def.kind === 'farm') checkFarm(r.farm, def.focus === 'sheep', r.id, r.y * n + r.x, w, now,
       version >= 6 && def.focus === 'livestock');
@@ -405,9 +409,11 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
       need(finite(r.burn) && r.burn >= 0, `building ${r.id}'s fire damage`);
     }
     w.restoreBuilding(r, burned.size);
+    const restored = w.buildings.get(r.id);
+    // Older Houses used this draw modulo six. Keep the actual style, not a new roll out of twelve.
+    if (version < 6 && r.type === BT.HOUSE) restored.variant %= V5_HOUSE.styles;
     if (version < 6 && def.kind === 'farm' && def.focus === 'livestock') {
-      const b = w.buildings.get(r.id);
-      if (b.farm.stage < 2) b.farm = { ...b.farm, legacyHerd: true };
+      if (restored.farm.stage < 2) restored.farm = { ...restored.farm, legacyHerd: true };
     }
   }
   return w;
@@ -547,8 +553,7 @@ function readNews(o: unknown, world: World, version: number, now: Calendar): New
       }
       case 'fire': case 'extinguished': case 'burned':
         // A type may have become fireproof since this report.
-        need(int(it.buildingType) && BUILDINGS[it.buildingType] && it.buildingType !== BT.RUINS &&
-          (version >= 4 || it.buildingType <= BT.RUINS), 'news building type');
+        need(knownBuilding(it.buildingType, version) && it.buildingType !== BT.RUINS, 'news building type');
         story = { kind, buildingType: it.buildingType };
         break;
       default: throw new SaveError('damaged', 'Damaged save: unknown news story');

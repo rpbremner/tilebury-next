@@ -205,6 +205,7 @@ test('v2-v4 Houses start at level 1; only a saved qualifying streak can finish o
   const saved = town.toSave();
   for (const v of [2, 3, 4, 5, SAVE_VERSION]) {
     const input = structuredClone(saved);
+    input.world.buildings.find(b => b.id === west.id)!.variant = 130;
     if (v < 5) for (const b of input.world.buildings) delete b.house;
     const { street, culture, cityHistory, ...beforeV6 } = input;
     const old = { ...(v < 6 ? beforeV6 : input), v, news: v === 2 ? { next: 1, items: [] } : input.news };
@@ -214,6 +215,8 @@ test('v2-v4 Houses start at level 1; only a saved qualifying streak can finish o
     assert.deepEqual(loaded, checkSave(old).saved);
     assert.deepEqual([loaded.tick, loaded.funds, loaded.rng], [saved.tick, saved.funds, saved.rng]);
     const home = copy.world.buildings.get(west.id);
+    assert.equal(home.variant, v < 6 ? 4 : 130);
+    assert.equal(input.world.buildings.find(b => b.id === west.id)!.variant, 130);
     assert.deepEqual(home.house, v >= 5 ? may.building.house : NEW_HOUSE);
     const book = new Ledger(copy);
     copy.sim.step();

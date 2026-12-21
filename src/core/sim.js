@@ -12,6 +12,9 @@ import { DIRS } from './world.js';
 export const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that counts as jammed
 
 export class Sim {
+  /** @type {import('./operations.ts').Operations} */
+  operations = new Map();
+
   constructor(town) {
     this.town = town;
     this.dirty = true;
