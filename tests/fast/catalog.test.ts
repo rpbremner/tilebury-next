@@ -29,6 +29,13 @@ test('saved type numbers resolve to the same buildings through config and the ca
   }
 });
 
+test('Agriculture follows Homes in the build menu and offices stay in Commerce', () => {
+  const groups = config.TOOL_GROUPS;
+  assert.deepEqual(groups.slice(0, 4).map(g => g.name), ['Homes', 'Agriculture', 'Commerce', 'Industry']);
+  assert.equal(groups[1].id, 'farms');
+  assert.ok(groups[2].tools.some(t => t.building === BT.OFFICE));
+});
+
 test('only buildable types have tools, each planning its own footprint at the catalog price', () => {
   const { town } = budgetTown();
   const { x, y } = findSite(town, 4, 4);
