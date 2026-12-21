@@ -4,7 +4,7 @@
    network, so a town split into unconnected parts has separate job markets (economy.ts). */
 import { clamp } from './util.js';
 import { BT, BUILDINGS, TERRAIN, isTreeDeco } from './config.js';
-import { figuresNow, hasStaff, quoteBill, residentCapacity, sampleMarket, staffTarget, townFigures } from './economy.ts';
+import { farmFood, figuresNow, hasStaff, quoteBill, residentCapacity, sampleMarket, staffTarget, townFigures } from './economy.ts';
 import { POINTS } from './effects.ts';
 import { DIRS } from './world.js';
 
@@ -32,7 +32,7 @@ export class Sim {
   emptyStats() {
     return {
       pop: 0, cap: 0, jobs: 0, workers: 0, labor: 0, unemp: 0, happy: null, crime: 0,
-      demand: { r: 1, c: 0, i: 0 }, income: 0, upkeep: 0, roads: 0, bridges: 0, networks: 0,
+      food: this.figures.food, demand: this.figures.demand, income: 0, upkeep: 0, roads: 0, bridges: 0, networks: 0,
     };
   }
 
@@ -138,6 +138,7 @@ export class Sim {
     const f = figuresNow(buildings, this.compCount, s.roads, s.bridges);
     this.figures = f;
     s.pop = f.pop; s.cap = f.cap; s.jobs = f.jobs; s.workers = f.workers; s.labor = f.labor; s.unemp = f.unemp;
+    s.food = f.food;
     s.demand = f.demand;
     s.income = f.income;
     s.upkeep = f.upkeep;
@@ -271,7 +272,7 @@ export class Sim {
     const staffed = new Float64Array(this.compCount);
 
     this.clearTrips();
-    let happySum = 0, happyWeight = 0, workers = 0, operatingIncome = 0, crimeSum = 0, crimeWeight = 0;
+    let happySum = 0, happyWeight = 0, workers = 0, operatingIncome = 0, local = 0, crimeSum = 0, crimeWeight = 0;
     for (const b of world.buildings.values()) {
       const def = BUILDINGS[b.type], ci = this.centre(b);
       const u = b.comp >= 0 ? jobless[b.comp] : 1;
@@ -303,6 +304,7 @@ export class Sim {
         else if (b.occ > target) b.occ = Math.max(target, b.occ - stepSize);
         workers += b.occ;
         if (b.comp >= 0) staffed[b.comp] += b.occ;
+        if (b.farm) local += farmFood(b, fill[b.comp]);
         if (def.income && hasStaff(b, fill[b.comp])) operatingIncome += def.income;
       }
 
@@ -322,11 +324,12 @@ export class Sim {
 
     // The month's bill: taxes on the population as sampled and on the workers after staffing.
     const s = this.stats, bill = quoteBill(market, workers, s.roads, s.bridges, operatingIncome);
-    this.figures = townFigures(market, workers, staffed, bill);
+    this.figures = townFigures(market, workers, staffed, bill, local);
     s.pop = market.pop; s.cap = market.cap; s.jobs = market.jobs; s.workers = workers; s.labor = market.labor; s.unemp = market.unemp;
     s.happy = happyWeight > 0 ? happySum / happyWeight : null;
     s.crime = crimeWeight > 0 ? crimeSum / crimeWeight : 0;
-    s.demand = demand;
+    s.food = this.figures.food;
+    s.demand = this.figures.demand;
     s.income = bill.income;
     s.upkeep = bill.upkeep;
 

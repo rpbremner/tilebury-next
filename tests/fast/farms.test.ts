@@ -333,8 +333,13 @@ test('only an operating Casino adds income, starting the month after conversion;
     const f = town.sim.figures;
     return f.income - Math.round(f.pop * TAX_PER_RESIDENT + f.workers * TAX_PER_WORKER);
   };
+  let paid = 0;
+  town.schedule.every(12, ({ figures: f }) => {
+    paid = Math.round(f.pop * TAX_PER_RESIDENT + f.workers * TAX_PER_WORKER) - f.upkeep;
+  });
   to(12 * TICKS_PER_MONTH);
-  assert.equal(extra(), 0);
+  assert.equal(ledger.months.at(-1)!.net, paid, 'no Casino income on the conversion bill');
+  assert.equal(extra(), BUILDINGS[BT.CASINO_3].income, 'the new forecast includes the Casino');
   to(13 * TICKS_PER_MONTH);
   assert.equal(extra(), BUILDINGS[BT.CASINO_3].income);
   assert.equal(ledger.months.at(-1)!.net, town.sim.figures.income - town.sim.figures.upkeep);

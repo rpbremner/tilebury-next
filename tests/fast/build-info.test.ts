@@ -3,8 +3,9 @@ import { test } from 'node:test';
 import { BT, BUILDINGS, TOOL_GROUPS } from '../../src/core/config.js';
 import { buildingLock } from '../../src/core/catalog.ts';
 import { figuresNow, networkOf, type MarketBuilding } from '../../src/core/economy.ts';
-import { demandInfo, menuChoice } from '../../src/ui/build-info.ts';
+import { buildingCard, demandInfo, menuChoice, placementHint } from '../../src/ui/build-info.ts';
 import { happinessChips, localNote, networkText } from '../../src/ui/inspector.ts';
+import { foodBalance } from './fixtures/food-balance.ts';
 import { budgetTown, findSite, twoNetworkTown } from './lib/towns.ts';
 
 test('the bars use town totals but inspector advice and points follow each disconnected street', () => {
@@ -62,6 +63,23 @@ test('excess factory jobs do not trigger a recommendation for a different buildi
   assert.match(industry.state, /More than needed/);
   assert.match(industry.numbers, /Factory jobs 80 .* 8 \(for 0 residents\)/);
   assert.doesNotMatch(JSON.stringify(industry), /office|commerce|shop/i);
+});
+
+test('Agriculture explains the gap and previews a mature harvest without moving anyone in', () => {
+  const { town } = budgetTown(), { x, y } = findSite(town, 4, 4);
+  const f = town.sim.figures;
+  const info = demandInfo('a', { ...f, ...foodBalance, demand: { ...f.demand, ...foodBalance.demand } });
+  assert.match(info.numbers, /Residents 320 .*Grown here 260 .*Imported 60/);
+  assert.match(info.meaning, /before imports.*without a city charge/);
+  assert.equal(info.shortOfJobs, false);
+  const plan = town.plan({ tool: 'livestock_farm_3', sx: x, sy: y, ex: x, ey: y }, true)!;
+  const hint = placementHint(plan, town.world, foodBalance);
+  assert.match(hint, /Feeds 180 at maturity.*120 beyond/);
+  assert.match(buildingCard(BUILDINGS[BT.CROP_FARM_3]).does, /Feeds 180 at maturity/);
+  assert.match(placementHint(plan, town.world, { ...foodBalance, pop: 440 }), /Replaces all current imports/);
+  assert.match(placementHint(plan, town.world, { ...foodBalance, pop: 500 }), /Imports would still cover 60/);
+  assert.equal(placementHint({ ...plan, bad: true }, town.world, f), '');
+  assert.equal(town.sim.figures, f);
 });
 
 test('a station still hiring is not told to add homes unless its own roads are short of workers', () => {

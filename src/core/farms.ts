@@ -135,7 +135,10 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
         town.sealBuilding(receipt.partnerId);
       }
     }
-    if (changed) town.world.version++;
+    if (changed) {
+      town.world.version++;
+      town.sim.refresh(); // The old bill is paid. Show the new harvest before the first notice.
+    }
     for (const { id, receipt, outcome } of changes) {
       if (!receipt) continue;
       const site: Building = town.world.buildings.get(id);

@@ -86,12 +86,18 @@ export function problems(town: Town, ledger?: Ledger): string[] {
   }
   if (staffTotal !== f.workers) out.push(`the town has ${f.workers} workers, its workplaces ${staffTotal} staff`);
   if (f.networks.some((net, c) => net.workers !== staff[c])) out.push(`the road networks have ${f.networks.map((net) => net.workers)} workers, their workplaces ${staff} staff`);
+  const { local, imports, surplus } = f.food;
+  if (![local, imports, surplus].every(n => Number.isInteger(n) && n >= 0)
+      || local + imports !== f.pop + surplus || (imports && surplus)) out.push('food does not balance');
+  if (!(f.demand.a >= -1 && f.demand.a <= 1) || Math.sign(f.demand.a) !== Math.sign(imports - surplus)) {
+    out.push('Agriculture demand does not match the food gap');
+  }
   // The HUD shows the same totals.
   const st = s.stats;
   for (const k of ['pop', 'cap', 'jobs', 'workers', 'labor', 'unemp', 'income', 'upkeep'] as const) {
     if (st[k] !== f[k]) out.push(`the HUD shows ${k} ${st[k]}, the figures ${f[k]}`);
   }
-  if (st.demand.r !== f.demand.r || st.demand.c !== f.demand.c || st.demand.i !== f.demand.i) out.push('the HUD shows other demand than the figures');
+  if (st.food !== f.food || st.demand !== f.demand) out.push('the HUD and the figures disagree on food or demand');
   for (let y = 0; y <= n; y++) {
     for (let x = 0; x <= n; x++) if (w.h[y * m + x] > MAX_HEIGHT) out.push(`corner ${x},${y} is above ${MAX_HEIGHT}`);
   }

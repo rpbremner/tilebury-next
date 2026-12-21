@@ -1,7 +1,7 @@
 import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, buildingLock, type BuildingDef } from '../core/catalog.ts';
 import type { Tool } from '../core/config.js';
 import { POINTS, VIEW_REACH, effectNumbers } from '../core/effects.ts';
-import { jobGap, type Demand, type TownFigures } from '../core/economy.ts';
+import { farmCapacity, foodBalance, jobGap, type Demand, type TownFigures } from '../core/economy.ts';
 import type { Plan } from '../core/town.ts';
 import type { World } from '../core/world.js';
 import { fmtInt, fmtMoney } from '../core/util.js';
@@ -13,6 +13,15 @@ function capacityText(def: BuildingDef) {
     return `${fmtInt(def.residents)} residents${top > def.residents ? `, up to ${fmtInt(top)}` : ''}`;
   }
   return def.jobs ? `${fmtInt(def.jobs)} jobs` : '';
+}
+
+function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'food'>): string {
+  const harvest = farmCapacity(def);
+  const feeds = `Feeds ${fmtInt(harvest)} at maturity.`;
+  if (!figures) return feeds;
+  const { imports, surplus } = foodBalance(figures.pop, figures.food.local + harvest);
+  return feeds + ' ' + (imports ? `Imports would still cover ${fmtInt(imports)}.`
+    : surplus ? `Enough for ${fmtInt(surplus)} beyond today's population.` : 'Replaces all current imports.');
 }
 
 export function buildingCard(def: BuildingDef) {
@@ -35,7 +44,8 @@ export function buildingCard(def: BuildingDef) {
     name: def.name, category: group?.name, facts: [capacity, requirement].filter(Boolean).join(' \u00b7 '),
     size: `${def.size}\u00d7${def.size}`,
     pollution: group ? `Pollution output: ${output}` : '',
-    does: fill(def.does), build: fill(def.build), price, upkeep,
+    does: def.kind === 'farm' ? `${fill(def.does)} ${farmForecast(def)}` : fill(def.does),
+    build: fill(def.build), price, upkeep,
   };
 }
 
@@ -51,9 +61,10 @@ export function upkeepSuffix(def: BuildingDef, count = 1) {
 
 // Count each existing building at its central tile, as the influence maps do.
 // A station's local cover is separate from vehicles traveling on its roads.
-export function placementHint(plan: Plan, world: World): string {
+export function placementHint(plan: Plan, world: World, figures?: Pick<TownFigures, 'pop' | 'food'>): string {
   if (!plan.type || plan.bad || plan.count !== 1) return '';
   const def = BUILDINGS[plan.type];
+  if (def.kind === 'farm') return farmForecast(def, figures);
   const pollution = def.effects?.map === 'poll';
   if (!pollution && def.kind !== 'park' && def.kind !== 'service') return '';
   const r = def.radius ?? def.effects?.radius;
@@ -102,6 +113,18 @@ export function demandInfo(bar: keyof Demand, f: TownFigures) {
       advice, shortOfJobs,
       split: networks > 1
         ? `${fmtInt(networks)} separate road networks. People can\u2019t commute between them.` : '',
+    };
+  }
+  if (bar === 'a') {
+    const { local, imports, surplus } = f.food;
+    const flow = surplus ? `Shipped out ${fmtInt(surplus)}` : `Imported ${fmtInt(imports)}`;
+    return {
+      state: imports ? '\u25b2 Imports' : surplus ? '\u25bc Surplus' : '\u2248 Balanced',
+      numbers: `Residents ${fmtInt(f.pop)} \u00b7 Grown here ${fmtInt(local)} \u00b7 ${flow}`,
+      meaning: 'Agriculture measures the gap before imports. Grocers cover it automatically, without a city charge.',
+      advice: surplus ? 'Surplus leaves town.' : '',
+      shortOfJobs: false,
+      split: '',
     };
   }
   const commerce = bar === 'c';

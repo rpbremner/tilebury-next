@@ -6,9 +6,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { figuresNow, networkOf, staffTarget, type TownFigures } from '../../src/core/economy.ts';
-import { TICKS_PER_MONTH } from '../../src/core/config.js';
+import { figuresNow, networkOf, staffTarget, type MarketBuilding, type TownFigures } from '../../src/core/economy.ts';
+import { BT, TICKS_PER_MONTH } from '../../src/core/config.js';
 import type { Building, Town } from '../../src/core/town.ts';
+import { foodBalance } from './fixtures/food-balance.ts';
 import { assertRules, budgetTown, buildTown, run, twoNetworkTown, use } from './lib/towns.ts';
 
 // Rerun with UPDATE_FIXTURES=1 to record the sample again after a deliberate change to the economy.
@@ -37,10 +38,47 @@ test('each tick keeps the figures it read, and a month close pays their income l
     assert.deepEqual(
       [f.pop, f.cap, f.jobs, f.workers, f.labor, f.unemp, f.demand, f.income, f.upkeep],
       [s.pop, s.cap, s.jobs, s.workers, s.labor, s.unemp, s.demand, s.income, s.upkeep], 'the HUD shows the same totals');
-    assert.ok([f, f.demand, f.networks, ...f.networks].every((o) => Object.isFrozen(o)));
+    assert.ok([f, f.food, f.demand, f.networks, ...f.networks].every((o) => Object.isFrozen(o)));
   }
   assert.ok(sim.figures.workers > 0 && sim.figures.networks.length === 1);
   assert.deepEqual(gaps, [0, 0, 0]);
+});
+
+test('Mill Road measures current residents before imports, with no charge or surplus payment', () => {
+  const site = { road: true, comp: 0, fire: 0 };
+  const sample = (pop: number, stage: 0 | 1 | 2) => figuresNow(new Map<number, MarketBuilding>([
+    [1, { ...site, type: BT.TOWER, occ: pop }],
+    [2, { ...site, type: BT.CROP_FARM_2, occ: 4, farm: { stage } }],
+    [3, { ...site, type: BT.LIVESTOCK_FARM_3, occ: 6, farm: { stage } }],
+  ]), 1, 12, 0);
+  const { pop, cap, food, demand: { a } } = sample(320, 2);
+  assert.deepEqual({ pop, food, demand: { a } }, foodBalance);
+  assert.ok(cap > pop);
+  assert.equal(sample(0, 2).demand.a, 0);
+  assert.equal(sample(1, 0).demand.a, 1 / 80);
+  assert.equal(sample(260, 2).demand.a, 0);
+  assert.equal(sample(200, 2).demand.a, -0.3);
+  assert.equal(sample(40, 2).demand.a, -1);
+  const young = sample(200, 1), grown = sample(200, 2);
+  assert.deepEqual(young.food, { local: 130, imports: 70, surplus: 0 });
+  assert.deepEqual(grown.food, { local: 260, imports: 0, surplus: 60 });
+  const rest = ({ food, demand: { a, ...jobs }, ...other }: TownFigures) => ({ ...other, jobsDemand: jobs });
+  assert.deepEqual(rest(young), rest(grown));
+});
+
+test('a working farm needs staff on site and a staffing target on its own roads', () => {
+  const plot = { type: BT.CROP_FARM_2, road: true, comp: 0, fire: 0, occ: 1, farm: { stage: 2 } } as const;
+  const sample = (change: Partial<MarketBuilding>, residents = 20) => figuresNow(new Map<number, MarketBuilding>([
+    [1, { ...plot, ...change }],
+    [2, { type: BT.HOUSE, comp: 0, road: true, fire: 0, occ: 1 }],
+    [3, { type: BT.APARTMENT, comp: 1, road: true, fire: 0, occ: residents }],
+    [4, { type: BT.OFFICE, comp: 0, road: true, fire: 0, occ: 0 }],
+  ]), 2, 8, 0);
+  assert.equal(sample({}).food.local, 0, 'a worker is leaving despite abundant labor on another street');
+  assert.equal(sample({ comp: 1 }).food.local, 80);
+  assert.equal(sample({ comp: 1, fire: 1 }).food.local, 0);
+  assert.equal(sample({ comp: 1, occ: 0 }).food.local, 0);
+  assert.equal(sample({ comp: -1, road: false }).food.local, 0);
 });
 
 test('staff still leaving a burning workplace, or one cut off from the roads, count where they are', () => {

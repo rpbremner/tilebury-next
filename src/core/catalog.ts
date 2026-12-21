@@ -22,7 +22,7 @@ export const HOUSE_LEVEL_NAMES: Readonly<Record<HouseLevel, string>> = { 1: 'Cot
 
 export const CATEGORIES = [
   { id: 'homes', name: 'Homes', bar: 'r', color: '#6fd08c', header: 'Residents need road access to jobs.' },
-  { id: 'farms', name: 'Agriculture', header: 'Farms grow on their own.' },
+  { id: 'farms', name: 'Agriculture', bar: 'a', color: '#cacf6c', header: 'Farms grow on their own.' },
   { id: 'commerce', name: 'Commerce', bar: 'c', color: '#5aa9f0', header: 'Local jobs and a happiness boost for nearby homes.' },
   { id: 'industry', name: 'Industry', bar: 'i', color: '#f0c94a', header: 'Industrial jobs and local pollution.' },
   { id: 'services', name: 'Services', header: 'Happiness and public safety' },
