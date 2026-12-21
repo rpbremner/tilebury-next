@@ -1,13 +1,17 @@
-import { BUILDINGS } from '../core/catalog.ts';
+import { BT, BUILDINGS, SERVICE_SHELVES } from '../core/catalog.ts';
 import type { Change, CityReport } from '../core/city-history.ts';
 import { BASE_HAPPINESS } from '../core/effects.ts';
 import { neighborhoodName } from '../core/neighborhoods.ts';
 import { JOB_ALERT, OFTEN_JAMMED, overlappingProblems, type HomeReading, type Problem, type Residents } from '../core/residents.ts';
+import { serviceLayout } from '../core/service-access.ts';
+import { serviceUse } from '../core/services.ts';
 import type { Town } from '../core/town.ts';
 import { fmtInt } from '../core/util.js';
+import type { World } from '../core/world.js';
 import { activeNetworks } from './build-info.ts';
 import { CITY_STATISTICS as copy, counted, fillGuide, NOUNS, type ResidentsTopicId } from './guide-copy.ts';
 import { escapeHtml as esc } from './markup.ts';
+import { homesInReach, siteName, useFacts } from './operation-info.ts';
 import { date, empty, happinessTone, networkName, note, rows, section, share, table } from './statistics-markup.ts';
 
 const { residents: text, states } = copy;
@@ -20,6 +24,15 @@ export interface MapSpot {
   overlay?: 'smoke' | 'fire' | 'traffic';
 }
 type MapButton = (label: string, spot: MapSpot) => string;
+
+// The renderer takes a bounded prefix. Lead with the site that passed
+// jumpToNews's identity check, even if it's last in a long list.
+export function statisticsMarks(world: World, spot: MapSpot, selectedId: number) {
+  const homeIds = new Set<number>();
+  if (selectedId && selectedId === spot.siteId) homeIds.add(selectedId);
+  for (const id of spot.ids) if (world.buildings.has(id)) homeIds.add(id);
+  return { world, version: world.version, homeIds };
+}
 
 const people = (homes: Homes) => homes.reduce((n, h) => n + h.residents, 0);
 const homeCount = (n: number) => counted(fmtInt(n), n, NOUNS.home);
@@ -94,6 +107,7 @@ function topics(town: Town, total: Residents, go: MapButton) {
   const amount = (group: Homes) => count(people(group), group.length);
   const work = fillGuide(text.jobsCount, { count: fmtInt(f.unemp * f.labor), total: fmtInt(f.labor) });
   const longest = smoke.reduce((n, h) => Math.max(n, h.smokeMonths), 0);
+  const sources = [...new Set(town.sim.stacks.filter(s => s.active).map(s => BUILDINGS[s.b.type].name))];
   const persistent = smoke.filter(h => h.smokeMonths >= 6);
   const peakJam = observed.reduce((n, h) => Math.max(n, h.jamShare!), 0);
   const risk = `${text.highCrime}: ${amount(crime)}. ` + (!town.settings.fires ? value(states.firesOff, 'na') :
@@ -110,8 +124,9 @@ function topics(town: Town, total: Residents, go: MapButton) {
     },
     smoke: {
       group: smoke, reading: amounts(smoke), lock: locks.smoke,
-      detail: longest ? `Longest current run: ${fmtInt(longest)} ${longest === 1 ? 'month' : 'months'} in smoke.` +
-        (persistent.length ? ` Six or more months: ${amount(persistent)}.` : '') : '',
+      detail: (sources.length ? `Sources: ${sources.join(' \u00b7 ')}. ` : '') +
+        (longest ? `Longest current run: ${fmtInt(longest)} ${longest === 1 ? 'month' : 'months'} in smoke.` +
+          (persistent.length ? ` Six or more months: ${amount(persistent)}.` : '') : ''),
     },
     parks: { group: parks, reading: amounts(parks), detail: `Trees or water nearby without a park: ${amount(views)}.`, lock: locks.parks },
     shops: { group: shops, reading: amounts(shops), detail: '', lock: locks.shops },
@@ -136,6 +151,27 @@ function topics(town: Town, total: Residents, go: MapButton) {
       `${button ? ` ${esc(place)}: ${homeCount(group.filter(h => h.area === target!.area).length)}.` : ''}</div></li>`;
   });
   return section(text.topics, `<ul class="stats-topics">${list.join('')}</ul>`, count(total.residents, homes.length));
+}
+
+// Each reading belongs to one site's catchment. A home can walk to two
+// plazas or reach several schools, so don't add these as distinct residents.
+function activity(town: Town, go: MapButton) {
+  const places: string[] = [], learning: string[] = [], clinics: string[] = [], transit: string[] = [];
+  for (const site of serviceLayout(town).sites.values()) {
+    const b = site.building, use = serviceUse(town, b.id);
+    if (!use) continue;
+    const group = b.type === BT.CLINIC ? clinics : b.type === BT.BUS_DEPOT ? transit
+      : b.type === BT.LIBRARY || b.type === BT.SCHOOL || b.type === BT.ART_SCHOOL ? learning : places;
+    const name = siteName(town, b.id);
+    const details = useFacts(town, b, use, site).map(([key, reading]) => `${key}: ${reading}`);
+    if (BUILDINGS[b.type].needsRoad) details.push(networkName(b.comp));
+    const visit = go(name, { x: b.x, y: b.y, siteId: b.id, ids: homesInReach(site) });
+    group.push(`<div data-service="${BUILDINGS[b.type].key}"><dt><b>${esc(name)}</b>${note(details.join(' \u00b7 '))}</dt>` +
+      `<dd>${visit}</dd></div>`);
+  }
+  const group = (title: string, list: string[]) => list.length ? section(title, `<dl class="stats-rows">${list.join('')}</dl>`) : '';
+  return group('Places to meet', places) + group('Learning', learning) + group(BUILDINGS[BT.CLINIC].label, clinics) +
+    group(SERVICE_SHELVES.find(s => s.id === 'transit')!.name, transit);
 }
 
 function overlaps(town: Town, residents: Residents, go: MapButton) {
@@ -212,7 +248,7 @@ function comparison(report: CityReport, index: number) {
 export function residentsPage(town: Town, report: CityReport, go: MapButton) {
   const buttons = comparisons.map((label, i) => `<button type="button" aria-pressed="${i === 0}">${label}</button>`).join('');
   return developments(town, report, go) + happiness(town, report.residents) + topics(town, report.residents, go) +
-    overlaps(town, report.residents, go) + outcomes(town, report, go) +
+    activity(town, go) + overlaps(town, report.residents, go) + outcomes(town, report, go) +
     section(text.compare, `<div class="stats-seg" role="group" aria-label="${text.compare}">${buttons}</div>` +
       `<div id="statsComparison">${comparison(report, 0)}</div>`);
 }

@@ -2,9 +2,12 @@ import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, SERVICE_SHELVES, buildingLock,
 import type { Tool } from '../core/config.js';
 import { POINTS, VIEW_REACH, effectNumbers } from '../core/effects.ts';
 import { farmCapacity, foodBalance, jobGap, type Demand, type TownFigures } from '../core/economy.ts';
-import type { Plan } from '../core/town.ts';
+import type { Mode, Plan } from '../core/town.ts';
 import type { World } from '../core/world.js';
 import { fmtInt, fmtMoney } from '../core/util.js';
+import { operationLimits } from './operation-info.ts';
+
+export const smokeSources = [BUILDINGS[BT.FACTORY].name, `${BUILDINGS[BT.CEMENT_WORKS].name} (while operating)`];
 
 // A House starts small and grows on its own, so its card gives the range.
 function capacityText(def: BuildingDef) {
@@ -24,7 +27,7 @@ function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'foo
     : surplus ? `Enough for ${fmtInt(surplus)} beyond today's population.` : 'Replaces all current imports.');
 }
 
-export function buildingCard(def: BuildingDef) {
+export function buildingCard(def: BuildingDef, mode?: Mode) {
   const group = CATEGORIES.find(g => g.id === (def.kind === 'farm' ? 'farms' : def.group));
   const shelf = def.shelf && SERVICE_SHELVES.find(s => s.id === def.shelf);
   const capacity = capacityText(def);
@@ -47,7 +50,8 @@ export function buildingCard(def: BuildingDef) {
     name: def.name, category: group?.name, menu: shelf ? `${group!.name} \u203a ${shelf.name}` : group?.name,
     facts: [capacity, requirement].filter(Boolean).join(' \u00b7 '),
     size: `${def.size}\u00d7${def.size}`,
-    pollution: group ? `Pollution output: ${output}` : '',
+    pollution: group ? `Pollution output: ${output}${def.art === BT.CEMENT_WORKS ? ' while operating' : ''}` : '',
+    operations: mode ? operationLimits(def.art, mode) : [],
     does: def.kind === 'farm' ? `${fill(def.does)} ${farmForecast(def)}` : fill(def.does + effect),
     build: fill(def.build), price, upkeep,
   };
