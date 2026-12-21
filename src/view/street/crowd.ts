@@ -98,10 +98,12 @@ export function millingCrowd(spec: CrowdSpec, time: number, pool: ItemPool): num
   return count;
 }
 
+const SCRATCH = { x: 0, y: 0, heading: 0 };
+
 // A column marching along a path, its front `head` tiles along it, `width` abreast. Adds the
 // people still on the path; returns how many.
 export function marchingCrowd(path: PathLike, head: number, spec: { count: number; seed: number; mood?: number; width?: number },
-  time: number, pool: ItemPool, scratch = { x: 0, y: 0, heading: 0 }): number {
+  time: number, pool: ItemPool, scratch = SCRATCH): number {
   const width = spec.width ?? 3, mood = spec.mood ?? 1;
   let added = 0;
   for (let i = 0; i < spec.count; i++) {

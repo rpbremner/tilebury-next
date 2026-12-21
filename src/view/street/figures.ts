@@ -11,6 +11,7 @@
    FIGURE_RATIO of a tile's width (13.4 px at the default zoom of 40, as in the playtest). Every
    color goes through the painter, so the night sprite darkens with the town and a torch glows
    only in a LIGHT_LIT sprite. */
+import { ZK } from '../../core/config.js';
 import type { Painter } from '../farms/model.ts';
 import { ROLE, type Role } from './looks.ts';
 import {
@@ -331,5 +332,5 @@ export function drawFigure(p: Painter, x: number, y: number, z: number, role: Ro
 // rioters with a placard held high.
 export function figureHeadroom(role: Role, ratio = FIGURE_RATIO): number {
   const units = role >= ROLE.FIST ? 98 : 56;
-  return units * ratio / UNITS / 0.6124;
+  return units * ratio / UNITS / ZK;
 }

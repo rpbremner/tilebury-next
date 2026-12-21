@@ -256,7 +256,7 @@ function paintLoft(p: Painter, type: number, baseLook: number, signed: boolean):
   if (type === BT.HOUSE) {
     let main = 0;
     for (let k = 1; k < boxes.length; k++) if (boxes[k][2] * boxes[k][3] * boxes[k][4] > boxes[main][2] * boxes[main][3] * boxes[main][4]) main = k;
-    // Paired townhouses share the door and the sign on the first of the pair.
+    // The largest box carries the door, the bike and, on the first loft, the sign.
     boxes.forEach((box, k) => houseLoft(m, box, vc + k * lookLevel(baseLook), k === main, signed && k === main));
     paintParts(p, m, 1);
     return;
