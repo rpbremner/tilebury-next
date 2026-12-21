@@ -2,9 +2,11 @@
    asks its host for the frame's items and plumes and sorts what they draw onto the view diagonals;
    the scene walk then calls emit for each diagonal, after the buildings on it, so a person behind a
    house is hidden by it and smoke over a roof is drawn over that roof but under the houses in
-   front. People, the truck, forms, washing, billows, the trash can and tomatoes become sprite
-   records of the street look family; the furnace's glow, the fire's flames and smoke and the dust
-   of a move-in use the game's own flame, glow, dust, soot and smoke effects.
+   front. Where a diagonal also has cars, the scene draws them among these records back to front
+   (emitUntil), so a squirrel or a fan in front of a car isn't painted over by it. People (fans
+   included), the truck, forms, washing, billows, the trash can, tomatoes and squirrels become
+   sprite records of the street look family; the furnace's glow, the fire's flames and smoke and
+   the dust of a move-in use the game's own flame, glow, dust, soot and smoke effects.
 
    Nothing here advances, saves or draws a random number. Time is the host's town time; the
    records allocate nothing once the pools have grown. */
@@ -14,7 +16,7 @@ import type { ViewRange } from '../farms/farm-driver.ts';
 import { DUST, FLAME, GLOW, SMOKE, SOOT, SPRITE, type FrameList } from '../frame.ts';
 import type { StreetItem } from './items.ts';
 import {
-  BILLOW_LIFT, NIGHT_TINTS, ROLE, billowLook, headingFacing, laundryLook, paperLook, personLook, tomatoLook,
+  BILLOW_LIFT, NIGHT_TINTS, ROLE, billowLook, headingFacing, laundryLook, paperLook, personLook, squirrelLook, tomatoLook,
   trashFireLook, truckLook, walkPose, type Role,
 } from './looks.ts';
 import { duskAlpha, samplePlume, type Plume, type Puff } from './smoke.ts';
@@ -27,6 +29,7 @@ interface Mover { kind: Kind; key: number; light: number; a: number; b: number; 
 class Row {
   movers: Mover[] = [];
   n = 0;
+  next = 0;   // the first mover not yet emitted this frame
 }
 
 export interface StreetHost {
@@ -50,7 +53,7 @@ export interface StreetFrame {
 }
 
 const PERSON: Readonly<Partial<Record<StreetItem['kind'], Role>>> = {
-  neighbor: ROLE.NEIGHBOR, form: ROLE.FORM, sheet: ROLE.SHEET, artist: ROLE.ARTIST,
+  neighbor: ROLE.NEIGHBOR, form: ROLE.FORM, sheet: ROLE.SHEET, artist: ROLE.ARTIST, fan: ROLE.FAN,
 };
 
 export class StreetArt implements StreetFrame {
@@ -80,7 +83,7 @@ export class StreetArt implements StreetFrame {
     this.night = clamp(this.host.nightFactor(), 0, 1);
     const rows = this.rows;
     while (rows.length < 2 * N - 1) rows.push(new Row());
-    for (let d = 0; d < rows.length; d++) rows[d].n = 0;
+    for (let d = 0; d < rows.length; d++) rows[d].n = rows[d].next = 0;
     this.count = 0;
     for (let i = 0; i < this.nTrucks; i++) this.trucks[i] = null;
     this.nTrucks = 0;
@@ -90,10 +93,22 @@ export class StreetArt implements StreetFrame {
 
   // The street records on view diagonal d, after the buildings on it.
   emit(list: FrameList, d: number): void {
+    this.emitUntil(list, d, Infinity);
+  }
+
+  // Whether diagonal d has street records to draw this frame.
+  has(d: number): boolean {
+    const row = this.rows[d];
+    return !!row && row.next < row.n;
+  }
+
+  // The records on diagonal d that are not yet drawn and lie behind `order` (a + b), so that the
+  // scene can draw the cars on the same diagonal among them, back to front.
+  emitUntil(list: FrameList, d: number, order: number): void {
     const row = this.rows[d];
     if (!row) return;
-    for (let i = 0; i < row.n; i++) {
-      const m = row.movers[i];
+    for (; row.next < row.n && row.movers[row.next].order < order; row.next++) {
+      const m = row.movers[row.next];
       if (m.kind === SPRITE) list.sprite(m.key, m.light, m.a, m.b, m.z, d, m.alpha);
       else list.effect(m.kind, m.a, m.b, m.z, d, m.alpha, m.radius);
     }
@@ -111,13 +126,17 @@ export class StreetArt implements StreetFrame {
     const d = Math.floor(a) + Math.floor(b), order = a + b;
     const z = this.host.groundAt(it.x, it.y) + it.z, facing = headingFacing(it.heading), time = this.time;
     switch (it.kind) {
-      case 'neighbor': case 'form': case 'sheet': case 'artist': case 'rioter': {
+      case 'neighbor': case 'form': case 'sheet': case 'artist': case 'rioter': case 'fan': {
         const role = it.kind === 'rioter' ? it.role ?? ROLE.FIST : PERSON[it.kind]!;
-        const pose = it.kind === 'rioter' ? (it.pose ?? 1) & 3 : walkPose(it.stride);
+        const pose = it.kind === 'rioter' ? (it.pose ?? 1) & 3 : it.kind === 'fan' && it.pose !== undefined ? it.pose & 3 : walkPose(it.stride);
         const look = personLook(role, it.seed, it.raise, pose, facing);
         this.sprite(d, order, look, role === ROLE.TORCH ? LIGHT_LIT : LIGHT_DARK, a, b, z, alpha);
         return;
       }
+      case 'squirrel':
+        // The lit night sprite keeps a squirrel's coat as a street lamp shows it (critters.ts).
+        this.sprite(d, order, squirrelLook(it.seed, it.pose ?? 0, facing), LIGHT_LIT, a, b, z, alpha);
+        return;
       case 'truck': {
         this.sprite(d, order, truckLook(it.load ?? 0, it.tilt ?? 0, !!it.beacon, facing), LIGHT_DARK, a, b, z, alpha);
         this.trucks[this.nTrucks] = it;

@@ -129,8 +129,10 @@ test('a street follows the actual records through Undo, route loss, House growth
   assert.equal(appearance.restingLook(house), buildingLook(house));
   const earned = town.culture;
   assert.ok(use(town, 'bulldoze', 21, 27, 22, 27));
-  draw();
-  assert.equal(street.count, 0);
+  // The town's own squirrel visit by the park on the west street carries on; nothing else does.
+  const left = draw();
+  assert.ok(town.squirrels && left.types.length > 0);
+  assert.equal(street.count, left.types.filter(t => t === THING.SQUIRREL).length);
   assert.equal(appearance.frameLook(house), buildingLook(house));
   assert.ok(town.undo());
   draw();

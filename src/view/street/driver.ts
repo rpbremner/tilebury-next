@@ -10,8 +10,10 @@ import type { FrameList } from '../frame.ts';
 import { FACTORY_SMOKE } from '../sprites.js';
 import { millingCrowd, type CrowdSpec } from './crowd.ts';
 import { complaintsTreatment, furnaceTreatment, loftTreatment } from './facades.ts';
+import { MatchDayFans } from './match-day.ts';
 import { Motion } from './motion.ts';
 import { delivery, Errands, type Delivery, type Path, type Roof } from './routes.ts';
+import { SquirrelScene } from './squirrel-visit.ts';
 import { StreetArt, type StreetFrame, type StreetHost } from './street-art.ts';
 
 const MONTH = TICKS_PER_MONTH * SIM_STEP;
@@ -61,10 +63,14 @@ function gathering(game: Game, home: Building, rot: number): CrowdSpec {
 // A projection, not another simulation. Rebuild geometry on map changes and
 // check the small set of potential participants at ticks. Ordinary frames just
 // sample the cached routes, pooled figures and billows at the town's own time.
+// Match-day fans (match-day.ts) and a squirrel visit (squirrel-visit.ts) share
+// the same pool and street art.
 export class StreetDriver implements StreetHost {
   private readonly game: Game;
   private readonly art: StreetArt;
   private readonly motion = new Motion();
+  private readonly fans = new MatchDayFans();
+  private readonly squirrels = new SquirrelScene();
   private world?: Town['world'];
   private version = -1;
   private tick = -1;
@@ -101,12 +107,21 @@ export class StreetDriver implements StreetHost {
     this.sync(rot);
     this.rot = rot;
     this.range = range;
-    this.drawing = !!this.crowd || !!this.stacks.size;
+    const town = this.game.town, time = this.time;
+    this.fans.track(town, time);
+    this.squirrels.track(town, time);
+    this.drawing = !!this.crowd || !!this.stacks.size || this.fans.active || this.squirrels.active;
     if (this.drawing) this.art.prepare(n, rot, range);
   }
 
   emit(list: FrameList, d: number): void {
     if (this.drawing) this.art.emit(list, d);
+  }
+
+  has(d: number): boolean { return this.drawing && this.art.has(d); }
+
+  emitUntil(list: FrameList, d: number, order: number): void {
+    if (this.drawing) this.art.emitUntil(list, d, order);
   }
 
   private survey(town: Town): void {
@@ -255,6 +270,9 @@ export class StreetDriver implements StreetHost {
       millingCrowd(this.crowd, time, motion);
       motion.add('fire', this.crowd.x + 0.34, this.crowd.y - 0.28);
     }
+    const town = this.game.town;
+    this.fans.sample(town, time, motion);
+    this.squirrels.sample(town, time, motion);
     frame.addAll(motion.items, motion.count);
   }
 }

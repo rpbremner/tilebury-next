@@ -25,7 +25,7 @@ interface SceneView {
     cars: { list: readonly Car[] };
     particles: { list: readonly Particle[] };
     appearance?: BuildingAppearance;
-    street?: Pick<StreetArt, 'prepare' | 'emit'> & { covers?(x: number, y: number): boolean };
+    street?: Pick<StreetArt, 'prepare' | 'emit'> & Partial<Pick<StreetArt, 'has' | 'emitUntil'>> & { covers?(x: number, y: number): boolean };
   };
   N: number;
   rot: number;
@@ -76,6 +76,26 @@ function building(
     const left = center - 1 - back, right = center + back, outer = back === bl.size - 1;
     list.slice(key, light, a, b, z, d, scaleY, left, left, outer ? LEFT_EDGE : 0);
     list.slice(key, light, a, b, z, d, scaleY, right, right, outer ? RIGHT_EDGE : 0);
+  }
+}
+
+function vehicle(list: FrameList, c: Car, a: number, b: number, d: number, rot: number, blink: boolean): void {
+  const look = vehicleLook(c.kind || 'car', c.color, !!c.siren && blink, c.dir);
+  list.sprite(viewKey(look, rot), LIGHT_DARK, a - 0.5, b - 0.5, c.z, d, c.alpha);
+}
+
+// A diagonal's cars back to front (a + b), keeping the list's order for ties.
+function sortCars(row: Diagonal, cars: readonly Car[], rot: number, N: number): void {
+  const ids = row.cars;
+  for (let i = 1; i < row.nCars; i++) {
+    const id = ids[i], c = cars[id], key = rotX(rot, N, c.x, c.y) + rotY(rot, N, c.x, c.y);
+    let j = i - 1;
+    for (; j >= 0; j--) {
+      const o = cars[ids[j]];
+      if (rotX(rot, N, o.x, o.y) + rotY(rot, N, o.x, o.y) <= key) break;
+      ids[j + 1] = ids[j];
+    }
+    ids[j + 1] = id;
   }
 }
 
@@ -152,11 +172,22 @@ export class Scene {
       }
       rails?.emit(list, d, false);
       appearance?.emit(list, d);
-      game.street?.emit(list, d);
-      for (let j = 0; j < row.nCars; j++) {
-        const c = cars[row.cars[j]], a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
-        const look = vehicleLook(c.kind || 'car', c.color, !!c.siren && blink, c.dir);
-        list.sprite(viewKey(look, rot), LIGHT_DARK, a - 0.5, b - 0.5, c.z, d, c.alpha);
+      const street = game.street;
+      if (row.nCars && street?.has?.(d) && street.emitUntil) {
+        // Fans, squirrels and rioters share the road with the cars: one painter's order for both.
+        sortCars(row, cars, rot, N);
+        for (let j = 0; j < row.nCars; j++) {
+          const c = cars[row.cars[j]], a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
+          street.emitUntil(list, d, a + b);
+          vehicle(list, c, a, b, d, rot, blink);
+        }
+        street.emit(list, d);
+      } else {
+        street?.emit(list, d);
+        for (let j = 0; j < row.nCars; j++) {
+          const c = cars[row.cars[j]];
+          vehicle(list, c, rotX(rot, N, c.x, c.y), rotY(rot, N, c.x, c.y), d, rot, blink);
+        }
       }
       rails?.emit(list, d, true);
       for (let j = 0; j < row.nParticles; j++) {
