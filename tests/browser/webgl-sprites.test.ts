@@ -791,7 +791,9 @@ test('a selected House grows under a facade and changes roof without a map edit 
         g.select(id);
         r.setZoomNow(44);
         r.centerOn(b.x + 0.5, b.y + 0.5);
-        for (let i = 0; i < 8; i++) r.render(0);
+        // Each House's style, facing and night windows is a sprite of its own, so the first
+        // view uploads a few more images before WebGL2 draws it.
+        for (let i = 0; i < 16; i++) r.render(0);
         function read() {
           w.__gl.calls = 0;
           r.render(0);

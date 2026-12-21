@@ -3,11 +3,14 @@
    - Uses the shared 26-bit look and 28-bit sprite key from src/core/look.ts:
        family  = LOOK_BUILDING (1)
        type    = BT.HOUSE (1)
-       variant = 0..5 (classic starter lineages, default in HouseDriver) or 0..11 (expanded)
+       variant = saved variant % 12 in the game (HOUSE_ROLLOUT_3_7); % 6 under HOUSE_ROLLOUT_3_4
        size    = 1
        level   = 1..3 (Cottage, Family Home, Townhouses)
-       stage   = 0 (default) or 0..3 per-tile night-window constellation when varyWindows is enabled
-       facing  = 0 (default) or 0..3 street-facing quarter turns when faceRoads is enabled */
+       stage   = 0..3 per-tile night-window constellation when varyWindows is enabled, else 0
+       facing  = 0..3 street-facing quarter turns when faceRoads is enabled, else 0
+   - Styles 0-5 are the classic lineages and keep their art; a saved variant's classic style is
+     always its style % 6. The window stage changes only which windows light at night: by day
+     every stage paints the style's own glass. */
 
 import { BT, HOUSE_LEVELS, type HouseLevel } from '../../core/catalog.ts';
 import {
@@ -59,9 +62,10 @@ export function houseFacingToward(d: number): number {
 }
 
 // Chooses road-facing orientation for a 1x1 house at (x, y), preferring south and east (the two
-// sides facing the default camera), then west and north, and 0 when roadless.
+// sides facing the default camera), then north and west, the order the street's doors use (so
+// artists leave a loft by its front door), and 0 when roadless.
 export function houseRoadFacing(x: number, y: number, isRoad: (tx: number, ty: number) => boolean): number {
-  for (const d of [2, 1, 3, 0]) {
+  for (const d of [2, 1, 0, 3]) {
     if (isRoad(x + DIRS[d][0], y + DIRS[d][1])) return houseFacingToward(d);
   }
   return 0;
@@ -119,10 +123,18 @@ export function houseMassing(look: number): MassBox[] {
   return boxes;
 }
 
+function houseSeed(look: number, stage: number): number {
+  return buildingSeed(look) + (clampHouseLevel(lookLevel(look)) - 1) * 389 + stage * 131;
+}
+
 export const houseArt: BuildingArt = {
   height: houseHeight,
-  seed: look => buildingSeed(look) + (clampHouseLevel(lookLevel(look)) - 1) * 389 + lookStage(look) * 131,
-  paint: (p, look) => paintHouseModel(p, lookVariant(look), lookLevel(look)),
+  seed: look => houseSeed(look, lookStage(look)),
+  // The stage picks the lit windows. Daylight glass stays the style's own, as at stage 0.
+  paint: (p, look) => {
+    if (!p.night) p.seed = houseSeed(look, 0);
+    paintHouseModel(p, lookVariant(look), lookLevel(look));
+  },
   geometry: buildingGeometry(houseMassing, 0.56),
 };
 export const { viewBoxes: houseViewBoxes, shadowShapes: houseShadowShapes, top: houseTop } = houseArt.geometry;
@@ -188,9 +200,9 @@ interface TrackedHouse {
 }
 
 // Tracks settled House looks, placement ghosts, level-up pop/dust animations and ground shadow
-// invalidation. Defaults to HOUSE_ROLLOUT_3_4 (6 classic variants, facing 0, stage 0) so existing
-// towns remain pixel-identical until Houses level up; switch to HOUSE_ROLLOUT_3_7 for the 12-style
-// + street-facing + window-variety follow-up.
+// invalidation. The game passes HOUSE_ROLLOUT_3_7 (12 styles, street facing, varied night
+// windows); the default HOUSE_ROLLOUT_3_4 (6 classic variants, facing 0, stage 0) matches the
+// core's buildingLook and stays for the examples and tests built on it.
 export class HouseDriver {
   private readonly worldProvider: () => HouseWorldView;
   private readonly host: HouseGameHost | null;

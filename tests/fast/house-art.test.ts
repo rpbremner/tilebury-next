@@ -286,4 +286,6 @@ test('houseRoadFacing turns the front door toward an adjacent street', () => {
   assert.equal(houseRoadFacing(5, 5, (x, y) => x === 4 && y === 5), 1); // road west (-x)
   assert.equal(houseRoadFacing(5, 5, (x, y) => x === 5 && y === 4), 2); // road north (-y)
   assert.equal(houseRoadFacing(5, 5, () => false), 0);                  // no road -> south default
+  // A corner House faces north rather than west, as the street's doors do (lofts' artists).
+  assert.equal(houseRoadFacing(5, 5, (x, y) => (x === 5 && y === 4) || (x === 4 && y === 5)), 2);
 });
