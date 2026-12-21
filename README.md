@@ -89,6 +89,8 @@ Then open http://127.0.0.1:8000/. The page reloads itself when a file changes. `
 
 Tilebury uses WebGL2 by default. If WebGL2 is unavailable, loses its context or runs out of texture space, Canvas draws the complete frame instead. To use Canvas from the start, open [the Canvas version](https://tilebury.robbremner.com/?renderer=canvas) or add `?renderer=canvas` to the local address.
 
+**Try the expansion locally:** run `node preview/expansion/build.ts` and open the printed file in a browser. Press Space to start Alder Bend. **Menu > Choose a start** opens six other scenes, including a night match and Factory Row. Reloading or switching starts replaces the temporary town.
+
 **Try automatic House growth locally:** run `node preview/market-street/build.ts` and open `preview/market-street/out/tilebury-market-street.html` in a browser. Choose **Play June** and compare the houses at opposite ends of the street. Try a Shop at the east end, then police and fire stations. **Explore Orchard Park** opens a larger Sandbox town where Houses in many styles grow side by side. These towns use the real game but keep saves in memory. Reload to restart.
 
 `npm test` runs the fast tests, which run the town in Node without a browser (about a second), and `npm run test:browser` the characterization tests in the real game (about 2 minutes).
@@ -119,6 +121,12 @@ src/core/news.ts       Saved town reports, dates, locations and headlines
 src/core/undo.ts       Recording and reversing the tiles, terrain and buildings changed by an edit
 src/core/rng.ts        Independent random streams for each town, seeded by its map
 src/core/economy.ts    Demand, staffing and monthly figures for the town and its road networks
+src/core/industry.ts   Industry shifts, site requirements and processor pairings
+src/core/services.ts   Attendance, local reach and service income
+src/core/matches.ts    Stadium fixtures, admissions and results
+src/core/squirrels.ts  Short visits near parks
+src/core/street.ts     Factory districts, Culture and riots
+src/core/city-history.ts  Resident observations and monthly statistics
 src/core/util.js       Seeded random numbers, noise, color, geometry and view-rotation helpers
 src/core/catalog.ts    Building types, footprints, costs, categories, effects, art and descriptions
 src/core/effects.ts    Happiness points and effect ranges for building cards and the inspector
@@ -135,6 +143,10 @@ src/view/building-art.ts  Base models and reversible building artwork
 src/view/building-geometry.ts  Shapes for shadows, selection and picking
 src/view/farms/        Farm buildings, flock routes, item illustrations and special effects
 src/view/houses/       House models, level-aware sprite dimensions, picking and shadows
+src/view/districts/    Industry, parks, services and Public Art
+src/view/street/       Residents, visitors, street scenes and smoke
+src/view/arena/        Stadium lights, stands and matches
+src/view/bridges.ts    Bridge decks, rails, bank ends and supports
 src/view/sprite-cache.ts  Sprite lookup and painting by numeric key and zoom bucket
 src/view/scene.ts      Back-to-front order of buildings, trees, rocks, vehicles and particles
 src/view/frame.ts      Reusable sprite, column and effect records and the canvas back end
@@ -144,6 +156,9 @@ src/view/webgl-layers.ts   Ground textures, water, sky, overlays and tool images
 src/view/render.js     Camera, ground, street lights, overlays, previews and frame composition
 src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
+src/ui/guide.ts        How to play and the Encyclopedia
+src/ui/city-statistics.ts  Population, Jobs, Residents, Finances and Demand
+src/ui/news-panel.ts   Two interpretations of one town log
 src/ui/build-info.ts   Building cards, placement hints and demand bar explanations
 src/ui/inspector.ts    Local job advice and happiness factors
 src/ui/house-inspector.ts  A House's level, next-level checklist, advice and decline warning

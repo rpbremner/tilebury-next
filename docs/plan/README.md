@@ -2,7 +2,7 @@
 
 | File | What it holds |
 | --- | --- |
-| `development-plan.md` | December 20, 2026: goals, the foundation, rendering, approved designs and open choices. It supersedes earlier reports where they differ. See [status](../status.md) for the release and local integrations. |
+| `development-plan.md` | December 21, 2026: goals, the foundation, rendering, approved designs and open choices. It supersedes earlier reports where they differ. See [status](../status.md) for the release and local integrations. |
 | `tech-rebuild.md` | How Parts 1 and 2 of the development plan are built: rounds, done criteria, lanes and checkpoints, with the performance measurements behind the renderer choice. |
 | `game-overview.md` | How the game worked at commit `45f9251`, before this plan. |
 | `reports/02-buildings-and-parks.md` | Detail for 3.7 (variety and bigger parks). |

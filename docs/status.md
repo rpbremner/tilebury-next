@@ -4,21 +4,55 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Now
 
-- **Release at the December 20, 2026 decision:** `378a8be`, six classic House styles,
-  automatic growth, the illustrated inspector, version 5 saves and WebGL2 by default.
-  The published build still has R/C/I, nine farm tools and three free songs.
-- **Local `main`, not published:** the [development plan](plan/development-plan.md)
-  was synchronized in `5beb3c2`. G5.3 was merged as `d192d6c` alongside the House
-  inspector. The soundtrack uses only the final changes from `0c36f64`, not its
-  intermediate audio history. Do not merge the soundtrack branch again.
-- **What to play:** Menu > Songs lists 15 instrumentals. Three start available and 12
-  are earned from Studios. The farm tools, R/C/I bars and version 5 saves are unchanged.
-  Agriculture, City Statistics, Culture and the two news channels are designs, not part
-  of this build. No further implementation, balance change or publication is authorized.
-- **Ownership:** all prior conversations retired December 20. Start each future workstream
-  fresh from the current local base and the [decisions](#decisions), not an old prompt.
-  Tilebury Coordination owns integration and schedules exclusive measurements. Only
-  Coordination updates `main`; every push requires Rob's separate approval.
+- **Published December 20, 2026:** `d51f5f8`, the House inspector, G5.3 and 15 songs.
+  This version still uses R/C/I, nine farm choices and version 5 saves. Do not merge
+  the old music history again. The final recordings already replaced both rejected takes.
+- **Local expansion, December 21:** `88cd70a` is the playable code checkpoint. No push.
+  See the [development plan](plan/development-plan.md) and [controls](../README.md#controls).
+  Run `node preview/expansion/build.ts` and open the printed file. Press Space in Alder
+  Bend, or use **Menu > Choose a start**. The seven starts keep settings and saves only
+  in memory. New city also works in both modes. The production game still uses SaveSlot.
+- **Play decisions:** get Rob's reaction to Factory Row at normal zoom before extending
+  the four other neighborhood reactions. Levels for other building types, town scoring,
+  a leaderboard and other odd events remain open. No rival, manual disaster response or
+  changes to eligibility for the existing shopping bonus. Pacing and prices are provisional.
+- **Ownership:** Rob retired the earlier conversations and requested subagents here for
+  this expansion. Coordination owns `main`, shared records and exclusive measurements.
+  Each publication requires Rob's separate approval.
+
+## Local expansion
+
+- `1585cbc`: Homes, Agriculture, Commerce and Industry in matching order. Demand opens
+  City Statistics only. How to play opens at the top; the searchable Encyclopedia lists
+  unlocks. The song picker lists playable tracks. Six farm tools, food before automatic
+  imports, and hidden Sheep emergence only for newly planted Livestock at first maturity.
+- `18ccd78` and `8161b09`: independently timed complaints and artist lofts. Occupied
+  lofts at working Factories earn Culture. Populated cities riot below 10% displayed
+  happiness and recover automatically. Statistics retain 24 months. Channels 3 and 6
+  interpret one saved report; opening a story and traveling to it are distinct actions.
+- `0da039a`: nine industrial roles including the Factory, three larger parks, nine
+  additional services, four works of Public Art and titles from Hamlet to Metropolis.
+  Occupied lofts unlock the four works in both modes. Culture is not spent. Bus, clinic,
+  freight and market vehicles use the actual roads. The same operating figures supply the
+  inspector, the bill and Statistics. Houses face streets and use 12 styles. Bridges have
+  visible decks, piers, rails and bank ends. Retained park trees change local views.
+- `27641ac` and `88cd70a`: inspect Town Hall in Budget to compare Low, Normal and High.
+  A temporary closure suspends the chosen rate. Losing the last Hall clears it. Only fans
+  reaching the Stadium by kickoff count toward its gate. Shops see visitors, the lights
+  follow the match and results affect happiness briefly. The Odd events switch controls
+  squirrels separately from fires. A visit slows traffic by a park and clears on its own.
+- The reviewed picture changes cover smoke, facades, housing, lawns, bridges, match-day
+  crowds and lighting. Digests now also cover house and farm state, operations, street
+  history, Culture, statistics, news, taxes, fixtures and park events. The two reference
+  cities each kept trees on three park tiles. Staffed returns change Budget receipts;
+  fixtures, fan traffic and short visits change subsequent activity. Do not loosen image
+  tolerances or substitute historical benchmarks for performance or balance on this build.
+- `88cd70a` on local `main`: build and verification passed, 274 fast and 42 browser
+  checks, none skipped, including all 13 local picture comparisons. Separate checks
+  covered the seven portable openings, real WebGL2 and Canvas street scenes, both game
+  modes, the paused crime overlay, New city seed and replacement warning, the three
+  mature farm yields, Help shortcuts and the live tax choice. Touch checks used browser
+  emulation, not a physical phone. No new large-city performance claim or balance verdict.
 
 ## Implementation history and outstanding measurements
 
@@ -67,8 +101,8 @@ Updated at the end of every round, so that a new session can pick up the work.
     artwork or reference images.
   - G2, initially opt-in WebGL2 sprites and effects.
   - F8, shared town figures, paused refresh and version 2 saves.
-  - F7 catalog and 3.1/3.2 interface: demand bars open their categories, cards show the selected
-    building's own effects and costs, and the inspector explains local jobs and happiness.
+  - F7 first used category shortcuts on demand bars. The expansion replaces those shortcuts
+    with read-only details. Building cards and local job explanations remain.
   - F9, action-specific Undo and Redo. Version 2 saves are unchanged.
   - G3, WebGL2 for the whole scene, context recovery and the fix for the yellow flash
     when placing roads and buildings at dawn or dusk in either renderer.
@@ -197,8 +231,8 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Building catalog and interface (F7, 3.1 and 3.2)
 
-- `src/core/catalog.ts` keeps the 13 original IDs including ruins. The 27 new entries are
-  three sizes each of three farms and six outcomes. Outcomes have no tool, even in Sandbox.
+- `src/core/catalog.ts` keeps the 13 original IDs including ruins, 27 farm and outcome
+  types and 24 district entries. Sheep and outcomes have no tool, even in Sandbox.
 - `src/ui/build-info.ts` supplies demand explanations, building cards and placement hints.
   Commercial and industrial demand are guides, not quotas. Cards report pollution output;
   the inspector distinguishes exposure at a home. Farms are arranged by type and size.
@@ -220,7 +254,9 @@ Updated at the end of every round, so that a new session can pick up the work.
   digests reflect the refreshed figures and saved state, not a new screenshot baseline.
 - `src/core/saves.ts` validates the town before loading. It keeps building IDs and state,
   fires on buildings and trees, the partial tick, random streams and a news log. Versions 2
-  through 4 upgrade to version 5 in the same slot. The temporary flock trip is not saved.
+  through 5 upgrade to 6 in the same slot. Older Houses retain their classic style; older
+  young Livestock keep their identity. The temporary flock trip is not saved. The stadium
+  saves tickets and admissions, not individual cars. No gate is collected on reopening.
 - `src/storage.ts` stores the city under `tilebury-next.save.v2`. On first use, the game sets
   aside `tilebury-next.save.v1` under `tilebury-next.save.v1.backup` and starts fresh rather
   than importing it. A failed backup leaves v1 intact. The original game's keys are untouched.
@@ -245,10 +281,10 @@ Updated at the end of every round, so that a new session can pick up the work.
   rules see the same figures, milestones and sites in tile order. Return an action to run
   after the bill is paid, before the `month` event. Only `Town.endMonth` advances the calendar.
   The saved tick determines which months have already closed.
-- `Town.recordNews` stores milestones, debt warnings, fire reports, trades and transformations, even if a
-  pop-up is suppressed. Pass the closing date for monthly stories. Menu > News tracks the last
-  read ID and shows the latest 32 entries. Show on map selects a building only if its ID still
-  matches. Future channels can tell the same story differently without applying it twice.
+- `Town.recordNews` stores milestones, debt warnings, fire reports, trades, transformations
+  and street or civic reports. Pass the closing date for monthly stories. The News dock
+  shares the last read ID and 32 latest entries across both channels. Show on map selects
+  a building only if its ID still matches. Previous view restores the original camera.
   Keep trade receipts with the farm, not in the bounded log.
 - Building tools and Redo use `buildingLock`; the song picker and playback use the same
   `lockText` convention. `Music.unlock(id)` persists by song ID in browser settings, not
@@ -269,8 +305,8 @@ Updated at the end of every round, so that a new session can pick up the work.
   one more instrumental in catalog order. Phase Drift and Phase Drift (Alternate)
   replace both Split Rail recordings at the second and eighth Studios respectively.
   Keep the saved IDs `split-rail-a` and `split-rail-b` so existing unlocks carry over.
-  The trade notice names the release when the flock returns. Menu > Songs lists the
-  genres and next unlock even when music is off.
+  The trade notice names the release when the flock returns. The Encyclopedia lists
+  genres and the next unlock even when music is off.
   `siteId` associates the notice with the right flock. The claim key still uses the
   map seed, width and origin tile, so reloading the same transformation cannot earn
   the next song. The claim and unlocked ID stay in settings, not the city save.
@@ -286,14 +322,14 @@ Updated at the end of every round, so that a new session can pick up the work.
 - Progression owns `building.house.level` and its consecutive months. Use `houseProgress`
   from `src/core/houses.ts` to explain growth without advancing it. The closing bill uses the
   old level; the new capacity and rate enter the next forecast. Only Houses grow.
-- Art uses `HOUSE_ROLLOUT_3_4` (six classic styles, fixed facing and window seed). Pass the
-  resolved variant, not the raw saved variant, to `houseIcon`. Leave the twelve styles,
-  road-facing and varied windows for 3.7. A temporary effect or facade is not a saved level.
+- Art uses `HOUSE_ROLLOUT_3_7` (12 styles, road-facing and varied night windows). Pass
+  the resolved variant, not the raw saved variant, to `houseIcon`. A temporary effect
+  or facade is not a saved level.
 - `marketStreet()` in `tests/fast/lib/towns.ts` builds the two-House example with real tools.
   Run `node preview/market-street/build.ts` and open the printed path. The June close promotes
   the west House. Add a Shop in July and the east House grows at the December close. Staff
   both stations to see level 3. The guide pauses after promotions; the ordinary game does not.
-  Orchard Park has mixed levels and all six styles. Both openings use memory-only storage.
+  Orchard Park has mixed levels and styles. Both openings use memory-only storage.
 - The Budget replay changed after the first promotions because occupancy, taxes and sealed
   edits changed. The artwork changed only the running Budget particle digest. The Sandbox
   replay and the thirteen original reference pictures are unchanged.
@@ -315,7 +351,7 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ### December 19 and 20, 2026
 
-- **Agriculture, approved design only.** December 19: rename just the Farms heading
+- **Agriculture, approved and implemented locally.** December 19: rename just the Farms heading
   and match the menus to Residential, Agriculture, Commerce, Industry (RACI). Offices
   stay in Commerce. December 20: Rob approved the lightweight food model. Only Crop
   and Livestock Farms are placed, in three sizes each, even in Sandbox. Sheep can emerge

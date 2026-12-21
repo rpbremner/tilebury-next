@@ -33,7 +33,7 @@ never touch the original's city.
 - **Town figures (F8):** read `game.sim.figures` at `changed` or later. Use the town totals for
   demand bars and `networkOf` and `staffTarget` from `src/core/economy.ts` for local job advice.
   Do not recalculate these figures in the interface.
-- **Saves:** `src/core/saves.ts` validates the whole town and upgrades versions 2 through 4 to 5.
+- **Saves:** `src/core/saves.ts` validates the whole town and upgrades versions 2 through 5 to 6.
   `src/storage.ts` owns `SaveSlot`. Keep the `tilebury-next.save.v2` key across upgrades; the
   version is inside the save. Set v1 aside as `tilebury-next.save.v1.backup`, not converted.
   Refresh without a tick. Leave `tilebury-next.settings.v1` separate.
@@ -42,7 +42,7 @@ never touch the original's city.
   or `Town.sealTree` for the affected IDs or tiles. Never replay a settlement on Redo.
 - **Shared hooks (F10):** register monthly rules with `town.schedule.every(months, plan)`.
   `Town.endMonth` alone advances the calendar and pays the bill. `Town.recordNews` stores
-  facts, not rewards: only the latest 32 reports survive. Use `buildingLock` and `lockText`
+  facts, not rewards: only the latest 32 reports survive. Use `buildingLock(type, town)` and `lockText`
   in `src/core/catalog.ts` for availability and unlock instructions.
 - **Farms (3.3):** `src/core/farms.ts` settles trades at month close. The barn is
   `farm.receipts`, then `tradeHistory` after a change of use. Keep saved item IDs readable.

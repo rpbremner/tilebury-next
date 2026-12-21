@@ -1,6 +1,6 @@
 # Tilebury development plan
 
-December 20, 2026. Work in `rpbremner/tilebury-next`, not the original game. Start with [current status and decisions](../status.md) for what has shipped, what is local and what is still a design. The [technical plan](tech-rebuild.md) covers the rebuild. Its save reset was a one-time transition, not permission to discard newer cities.
+December 21, 2026. Work in `rpbremner/tilebury-next`, not the original game. Start with [current status and decisions](../status.md) for what has shipped, what is local and what is still a design. The [technical plan](tech-rebuild.md) covers the rebuild. Its save reset was a one-time transition, not permission to discard newer cities.
 
 This plan distinguishes decisions from possible implementations. An approved idea is not a release order. Keep changes small, follow [the build instructions](../../AGENTS.md) and give Rob something to play whenever a feature first works.
 
@@ -19,7 +19,7 @@ These are Rob's decisions.
   - If words help, give them a believable speaker and a reason to exist in the town. A news report can reveal something the player missed rather than captioning the action. Let the speaker and situation set the voice, not sound preferences from older briefs or reports.
 - **No chores.** Nothing needs a click to resolve. Fires, events and the like are handled automatically by what's built; if something is missing, the alert says what to build and where.
 - **Hidden odds.** Never show probabilities or chance meters.
-- **Locked things stay visible.** Locked songs and buildings appear in their lists with a lock and a plain instruction for unlocking them.
+- **Locked things stay visible.** Explain locks in the Encyclopedia and on building choices. Music is for playback, not for browsing locked recordings.
 - **Every building says what it does and when to build it,** before it's placed, on touch screens too.
 - **Keep it easy to play.** Support touch on phones. Serve the game over HTTP or HTTPS. Never touch the original game's storage. Back up this game's v1 city instead of loading it; upgrade v2 and later supported saves without advancing the clock or replaying rewards.
 - **New effects need a working building** (a road and staff). Leave existing buildings' effects as they are unless a feature needs to change them.
@@ -53,20 +53,21 @@ The foundation is in place. Preserve these guarantees as the game grows.
 ## Part 3: Features
 
 ### 3.1 Build menu and RACI demand
-- **Released:** R/C/I bars open their build categories. Offices are in Commerce. Farms has its own menu.
-- **Approved design:** order both the bars and the corresponding menus Residential (Homes), Agriculture, Commerce, Industry. Only the Farms heading changes to Agriculture. Keep services, recreation and transit in City Statistics, not additional demand bars.
-- Explain the numbers: R compares jobs with job seekers, A compares residents with local food before imports, C compares commercial jobs including offices with population, and I compares industrial jobs with population. C and I guide, not compel, development. Show negative demand in red. Resolve the demand panel's statistics access alongside the existing shortcuts (3.9).
+- **December 20 play decision, implemented locally:** both bars and menus follow Residential (Homes), Agriculture, Commerce, Industry. Only the Farms heading changes to Agriculture. Offices stay in Commerce. Keep services, recreation and transit in City Statistics, not additional demand bars.
+- Activating a bar by mouse, touch or keyboard opens details only. No construction shortcuts or “Click to open” hints. The toolbar builds.
+- R compares jobs with job seekers, A compares residents with local food before imports, C compares commercial jobs including offices with population, and I compares industrial jobs with population. C and I guide, not compel, development. Show negative demand in red.
 
 ### 3.2 Clear purpose (Rob's request)
 - Explain what the selected building does, when and where to build it, and what it costs to buy and run. Use its own catalog numbers. Do not repeat the heading, recommend an unrelated building or confuse pollution generated with exposure at a home.
 - This shows before placing on touch screens too.
 - The inspector's job and worker notes use the building's own road network, not town-wide figures.
+- How to play opens at the top with short topics, search, details and Back. The Encyclopedia lists buildings, tools, levels, trade goods, transformations, songs, effects and discoveries. Show what each does, availability and how to get it, without revealing hidden odds.
 
 ### 3.3 Agriculture, sheep trading and music
 
-**Agriculture design approved December 20, not implemented.** The released game has nine farm choices. The new design replaces direct Sheep placement, not the existing Sheep Farm type.
+**Agriculture approved December 20, implemented locally.** Six tools replace the nine choices in `d51f5f8`. Version 6 preserves existing Sheep Farms. Livestock still growing in an older save matures as Livestock.
 
-- Offer only Crop Farms and Livestock Farms in three sizes each (2x2, 3x3, 4x4), even in Sandbox. Crops stay crops. Livestock can become sheep by hidden chance. The preview proposes one repeatable draw at first maturity, independent of trades, never on load or for an already mature farm.
+- Offer only Crop Farms and Livestock Farms in three sizes each (2x2, 3x3, 4x4), even in Sandbox. Crops stay crops. New Livestock can become Sheep by hidden chance. The local build makes a single repeatable draw at first maturity, independent of trades, never on load or for an already mature farm.
 - Use existing growth and staffing. Equal-sized working Crop and Livestock Farms have equal food potential. Count local supply against actual residents, not empty capacity. Sheep keep producing food while trading. Every change of use ends production on that plot.
 - Grocers automatically cover shortages; surplus leaves automatically. Neither adds a city expense, windfall, starvation, happiness effect or growth restriction. No inventory or manual deliveries. A processor can benefit from a farm without being required or consuming the town's meals. Local production is not a measure of neighborhood delivery.
 - Keep existing farms, IDs, stages, trade clocks (including due trades), receipts, partners, transformed history, news and earned music. Protect settled changes from Undo. Yields, odds and bar scaling are illustrative, not balance targets. Watch whether many small plots dominate and whether the extra step makes Studios too rare.
@@ -83,11 +84,11 @@ The foundation is in place. Preserve these guarantees as the game grows.
   - The result is chance, weighted by what's in the barn. It's usually ordinary (a wool mill or a petting farm), sometimes a special.
   - The farm changes in place, across its whole plot, with a puff of dust and scattering sheep.
 - **Specials.** These come only from sheep farms. They can repeat; chance keeps them rare.
-  - **Casino:** monthly income, and neon at night.
-  - **Music Production Studio:** unlocks the next locked song and its genre, with music notes drifting off it.
+  - **Casino:** monthly income while working in Budget mode, and neon at night.
+  - **Music Production Studio:** unlocks the next locked song once per spot on the same map seed and size, with music notes drifting off it.
   - **Space Center:** launches a rocket every so often.
   - **Evil Research Lab:** fog, flickering street lights, an odd hum and a glow at night, with no effect on money, happiness or growth.
-- **Instrumental soundtrack.** Keep Meditative Drift, Liminal Drift and Gentle Drift free. Each distinct Studio award unlocks the next of 12 recordings, even with music off. No shortcuts in Sandbox or playtests. Menu > Songs shows titles, genres, locks and how to earn the next song.
+- **Instrumental soundtrack.** Keep Meditative Drift, Liminal Drift and Gentle Drift free. Each distinct Studio award unlocks the next of 12 recordings, even with music off. No shortcuts in Sandbox or playtests. Menu > Songs offers playable recordings. The Encyclopedia lists all 15, their genres, lock status and how to earn the next one.
   - Phase Drift is unlock 2 and its longer alternate is unlock 8. They replace both Split Rail recordings without changing saved IDs. Earned songs persist across cities in the same browser. Keep the marked listening list in sync with the selected takes.
 - **Fixed results.** Results come from a seed (the map, the farm's tile and the trade number), so Undo, reloading or rebuilding can't reroll them or unlock extra songs.
 - **Tuning.** Numbers and item lists are starting points, to tune after Rob plays. Keep item text in data so it can be rewritten.
@@ -96,15 +97,15 @@ The foundation is in place. Preserve these guarantees as the game grows.
 ### 3.4 Progression (report 4)
 - **Released:** only Houses grow, from Cottage to Family Home to Townhouses. Capacity and tax value rise with level. The illustrated inspector explains progress, local requirements and possible decline. Show taxes in Budget mode only. Keep the saved `building.house.level` independent of style and farm growth.
   - Rob plays Houses before extending levels to apartments, shops, offices, malls or factories.
-- **Planned, not implemented:** town titles from Hamlet to Metropolis unlock buildings.
+- **Local:** the highest population milestone reached sets the title, from Hamlet through Village, Town, Large Town and City to Metropolis. Titles open new Industry and Services tools without taking away earlier buildings.
   - Locked buildings show in the menu with what unlocks them, and a title chip shows what the next title needs.
   - Sandbox can unlock ordinary building tools. It never grants songs, sheep specials or a way around 3.3.
   - Titles are separate from scoring and well-being.
 - **Culture:** occupied Smokestack Lofts build Culture over time and unlock increasingly ambitious works of art (3.7). Show progress in City Statistics and the build menu, without another demand bar. Other ways to attract artists in clean cities remain open.
 - **Not zoning.**
 
-### 3.5 Random events (report 6, still planned)
-- Start with "Release the squirrels": a test button that sends squirrels onto the roads near a park, briefly blocks a few tiles and slightly dips nearby happiness. It comes with start and end messages, and an "Odd events" switch like the one for fires.
+### 3.5 Random events (report 6, first event playable locally)
+- Squirrels briefly slow ordinary traffic on roads by a park, with a small local happiness dip, start and end reports and a separate Odd events switch. Emergency vehicles still get through. Park Street opens during a visit. Forced release is for development checks, not the production menu.
 - Scenes are short and visible, and end on their own: no fire, ruins or chain reactions, and no clicking to shoo anything.
   - Here, "no chain reactions" means a random event must not set off other events. It doesn't rule out a visible comic follow-up that the player can trace back to what they built.
 - After Rob plays it, he strikes from the report's 26 scenes. Add the ones he keeps, with random timing.
@@ -115,20 +116,16 @@ The foundation is in place. Preserve these guarantees as the game grows.
   - Ticket money comes only from fans who arrive before kickoff.
   - Nearby shops get busy.
   - A win or a loss swings the town's mood.
-  - The floodlights light only on match nights; today they glow every night.
-- **The Town Hall becomes where you set the tax rate:** higher taxes mean less happiness. Fit this with the level-based taxes from 3.4. Whether the Town Hall keeps its happiness radius is Rob's call; report 7 suggests dropping it.
+  - Floodlights turn on during play at night. The Budget gate is paid once at full time.
+- **Local Town Hall:** compare Low, Normal and High before changing resident and worker taxes in Budget. Higher taxes mean less happiness. A temporary closure suspends the choice; removing the last Hall clears it. Keep the existing happiness radius unless Rob changes it.
 
 ### 3.7 Buildings and parks (report 2)
-- **Variety after the six classic House styles:** the 12-style House treatment is available for later use, not the current default.
-  - buildings face their road
-  - more looks per building type, houses and apartments first
-  - lit windows vary between buildings
-  - neighboring park lawns join up
-- **Bigger parks,** 2x2 to 4x4, each doing something different. The proposed choices are Town Plaza, Sports Field and Woodland Park. Pollution filtering is not an existing effect.
-  - Set the park bonus so one big park beats many single tiles.
+- **Local:** Houses face their street, have varying night windows and use 12 styles, including the original six. Older Houses keep their style. Neighboring park lawns join up. Wider architectural variety beyond Houses, including Apartments, remains separate.
+- **Bigger parks,** 2x2 to 4x4: Town Plaza, Sports Field and Woodland Park. The local build varies reach, attendance and site benefits. No pollution filtering.
+  - Check in play whether a big park is more attractive than filling the same space with single tiles. No new cap is assumed.
   - Parks shouldn't clear wild trees.
   - No 5x5 parks: toolbar icons break above 4x4.
-- **Public Art (working name).** The player chooses where to put a sculpture, a garden or, with more Culture, an extravagant monument or fountain. The category's location and any happiness benefit near finished art are open. Culture does not remove smoke.
+- **Public Art (working name).** In this build a shelf under Services offers Street Sculpture, Sculpture Garden, Monument and Fountain. Culture unlocks the works in both modes without being spent. Finished art has no added happiness bonus and does not remove smoke.
 
 ### 3.8 Bridges (Rob's request)
 - Roads over water should read as bridges in all rotations, by day and night:
@@ -136,29 +133,30 @@ The foundation is in place. Preserve these guarantees as the game grows.
   - piers into the water
   - railings with posts
   - solid ends at the banks
-- This is drawing only, with no change to cost or routing. It's best done as part of moving the ground to the GPU, or sooner on the canvas renderer if that move is a while off.
+- Implemented locally in both renderers, without changing costs or routing. The separate GPU ground work is still open.
 
 ### 3.9 City Statistics and Residents (approved design)
-- Open details from Population, Jobs, Happiness, Finances and Demand. Happiness opens Residents. How to keep the category shortcuts and open demand statistics on both desktop and touch is still open.
+- Open details from Population, Jobs, Happiness, Finances and Demand. Happiness opens Residents. Demand opens statistics only, including on touch.
+- Rob wants citizens to riot below 10% happiness. The local implementation uses the rounded citywide reading in an occupied town and ends on recovery. It adds no fee or permanent damage. Geography and further consequences are not settled.
 - First extend placement hints and add a Smoke map **without changing balance**. Show affected homes and residents, distinguishing more smoke for an already exposed home from first exposure. Use the same underlying figures on the map and in the inspector.
-- Residents shows changes, map links, why happiness changed, overlapping problems, annual outcomes, trends and comparisons by home type and road network. The six topics are Jobs on these roads, Factory smoke, Parks nearby, Working shops nearby, Crime and fire, and Roads and traffic. Show missing or locked readings as such, not zero. Decide how to retain history across saves before changing the format.
+- Residents shows changes, map links, why happiness changed, overlapping problems, annual outcomes, trends and comparisons by home type and road network. The six topics are Jobs on these roads, Factory smoke, Parks nearby, Working shops nearby, Crime and fire, and Roads and traffic. Show missing or locked readings as such, not zero. Version 6 retains up to 24 monthly readings. Live comparisons start afresh after reopening.
 - Name neighborhoods automatically and share the names with News and complaints. Explore both Places to meet and a clinic in the actual town. Add later topics only alongside visible activity. No separate well-being index, goals or medals now.
 - **Separate gameplay decision:** make nearby retail consistent. Happiness currently includes offices and idle retail; House growth requires a working Shop or Mall. The proposed resolution counts working Shops and Malls for both, offices for jobs only. Applying the road, staffing and no-fire test to Town Hall, Stadium and factory smoke as well, excepting parks, trees and water, still needs agreement. Do not adopt it as part of a display change.
 
 ### 3.10 Industry (shortlist approved for in-game play)
-The nine roles include the existing Factory. The proposed opening group is a Factory earning operating income when staffed, a small workshop, Wrecking Yard and an optional farm processor. Machine Shop and Cannery are defaults, not settled choices over Sofa Workshop and Ice Cream Plant. Later roles are fireworks, cement or bricks, freight, shipbuilding and optics. Give each a distinct location, look and economic purpose. No mandatory chains, rival town or replacement of earlier choices with strictly better ones. Variants, returns, prices, unlocks and timing need play.
+The nine local roles are Factory, Machine Shop, Wrecking Yard, Cannery, Fireworks Plant, Cement Works, Freight Yard, Shipyard and Optics Plant. Operating income follows the crew and site. The optional Cannery pairs with one nearby working Crop or Livestock Farm on the same roads. Cement benefits from a rise, freight from an exit, and shipbuilding requires open water. No mandatory chains, rival town or replacement of earlier choices with strictly better ones. Variants, returns, prices, unlocks and timing need play.
 
 ### 3.11 Services (direction approved)
-Use recognizable institutions whose placement matters. No buildable Supper Hall, generic bonus for every service or separate comparison demo. The handoff suggests one Services button with Safety & Care, Transit, Parks & Recreation, Culture & Shows, and Civic & Learning. Its proposed groups are:
+Use recognizable institutions whose placement matters. No buildable Supper Hall, generic bonus for every service or separate comparison demo. One Services button has Safety & Care, Transit, Parks & Recreation, Culture & Shows, Civic & Learning and Public Art. Local choices include:
 
 1. Match days and Town Hall taxes (3.6), joined lawns and larger parks (3.7).
 2. Neighborhood Clinic, Public Pool and Bus Depot.
 3. Art School, City Museum, Amphitheater, Farmers Market, Public Library and Elementary School.
 
-These are candidates, not a locked roster or schedule. Market occupancy effects, changes to House requirements and education tax effects are not approved by this list.
+These are playable candidates, not final rates or a locked roster. Market occupancy effects, changes to House requirements and education tax effects are not approved by this list.
 
 ### 3.12 How the town reacts (visual selections, not live)
-Start with Factory Row. Rob asked for smaller billows and independent delays, not an automatic pair of instant reactions. Keep smoke consistent with actual exposure. The revised appearance and timing still need play. Show the result before expanding to the other reactions.
+Factory Row is playable locally. Rob asked for smaller billows and independent delays, not an automatic pair of instant reactions. Get his reaction at ordinary zoom before extending the other four families. Riots and odd events are separate.
 
 | Selected family | What the player sees |
 |---|---|
@@ -171,21 +169,21 @@ Start with Factory Row. Rob asked for smaller billows and independent delays, no
 
 The target is for each family to appear in more than half of developed large-map playthroughs, not for each variant to appear or for each opportunity to succeed. Exact triggers, probabilities, costs and selection are open. The ferry, mayoral statues and roll-up crosswalk are out.
 
-### 3.13 Channel 3 and Channel 6 (approved prototype)
+### 3.13 Channel 3 and Channel 6 (playable locally)
 Use the same town log for two opposing interpretations, not duplicate events. One top-right control expands from an unread pill to one story with a desk line to a full feed. Never put the channels side by side. Coordinate with the inspector. Glide and zoom to the location, check the site's identity and offer a return to the previous view.
 
 Channel 3 is hard right, Channel 6 hard left. Each headline makes a clear, plausible, exaggerated point on its own. Occasional rivalry is welcome. Do not spoil visual surprises or announce every obvious recurring scene. Exclude rejected scenes from sample stories, location data and artwork; retain the war memorial and gold streets.
 
 ### 3.14 Town score (separate design question)
-Explore population, happiness, Culture and cash as board-game-style inputs. No formula is approved. Happiness already affects population, Culture is not built and Sandbox has unlimited funds. Keep titles and descriptive well-being separate. The earlier leaderboard request is deferred, not canceled.
+Explore population, happiness, Culture and cash as board-game-style inputs. No formula is approved. Happiness already affects population, occupied lofts can keep earning Culture, and Sandbox has unlimited funds. Keep titles and descriptive well-being separate. The earlier leaderboard request is deferred, not canceled.
 
 ## Order and checkpoints
 
-- **December 20 authorization:** synchronize the records, then integrate G5.3 and the final soundtrack locally, separately. No publication or other gameplay change is included.
-- Start fresh conversations for future work. Retired conversations and existing worktrees are not active assignments. Coordination owns `main`, shared examples and the measurement schedule. One owner per shared file; integrate one change at a time. No separate modularization round.
+- **December 20 authorization:** the G5.3 and soundtrack release was published at `d51f5f8`. Rob subsequently authorized local development toward Milestone C using subagents in Coordination, not a new publication.
+- Retired conversations and existing worktrees are not active assignments. Coordination owns `main`, shared examples and the measurement schedule. One owner per shared file; integrate one change at a time. No separate modularization round.
 - Parallel work may proceed once its inputs and owner are agreed. Use the two-network town, Meadowbank and Market Street examples for shared behavior. Keep view-only changes separate from balance changes. Rob judges new features in play.
 - Keep the G5.1 diagnostics comparison separate from B3's paired Budget openings. Preserve historical results. The old pre-farm baseline cannot answer questions about the current economy. No tuning from a scope preview.
-- Keep timing legible at 4x speed. Recheck paused crime data, the New City seed and overwrite warning, and Help shortcuts against the current build before treating old reports as open defects.
+- Keep timing legible at 4x speed. The local expansion checks covered paused crime data, the New city seed and replacement warning, and Help shortcuts. Keep these behaviors when revising the interface.
 
 ## Deferred
 
