@@ -4,7 +4,7 @@
    network, so a town split into unconnected parts has separate job markets (economy.ts). */
 import { clamp } from './util.js';
 import { BT, BUILDINGS, TERRAIN, isTreeDeco } from './config.js';
-import { figuresNow, hasStaff, residentCapacity, sampleMarket, staffTarget } from './economy.ts';
+import { figuresNow, hasStaff, residentCapacity, sampleMarket, staffTarget, TAX_RATES } from './economy.ts';
 import { influenceFor, smokeOverlayValue } from './local-effects.ts';
 import { POINTS } from './effects.ts';
 import { DIRS } from './world.js';
@@ -342,6 +342,7 @@ export class Sim {
     this.readFigures(market);
 
     this.clearTrips();
+    const taxMood = TAX_RATES[town.taxRate].happiness;
     let happySum = 0, happyWeight = 0, crimeSum = 0, crimeWeight = 0;
     for (const b of world.buildings.values()) {
       const def = BUILDINGS[b.type], ci = this.centre(b);
@@ -353,7 +354,7 @@ export class Sim {
           - 48 * f.poll - 25 * u - 24 * f.crime - 12 * f.traffic;
         if (!b.road) h -= 35;
         if (b.fire > 0) h -= 40;
-        h = clamp(h, 0, 100);
+        h = clamp(h + taxMood, 0, 100);
         b.happy += (h - b.happy) * 0.3;
         const share = clamp(0.15 + 0.85 * h / 100 + 0.25 * demand.r, 0, 1);
         const want = b.road ? Math.round(capacity * share) : 0;

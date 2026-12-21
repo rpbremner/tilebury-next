@@ -16,7 +16,7 @@ import { BT, BUILDINGS, LANDSCAPES, MAP_SIZES, MAX_HEIGHT, POP_MILESTONES, RELIE
 import { b64ToBytes } from './util.js';
 import { World } from './world.js';
 import { FIRE_TICK } from './fire.js';
-import { residentCapacity } from './economy.ts';
+import { residentCapacity, type TaxRate } from './economy.ts';
 import type { FarmState, TradeReceipt } from './farms.ts';
 import type { HouseState } from './houses.ts';
 import { LEANS, TRADE_ITEMS } from './trade-items.ts';
@@ -83,6 +83,7 @@ export interface SavedTown {
   news: NewsLog;
   street: StreetState;
   culture: number;
+  taxRate?: Exclude<TaxRate, 'normal'>;
   cityHistory?: CityHistoryData; // Absent before observation began, including the first v6 towns.
   camera?: unknown;    // the shell's, not the town's
 }
@@ -106,7 +107,7 @@ export interface CheckedSave {
 }
 
 const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'tick', 'simAcc', 'variantSalt', 'rng', 'world', 'fires', 'news', 'camera'];
-const V6_KEYS = [...TOWN_KEYS, 'culture', 'street', 'cityHistory'];
+const V6_KEYS = [...TOWN_KEYS, 'culture', 'street', 'cityHistory', 'taxRate'];
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
 const HOUSE_KEYS = [...BUILDING_KEYS, 'house'];
@@ -171,6 +172,11 @@ export function checkSave(d: unknown): CheckedSave {
   need(int(d.variantSalt) && d.variantSalt >= 0, 'variant salt');
   const now = { year: d.year, month: d.month, closed: Math.floor(d.tick / TICKS_PER_MONTH) };
   const world = checkWorld(d.world, d.v, now);
+  if (Object.hasOwn(d, 'taxRate')) {
+    need(d.mode === 'budget' && (d.taxRate === 'low' || d.taxRate === 'high'), 'tax rate');
+    need([...world.buildings.values()].some(b =>
+      b.type === BT.TOWNHALL && b.occ && !b.fire && world.hasRoadAccess(b)), 'Town Hall');
+  }
   need(isFields(d.rng), 'random streams');
   only(d.rng, RANDOM_KEYS, 'the random streams');
   let rng: TownRng;

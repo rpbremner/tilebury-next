@@ -18,6 +18,7 @@ import { Fires } from './fire.js';
 import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
 import { headline, NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
+import { withTaxRate, type TaxRate } from './economy.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
 import { planHouses, type HouseState } from './houses.ts';
 import { newStreet, planStreet, saveStreet, updateRiot, type StreetState } from './street.ts';
@@ -166,7 +167,7 @@ export class Town {
   readonly schedule = new Scheduler();
   private readonly history: ReturnType<typeof observeCity>;
   private closedThrough = 0;
-  private closingEvents: TownEvent[] | null = null;
+  private pendingEvents: TownEvent[] | null = null;
   readonly undoStack: Edit[] = [];
   readonly redoStack: Edit[] = [];
   private readonly listeners: Array<(e: TownEvent) => void> = [];
@@ -212,8 +213,18 @@ export class Town {
   }
 
   emit(e: TownEvent): void {
-    if (this.closingEvents) { this.closingEvents.push(e); return; }
+    if (this.pendingEvents) { this.pendingEvents.push(e); return; }
     for (const listener of this.listeners) listener(e);
+  }
+
+  // A listener can save at the first burst, trade or report. By then the bill,
+  // calendar, operating sites and any loss of access must all agree.
+  private publishAfter(apply: () => void): void {
+    if (this.pendingEvents) return apply();
+    const events: TownEvent[] = [];
+    this.pendingEvents = events;
+    try { apply(); } finally { this.pendingEvents = null; }
+    for (const e of events) this.emit(e);
   }
 
   // ---- City lifecycle ---------------------------------------------------
@@ -263,6 +274,8 @@ export class Town {
       news: { ...this.news, items: this.news.items.map(item =>
         item.kind === 'trade' ? { ...item, receipt: { ...item.receipt } } : { ...item }) },
     };
+    const rate = this.taxRate;
+    if (rate !== 'normal') saved.taxRate = rate;
     if (this.history.hasRecords) saved.cityHistory = this.history.snapshot();
     return saved;
   }
@@ -293,6 +306,7 @@ export class Town {
     // Fires go out before the maps are built, so that a station that was burning covers its area.
     if (!this.settings.fires) this.fires.extinguishAll();
     this.sim.recompute();
+    if (saved.taxRate) this.applyRate(saved.taxRate);
     // The crime map from the buildings' own crime, which a tick rebuilds every four ticks.
     this.sim.computeCrimeMap();
     this.history.restore(saved.cityHistory);
@@ -347,17 +361,10 @@ export class Town {
     this.month++;
     if (this.month >= 12) { this.month = 0; this.year++; }
     if (this.mode === 'budget') this.funds += net;
-    // A listener can save at the first trade, promotion or street report. Publish
-    // in order, but only once every scheduled result belongs to the closed month.
-    const events: TownEvent[] = [];
-    this.closingEvents = events;
-    try {
+    this.publishAfter(() => {
       for (const apply of actions) apply(this);
       updateRiot(this, date); // House changes can refresh the HUD at the close.
-    } finally {
-      this.closingEvents = null;
-    }
-    for (const e of events) this.emit(e);
+    });
     this.emit({ type: 'month', month: this.month, year: this.year, net });
   }
 
@@ -386,6 +393,24 @@ export class Town {
   }
 
   // ---- Tools ---------------------------------------------------------------
+
+  // The rate lives on the working bill. A lost last Hall discards the choice;
+  // restoring a road or a demolished Hall doesn't silently reimpose it.
+  get taxRate(): TaxRate { return this.sim.figures.tax?.rate ?? 'normal'; }
+
+  private applyRate(rate: TaxRate): boolean {
+    const next = withTaxRate(this.sim.figures, rate);
+    if (next === this.sim.figures) return false;
+    this.sim.figures = next;
+    this.sim.stats.income = next.income;
+    return true;
+  }
+
+  setTaxRate(rate: TaxRate): boolean {
+    if (!this.applyRate(rate)) return false;
+    this.emit({ type: 'changed' });
+    return true;
+  }
 
   get reached(): number { return POP_MILESTONES[this.milestone - 1] ?? 0; }
   get title() { return TOWN_TITLES.findLast(t => t.residents <= this.reached)!; }
@@ -554,6 +579,11 @@ export class Town {
       return false;
     }
     const paid = this.mode === 'budget' ? p.cost : 0;
+    this.publishAfter(() => this.commitPlan(p, paid));
+    return true;
+  }
+
+  private commitPlan(p: Plan, paid: number): void {
     const edit = recordEdit(this.world, paid, p.removeIds, () => this.applyPlan(p));
     this.redoStack.length = 0;
     // Removing a live fire is a boundary, even when it was only part of a larger drag.
@@ -567,7 +597,6 @@ export class Town {
     this.funds -= paid;
     this.emit({ type: 'commit', tool: p.tool, cost: p.cost });
     this.afterChange();
-    return true;
   }
 
   private applyPlan(p: Plan): void {
@@ -698,8 +727,10 @@ export class Town {
     target.push(edit);
     const change = undo ? edit.paid : 0 - edit.paid;
     this.funds += change;
-    this.emit({ type, change });
-    this.afterChange();
+    this.publishAfter(() => {
+      this.emit({ type, change });
+      this.afterChange();
+    });
     this.emit({ type: 'sound', name: 'click' });
     return true;
   }

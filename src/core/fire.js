@@ -137,6 +137,7 @@ export class Fires {
     town.sealBuilding(b.id);
     b.fire = 0.25;
     b.burn = 0;
+    if (b.type === BT.TOWNHALL) town.sim.refresh();
     this.call(b);
     const text = town.recordNews({ kind: 'fire', buildingType: b.type }, b);
     if (town.clock - this.lastAlarm > 5) {
@@ -168,6 +169,7 @@ export class Fires {
     const town = this.town;
     b.fire = 0;
     b.burn = 0;
+    if (b.type === BT.TOWNHALL) town.sim.refresh();
     town.cars.recallFor(b.id);
     const text = town.recordNews({ kind: 'extinguished', buildingType: b.type }, b);
     if (town.clock - this.lastNews > 4) {

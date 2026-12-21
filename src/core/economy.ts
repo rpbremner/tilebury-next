@@ -23,6 +23,7 @@ export const LABOR_SHARE = 0.55;
 
 // What the economy reads from a building. comp is its road network (Building.comp).
 export interface MarketBuilding {
+  readonly id?: number;
   readonly type: number;
   readonly house?: { readonly level: HouseLevel };
   readonly farm?: Pick<FarmState, 'stage'>;
@@ -40,6 +41,18 @@ export function residentCapacity(b: Home): number {
 
 export function residentTaxRate(b: Home): number {
   return b.type === BT.HOUSE && b.house ? HOUSE_LEVELS[b.house.level].taxPerResident : TAX_PER_RESIDENT;
+}
+
+// Happiness points on the target, not an instant change to measured happiness.
+export const TAX_RATES = {
+  low: { label: 'Low', percent: 80, happiness: 5 },
+  normal: { label: 'Normal', percent: 100, happiness: 0 },
+  high: { label: 'High', percent: 120, happiness: -5 },
+} as const;
+export type TaxRate = keyof typeof TAX_RATES;
+
+export function scaleTax(amount: number, rate: TaxRate): number {
+  return amount * TAX_RATES[rate].percent / 100;
 }
 
 // People fed per month at today's pace, not an inventory or part of the town's bill.
@@ -128,6 +141,9 @@ export interface Market {
 }
 
 export interface Bill {
+  // Only while Budget has a working Town Hall. Keep the sampled, unscaled
+  // base so all three options use exactly this bill, even after move-ins.
+  readonly tax?: { readonly rate: TaxRate; readonly base: number };
   readonly residentTaxes: number;
   readonly workerTaxes: number;
   readonly operatingIncome: number;
@@ -183,14 +199,31 @@ export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: numb
   };
 }
 
+function bill(base: number, workers: number, operatingIncome: number, upkeep: number, rate?: TaxRate): Bill {
+  const residentTaxes = scaleTax(base, rate ?? 'normal'), workerTaxes = scaleTax(workers * TAX_PER_WORKER, rate ?? 'normal');
+  const income = Math.round(residentTaxes + workerTaxes) + operatingIncome;
+  const totals = { residentTaxes, workerTaxes, operatingIncome, income, upkeep };
+  return rate ? { ...totals, tax: Object.freeze({ rate, base }) } : totals;
+}
+
 // Operating income, like taxes on workers, comes from staff after hiring.
-export function quoteBill(market: Market, workers: number, roads: number, bridges: number, operatingIncome = 0): Bill {
-  const residentTaxes = market.residentTax, workerTaxes = workers * TAX_PER_WORKER;
-  return {
-    residentTaxes, workerTaxes, operatingIncome,
-    income: Math.round(residentTaxes + workerTaxes) + operatingIncome,
-    upkeep: Math.round(market.upkeep + roads * ROAD_UPKEEP + bridges * (BRIDGE_UPKEEP - ROAD_UPKEEP)),
-  };
+export function quoteBill(market: Market, workers: number, roads: number, bridges: number, operatingIncome = 0, rate?: TaxRate): Bill {
+  const upkeep = Math.round(market.upkeep + roads * ROAD_UPKEEP + bridges * (BRIDGE_UPKEEP - ROAD_UPKEEP));
+  return bill(market.residentTax, workers, operatingIncome, upkeep, rate);
+}
+
+export function taxChoices(f: TownFigures) {
+  if (!f.tax) return [];
+  const { base } = f.tax;
+  return (Object.keys(TAX_RATES) as TaxRate[]).map(rate => {
+    const quote = bill(base, f.workers, f.operatingIncome, f.upkeep, rate);
+    return { rate, ...TAX_RATES[rate], ...quote, net: quote.income - quote.upkeep };
+  });
+}
+
+export function withTaxRate(f: TownFigures, rate: TaxRate): TownFigures {
+  if (!f.tax || f.tax.rate === rate || typeof rate !== 'string' || !Object.hasOwn(TAX_RATES, rate)) return f;
+  return Object.freeze({ ...f, ...bill(f.tax.base, f.workers, f.operatingIncome, f.upkeep, rate) });
 }
 
 // The figures from a market, its workers (staffed: those at each network's workplaces) and its
@@ -222,21 +255,27 @@ export function figuresNow(
   const market = typeof networks === 'number' ? sampleMarket(buildings.values(), networks) : networks;
   const staffed = new Float64Array(market.fill.length);
   let workers = 0, operatingIncome = 0, local = 0;
+  let rate: TaxRate | undefined;
+  sites.clear();
   for (const b of buildings.values()) {
     const def = BUILDINGS[b.type];
     if (def.kind === 'res' || !def.jobs) continue;
     workers += b.occ;
     if (b.comp >= 0) staffed[b.comp] += b.occ;
+    if (town && b.type === BT.TOWNHALL && b.id !== undefined) {
+      const open = hasStaff(b, market.fill[b.comp]);
+      sites.set(b.id, { state: open ? 'open' : 'closed', income: 0, potential: 0 });
+      if (open && town.mode === 'budget') rate = town.taxRate;
+    }
     if (b.farm) local += farmFood(b, market.fill[b.comp]);
     if (def.kind === 'outcome' && def.income && hasStaff(b, market.fill[b.comp])) operatingIncome += def.income;
     if (!town && def.kind === 'ind') operatingIncome += baseIndustryIncome(b, market.fill[b.comp]);
   }
-  sites.clear();
   if (town) {
     operatingIncome += quoteIndustry(town, market.fill, sites);
     operatingIncome += quoteServices(town, market.fill, sites);
   }
-  return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome), local);
+  return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome, rate), local);
 }
 
 // The job market of a building's own road network, or null when it has no road.

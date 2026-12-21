@@ -6,16 +6,98 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { figuresNow, networkOf, staffTarget, type MarketBuilding, type TownFigures } from '../../src/core/economy.ts';
+import { figuresNow, networkOf, staffTarget, taxChoices, type MarketBuilding, type TownFigures } from '../../src/core/economy.ts';
 import { BT, TICKS_PER_MONTH } from '../../src/core/config.js';
-import type { Building, Town } from '../../src/core/town.ts';
+import { houseProgress } from '../../src/core/houses.ts';
+import { Town, type Building, type Mode } from '../../src/core/town.ts';
 import { foodBalance } from './fixtures/food-balance.ts';
-import { assertRules, budgetTown, buildTown, run, twoNetworkTown, use } from './lib/towns.ts';
+import { assertRules, budgetTown, buildTown, marketStreet, run, twoNetworkTown, use } from './lib/towns.ts';
 
 // Rerun with UPDATE_FIXTURES=1 to record the sample again after a deliberate change to the economy.
 const FIXTURE = new URL('fixtures/two-networks.json', import.meta.url);
 
 const now = (town: Town) => figuresNow(town.world.buildings, town.sim.compCount, town.sim.stats.roads, town.sim.stats.bridges, town);
+
+function taxStreet(mode: Mode = 'budget') {
+  const street = marketStreet(mode), { town, x, y, to } = street;
+  to(6);
+  assert.ok(use(town, 'townhall', x + 3, y - 1));
+  assert.ok(!town.setTaxRate('high'), 'no staff yet');
+  assert.ok(use(town, 'machine_shop', x + 6, y));
+  town.sim.step();
+  town.sim.refresh();
+  return { ...street, hall: town.world.buildingAt(x + 3, y - 1) as Building };
+}
+
+test('tax choices quote the same House levels and payroll, not operating fees, and trade income for happiness', () => {
+  const { town, ledger, west, east, to } = taxStreet();
+  const f = town.sim.figures, save = town.toSave(), options = taxChoices(f);
+  assert.equal(west.house!.level, 2);
+  assert.equal(f.residentTaxes, west.occ * 2.5 + east.occ * 2);
+  assert.ok(f.operatingIncome > 0);
+  assert.deepEqual(options.map(o => [o.rate, o.percent, Math.sign(o.happiness)]),
+    [['low', 80, 1], ['normal', 100, 0], ['high', 120, -1]]);
+  assert.deepEqual(town.toSave(), save);
+  const mood: number[] = [];
+  for (const o of options) {
+    const copy = new Town({ settings: town.settings });
+    copy.fromSave(save);
+    copy.setTaxRate(o.rate);
+    const q = copy.sim.figures;
+    assert.deepEqual([q.residentTaxes, q.workerTaxes, q.operatingIncome, q.upkeep],
+      [f.residentTaxes * o.percent / 100, f.workers * 1.5 * o.percent / 100, f.operatingIncome, f.upkeep]);
+    assert.equal(q.income, o.income);
+    assert.equal(o.net, q.income - q.upkeep);
+    assert.equal(houseProgress(copy, copy.world.buildings.get(west.id))?.next?.taxPerResident, 3 * o.percent / 100);
+    assert.deepEqual(copy.sim.figures, now(copy));
+    copy.sim.step();
+    mood.push(copy.world.buildings.get(west.id).happy);
+  }
+  assert.ok(mood[0] > mood[1] && mood[1] > mood[2]);
+  assert.ok(town.setTaxRate('high'));
+  assert.deepEqual(town.toSave(), { ...save, taxRate: 'high' });
+  assert.ok(!town.setTaxRate('high'));
+  const before = town.funds;
+  to(7);
+  assert.equal(town.funds - before, town.sim.figures.income - town.sim.figures.upkeep);
+  assert.equal(town.funds - before, ledger.months.at(-1)!.net);
+  assert.equal(town.taxRate, 'high');
+});
+
+test('only a working Budget Hall can keep a rate, including across fire, road edits, Undo and listener saves', () => {
+  const { town, x, y, hall } = taxStreet();
+  assert.ok(town.setTaxRate('low'));
+  const saved = town.toSave(), copy = new Town();
+  copy.fromSave(saved);
+  assert.deepEqual(copy.toSave(), saved);
+  for (const taxRate of [0, null, 'normal', 'other']) {
+    assert.throws(() => copy.fromSave({ ...saved, taxRate }), { kind: 'damaged' });
+  }
+  const { street, culture, cityHistory, ...old } = saved;
+  assert.throws(() => copy.fromSave({ ...old, v: 5 }), { kind: 'damaged' });
+  assert.deepEqual(copy.toSave(), saved);
+  town.settings.fires = true;
+  town.fires.ignite(hall);
+  assert.equal(town.taxRate, 'normal');
+  assert.ok(!town.setTaxRate('low'));
+  town.fires.putOut(hall);
+  assert.ok(town.setTaxRate('high'));
+  const stop = town.on(e => { if (e.type === 'burstTile') copy.fromSave(town.toSave()); });
+  assert.ok(use(town, 'bulldoze', x + 3, y + 1, x + 4, y + 1));
+  stop();
+  assert.deepEqual(copy.toSave(), town.toSave());
+  assert.equal(town.sim.operations.get(hall.id)?.state, 'closed');
+  assert.deepEqual(taxChoices(town.sim.figures), []);
+  assert.ok(town.undo());
+  assert.equal(town.taxRate, 'normal');
+  assert.ok(town.setTaxRate('low'));
+  assert.ok(town.demolish(hall.id) && town.undo());
+  assert.equal(town.taxRate, 'normal');
+  const sandbox = taxStreet('sandbox').town;
+  assert.ok(!sandbox.setTaxRate('high'));
+  assert.deepEqual(taxChoices(sandbox.sim.figures), []);
+  assert.throws(() => copy.fromSave({ ...sandbox.toSave(), taxRate: 'high' }), { kind: 'damaged' });
+});
 
 // The market part of the figures: all but the workers and the bill.
 function market(f: TownFigures) {
