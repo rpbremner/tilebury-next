@@ -61,7 +61,9 @@ export interface Change {
 // Follow the same buildings through edits. A move, demolition, road
 // renumbering or unavailable reading is not evidence that a problem cleared.
 function compare(before: HomeReading[], after: HomeReading[]): Change[] {
-  const previous = new Map(before.map(h => [h.id, h]));
+  if (!before.length || !after.length) return [];
+  const previous = new Map<number, HomeReading>();
+  for (const h of before) previous.set(h.id, h);
   const changes = new Map<string, Change>();
   function add(h: HomeReading, kind: Change['kind'], improved: boolean) {
     const key = `${kind}:${h.area}:${improved}`;
@@ -98,7 +100,8 @@ interface Progress extends StreetHistory {
 type Home = Building & { roads: number[] };
 
 function startYear(town: Town, sinceMonth: number | null): YearOutcomes {
-  return { year: town.year, sinceMonth, firesObserved: town.settings.fires, burned: 0, livedThere: 0,
+  // A setting at midnight isn't an observation of the coming year.
+  return { year: town.year, sinceMonth, firesObserved: false, burned: 0, livedThere: 0,
     lastFire: null, losses: 0, lossesByArea: {}, levelsGained: 0, levelsLost: 0 };
 }
 
@@ -135,6 +138,7 @@ class CityHistory {
   private tick = 0;
   private started = 0;
   private observations = 0;
+  private recorded = false;
   private progress = new Map<number, Progress>();
   private readonly homes: Home[] = [];
   private readonly readings: Progress[] = [];
@@ -147,6 +151,7 @@ class CityHistory {
     this.town = town;
     town.on(event => {
       if (event.type !== 'burned' || BUILDINGS[event.building.type].kind !== 'res') return;
+      this.recorded = true;
       this.year.firesObserved = true;
       this.year.burned++;
       this.year.livedThere += event.building.occ;
@@ -188,7 +193,8 @@ class CityHistory {
     const { sim } = this.town, tick = sim.tick;
     if (tick === this.tick) return;
     const traffic = sim.maps!.traffic;
-    this.year.firesObserved ||= this.town.settings.fires;
+    this.recorded = true;
+    if (this.town.settings.fires) this.year.firesObserved = true;
     this.observations++;
     for (let i = 0; i < this.homes.length; i++) {
       const b = this.homes[i], p = this.readings[i];
@@ -228,19 +234,26 @@ class CityHistory {
       p.smokeMonths = town.sim.maps!.poll[town.sim.centre(b)] > 0 ? p.smokeMonths + 1 : 0;
     }
     this.observations = 0;
-    const current = readResidents(town, this.progress);
-    const { homes, residents, locks } = current, f = close.figures, budget = close.mode === 'budget';
-    const count = (test: (h: HomeReading) => boolean) => homes.reduce((n, h) => n + (test(h) ? h.residents : 0), 0);
+    const { homes, residents, locks } = readResidents(town, this.progress);
+    const f = close.figures, budget = close.mode === 'budget';
+    let smoke = 0, parks = 0, shops = 0, highCrime = 0, noFireCover = 0, noRoad = 0;
+    let oftenJammed: number | null = null;
+    for (const h of homes) {
+      if (h.smoke > 0) smoke += h.residents;
+      if (h.park) parks += h.residents;
+      if (h.shop) shops += h.residents;
+      if (h.highCrime) highCrime += h.residents;
+      if (h.noFireCover) noFireCover += h.residents;
+      if (h.network < 0) noRoad += h.residents;
+      if (h.oftenJammed !== null) oftenJammed = (oftenJammed ?? 0) + (h.oftenJammed ? h.residents : 0);
+    }
     this.months.push({
       year: close.year, month: close.month, pop: f.pop, cap: f.cap, happy: town.sim.stats.happy,
       funds: budget ? town.funds : null, income: budget ? f.income : null,
       upkeep: budget ? f.upkeep : null, net: budget ? close.net : null,
       homes: homes.length, residents, withoutWork: f.labor ? Math.round(f.labor * f.unemp) : null,
-      smoke: locks.smoke ? null : count(h => h.smoke > 0), parks: locks.parks ? null : count(h => h.park),
-      shops: locks.shops ? null : count(h => h.shop), highCrime: count(h => h.highCrime),
-      noFireCover: town.settings.fires && !locks.fire ? count(h => !!h.noFireCover) : null,
-      noRoad: count(h => h.network < 0),
-      oftenJammed: homes.some(h => h.jamShare !== null) ? count(h => !!h.oftenJammed) : null,
+      smoke: locks.smoke ? null : smoke, parks: locks.parks ? null : parks, shops: locks.shops ? null : shops,
+      highCrime, noFireCover: town.settings.fires && !locks.fire ? noFireCover : null, noRoad, oftenJammed,
       closedYear: town.year !== this.year.year ? this.year : null,
     });
     if (this.months.length > KEEP_MONTHS) this.months.shift();
@@ -257,7 +270,7 @@ class CityHistory {
   }
 
   get hasRecords(): boolean {
-    return this.tick !== this.started || this.year.burned > 0;
+    return this.recorded;
   }
 
   snapshot(): CityHistoryData {
@@ -282,11 +295,12 @@ class CityHistory {
     }
     const data = checked && structuredClone(checked);
     this.world = town.world;
+    this.recorded = !!data;
     this.tick = data?.sampledThrough ?? town.sim.tick;
     this.started = data?.started ?? this.tick;
     this.observations = data?.observations ?? 0;
     this.progress = new Map(data?.homes);
-    this.months = data?.months ?? [];
+    this.months = data?.months.slice(-KEEP_MONTHS) ?? [];
     this.year = data?.year ?? startYear(town, this.tick % (12 * TICKS_PER_MONTH) ? town.month : null);
     this.homes.length = this.readings.length = 0;
     this.refreshHomes();

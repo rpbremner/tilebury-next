@@ -209,8 +209,12 @@ test('legacy v2-v5 have no inherited exposures, events or Culture, even on an es
     assert.equal(t.sim.tick, old.tick);
     assert.equal(t.funds, old.funds);
     assert.deepEqual(t.rng.toSave(), old.rng);
+    assert.equal(t.toSave().cityHistory, undefined);
     advance(t, TICKS_PER_MONTH);
     assert.equal(t.street.blocks[0].homes[0].since, 9);
+    const readings = t.toSave().cityHistory!;
+    assert.equal(readings.started, old.tick);
+    assert.deepEqual(readings.months.map(m => m.month), [8]);
   }
 });
 
@@ -237,7 +241,10 @@ test('strict v6 refuses broken history and unknown facts before replacing a city
     assert.throws(() => copy.fromSave(bad), { kind: 'damaged' });
     assert.deepEqual(copy.toSave(), saved);
   }
-  for (const [kind, data] of [['damaged', { ...saved, street: {} }], ['newer', { ...saved, v: SAVE_VERSION + 1 }]] as const) {
+  for (const [kind, data] of [
+    ['damaged', { ...saved, street: {} }], ['damaged', { ...saved, cityHistory: {} }],
+    ['newer', { ...saved, v: SAVE_VERSION + 1, cityHistory: {} }],
+  ] as const) {
     const raw = JSON.stringify(data), store = new Map([[SAVE_KEY, raw]]);
     const slot = new SaveSlot({
       getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k),

@@ -159,6 +159,9 @@ test('after twelve bad closes a House loses one level, not its identity, and res
   run(copy, ledger, SIM_STEP, 1, () => ledger.months.length === 1);
   const b = copy.world.buildingAt(east.x, east.y);
   assert.deepEqual([b.id, b.occ, b.house], [east.id, 9, { level: 2, goodMonths: 0, badMonths: 0 }]);
+  const history = copy.toSave().cityHistory!;
+  assert.equal(history.year.levelsLost, 1);
+  assert.equal(history.homes.find(([id]) => id === east.id)![1].occupants, 9);
   assert.equal(copy.sim.figures.cap, 21);
   assert.equal(copy.sim.trips.total, copy.sim.figures.pop);
 });

@@ -27,6 +27,7 @@ test('v5 Meadowbank keeps the April receipt and settles its pending June trade e
   assert.deepEqual(town.news.items, [newsEvent.item]);
   assert.deepEqual(town.rng.toSave(), save.rng);
   assert.deepEqual(town.toSave(), checkSave(save).saved);
+  assert.equal(town.toSave().cityHistory, undefined);
   assert.deepEqual(town.sim.figures.food, { local: 180, imports: 0, surplus: 140 });
   assert.deepEqual([town.month, town.sim.tick, town.simAcc], [5, 95, SIM_STEP / 2]);
   assertRules(town, ledger, 'reopened in June');
@@ -48,6 +49,11 @@ test('v5 Meadowbank keeps the April receipt and settles its pending June trade e
   assert.deepEqual(ledger.events.filter(e => e.type === 'flock').map(e => e.trip.tradeNumber), [2]);
 
   const settled = town.toSave(), count = ledger.events.length;
+  const history = settled.cityHistory!;
+  assert.deepEqual([history.started, history.year.sinceMonth, history.months.length], [95, 5, 1]);
+  assert.deepEqual([history.months[0].month, history.months[0].net, history.months[0].oftenJammed],
+    [5, ledger.months[0].net, null], 'one observed tick is not a traffic history');
+  assert.equal(history.homes[0][1].jamShare, null);
   town.fromSave(JSON.parse(JSON.stringify(settled)));
   town.endMonth(999);
   assert.deepEqual(town.toSave(), settled);
@@ -60,12 +66,14 @@ test('v5 Meadowbank keeps the April receipt and settles its pending June trade e
   assert.deepEqual(plot().tradeHistory, [...barn.receipts, { ...june, tradeNumber: 3, month: 7 }]);
   assert.equal(town.sim.figures.food.local, 0);
   const mill = town.toSave();
+  assert.deepEqual(mill.cityHistory!.months.map(m => m.month), [5, 6, 7]);
+  assert.notEqual(mill.cityHistory!.homes[0][1].jamShare, null);
   town.fromSave(mill);
   assert.deepEqual(town.toSave(), mill);
   assert.equal(ledger.events.filter(e => e.type === 'news' && e.item.kind === 'transformation').length, 1);
 });
 
-test('v5 young Sheep and already mature Livestock keep their identity without a maturity draw', t => {
+test('v5 Sheep and mature Livestock, and both immature v4/v5 Livestock stages, keep their identity', t => {
   // Saved before removing the Sheep tool, at ticks 16 and 32 on the identical Meadowbank
   // map. Keep the original building rows and reuse the frozen terrain and roads.
   const base = archived();
@@ -101,17 +109,37 @@ test('v5 young Sheep and already mature Livestock keep their identity without a 
     assert.deepEqual(town.news.items, save === young ? [newsEvent.item] : []);
     assert.equal(town.sim.figures.food.local, 180);
   }
-  const mixed = structuredClone(young);
-  mixed.world.buildings[0].type = BT.LIVESTOCK_FARM_3;
-  const town = new Town({ settings: { fires: false, dayNight: true } });
-  town.fromSave(mixed);
-  const growing = town.toSave();
-  assert.equal(growing.world.buildings[0].farm?.legacyHerd, true);
-  assert.equal(mixed.world.buildings[0].farm?.legacyHerd, undefined);
-  town.fromSave(growing);
-  for (let i = 0; i < 3 * TICKS_PER_MONTH; i++) town.update(SIM_STEP, 1);
-  const original = town.world.buildings.get(farm.id);
-  assert.equal(original.type, BT.LIVESTOCK_FARM_3);
-  assert.deepEqual(original.farm, { stage: 2, tradeIn: 0, receipts: [] });
+  for (const v of [4, 5]) for (const stage of [0, 1] as const) {
+    const mixed = { ...structuredClone(young), v };
+    const row = mixed.world.buildings[0];
+    row.type = BT.LIVESTOCK_FARM_3;
+    row.farm = { stage, tradeIn: 0, receipts: [] };
+    const town = new Town({ settings: { fires: false, dayNight: true } });
+    town.fromSave(mixed);
+    assert.equal(row.farm.legacyHerd, undefined);
+    if (!stage) for (let i = 0; i < TICKS_PER_MONTH; i++) town.update(SIM_STEP, 1);
+    assert.ok(town.demolish(farm.id) && town.undo());
+    const growing = town.toSave();
+    assert.deepEqual(growing.world.buildings[0].farm, { ...row.farm, stage: 1, legacyHerd: true });
+    town.fromSave(growing);
+    for (let i = 0; i < 3 * TICKS_PER_MONTH; i++) town.update(SIM_STEP, 1);
+    const original = town.world.buildings.get(farm.id);
+    assert.equal(original.type, BT.LIVESTOCK_FARM_3);
+    assert.deepEqual(original.farm, { stage: 2, tradeIn: 0, receipts: [] });
+    const after = town.toSave();
+    town.fromSave(after);
+    assert.deepEqual(town.toSave(), after);
+    Object.assign(row.farm, { legacyHerd: true });
+    assert.throws(() => town.fromSave(mixed), { kind: 'damaged' }, 'not a pre-v6 field');
+    const bad = structuredClone(growing);
+    bad.world.buildings[0].type = BT.SHEEP_FARM_3;
+    assert.throws(() => town.fromSave(bad), { kind: 'damaged' });
+    Object.assign(growing.world.buildings[0].farm!, { legacyHerd: false });
+    assert.throws(() => town.fromSave(growing), { kind: 'damaged' });
+    const matureHerd = structuredClone(after);
+    Object.assign(matureHerd.world.buildings[0].farm!, { legacyHerd: true });
+    assert.throws(() => town.fromSave(matureHerd), { kind: 'damaged' });
+    assert.deepEqual(town.toSave(), after);
+  }
   assert.equal(herd.mock.callCount(), 0);
 });

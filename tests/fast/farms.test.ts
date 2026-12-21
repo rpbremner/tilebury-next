@@ -297,10 +297,15 @@ test('a House and a sheep trade settle together before the first listener can sa
     saved = true;
     assert.equal(copy.world.buildings.get(house.id).house.level, 2);
     assert.equal(copy.world.buildings.get(farm.id).farm.receipts.length, 2);
+    const history = copy.toSave().cityHistory!;
+    assert.equal(history.year.levelsGained, 1);
+    assert.deepEqual([history.months.length, history.months.at(-1)!.funds, history.observations], [6, copy.funds, 0]);
+    town.endMonth(999);
   });
   to(6 * TICKS_PER_MONTH);
   assert.ok(saved);
   copy.endMonth(999);
+  assert.deepEqual(copy.toSave().cityHistory, town.toSave().cityHistory);
   assert.deepEqual(copy.toSave().world, town.toSave().world);
   assert.equal(copy.funds, town.funds);
 });
