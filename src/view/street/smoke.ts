@@ -1,15 +1,18 @@
 /* The drifting smoke over the homes a factory actually reaches: the playtest's parcels with the
    smaller billows of bdefad7 (scripts/factory-row/smoke.js). Each exposed roof gets a thin stream
    of parcels from the stack that rises, swings with the wind and settles over that roof, denser
-   where the town's pollution map says the home gets more. Shortly after the truck tips a load of
-   forms, the parcels leaving the stack are the mustard cloud; then the furnace dies back to a wisp
-   before the ordinary plume returns.
+   where the town's pollution map says the home gets more. Just after the truck tips a load of
+   forms, the parcels leaving the stack for a moment (MUSTARD_SECONDS) are mustard: a brief puff,
+   no bigger or thicker than the smoke, that thins as it spreads over the roofs. Then the furnace
+   dies back to a wisp before the ordinary plume returns.
 
    Positions come only from the arguments: town time, seconds since the tip and since the smoke
    began. Nothing is random and nothing goes back to the town. */
 import { lerp, smoothstep } from '../../core/util.js';
 
 export const WIND = 0.86;   // tiles a second
+// Seconds after the tip during which the parcels leaving the stack are mustard.
+export const MUSTARD_SECONDS = 1.5;
 
 // An exposed home's roof: where the smoke settles and how much of the town's pollution reaches it
 // (scripts/factory-row/exposure.ts reads it from sim.maps.poll; poll is 0-1).
@@ -41,15 +44,15 @@ export function samplePlume(plume: Plume, time: number, sinceTip: number, age: n
       const born = time - travel, wave = 1.7 * born + 13.7 * i;
       const side = (0.13 * Math.sin(wave) + 0.1 * Math.sin(time * 0.88 + 5 * u)) * Math.sin(Math.PI * u);
       const emission = sinceTip - travel;
-      const mustard = sinceTip >= 0 && emission >= 0 && emission < 5;
+      const mustard = sinceTip >= 0 && emission >= 0 && emission < MUSTARD_SECONDS;
       const density = (0.54 + 0.46 * roof.poll) * (1 - smoothstep(0.84, 1, u)) * thin;
-      const lull = sinceTip >= 0 ? smoothstep(5, 7.5, emission) * (1 - smoothstep(22, 27, emission)) : 0;
+      const lull = sinceTip >= 0 ? smoothstep(MUSTARD_SECONDS, MUSTARD_SECONDS + 2.5, emission) * (1 - smoothstep(22, 27, emission)) : 0;
       const puff = out[k] ??= { x: 0, y: 0, z: 0, radius: 0, alpha: 0, mustard: false };
       puff.x = plume.x + u * dx - dy / distance * side;
       puff.y = plume.y + u * dy + dx / distance * side;
       puff.z = lerp(plume.z, roof.z + 0.23, smoothstep(0.08, 0.99, u)) + Math.sin(u * Math.PI) * (0.52 + 0.18 * Math.sin(wave + 1.8 * u));
-      puff.radius = (0.115 + 0.35 * Math.sqrt(u)) * (1 + 0.19 * Math.cos(wave)) * (mustard ? 1.16 : 1);
-      puff.alpha = Math.min(1, (mustard ? 1.86 : 0.91 - 0.63 * lull) * density);
+      puff.radius = (0.115 + 0.35 * Math.sqrt(u)) * (1 + 0.19 * Math.cos(wave));
+      puff.alpha = Math.min(1, (mustard ? 0.85 * (1 - 0.6 * smoothstep(0.25, 0.9, u)) : 0.91 - 0.63 * lull) * density);
       puff.mustard = mustard;
       k++;
     }
