@@ -1,9 +1,8 @@
 /* The numbers of the street art's looks (src/core/look.ts): the people of Factory Row and of a riot,
    the dump truck, the flying forms, the clothesline, the drifting billows and the riot's props.
 
-   Every street look is in family LOOK_STREET, which docs/status.md lists as free ("Families 6 and
-   7 remain free"). look.ts makes and checks every key; this module only chooses field values.
-   Coordination owns look.ts: when it adds the family there, import the constant from it instead.
+   Every street look is in family LOOK_STREET. look.ts makes and checks every key; this module
+   only chooses field values.
 
      type     what it is: a person's role (ROLE) or a thing (THING)
      variant  person: costume (0-7) + 8 x raise step (0-3), the form or sheet lifted, or an arm
@@ -20,9 +19,9 @@
    directions: 0 up-right, 1 down-right, 2 down-left, 3 up-left. People seen going up the screen
    (views 0 and 3) show their backs. */
 import { clamp } from '../../core/util.js';
-import { lookFacing, lookLevel, lookStage, lookType, lookVariant, makeLook } from '../../core/look.ts';
+import { LOOK_STREET, lookFacing, lookLevel, lookStage, lookType, lookVariant, makeLook } from '../../core/look.ts';
 
-export const LOOK_STREET = 6;
+export { LOOK_STREET };
 
 // People. A role fixes the costume family and what the person carries.
 export const ROLE = {
@@ -66,7 +65,8 @@ export function headingFacing(heading: number): number {
 // A walker's pose from its stride (radians of the step cycle): left foot forward, together, right
 // foot forward, together. Frames 1 and 3 draw the same sprite.
 export function walkPose(stride: number): number {
-  return [0, 1, 2, 1][Math.floor(stride / (Math.PI / 2)) & 3];
+  const step = Math.floor(stride / (Math.PI / 2)) & 3;
+  return step === 3 ? 1 : step;
 }
 
 export function personLook(role: Role, costume: number, raise: number, pose: number, facing: number): number {

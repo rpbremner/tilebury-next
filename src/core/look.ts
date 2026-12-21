@@ -7,7 +7,7 @@
    A look holds, from the high bits down (26 bits):
      family   3 bits  1-7    which list the type comes from: LOOK_BUILDING (the BT ids),
                              LOOK_DECO (tree and rock values, see config.js) or LOOK_VEHICLE
-                             (VEHICLE_KINDS), LOOK_ANIMAL or LOOK_PROP
+                             (VEHICLE_KINDS), LOOK_ANIMAL, LOOK_PROP or LOOK_STREET
      type     8 bits  0-255
      variant  6 bits  0-63   art variant
      size     3 bits  1-7    footprint in tiles
@@ -30,7 +30,7 @@ import { BT, BUILDINGS } from './config.js';
 import type { HouseLevel } from './catalog.ts';
 
 export const LOOK_BUILDING = 1, LOOK_DECO = 2, LOOK_VEHICLE = 3;
-export const LOOK_ANIMAL = 4, LOOK_PROP = 5;
+export const LOOK_ANIMAL = 4, LOOK_PROP = 5, LOOK_STREET = 6;
 export const LIGHT_DAY = 0, LIGHT_DARK = 1, LIGHT_LIT = 2;
 // Vehicle types, by the kind of a car record (src/core/traffic.js).
 export const VEHICLE_KINDS = ['car', 'police', 'fire'];
