@@ -133,6 +133,8 @@ export class Input {
       if (key === 'Escape') game.ui.closeModal();
       return;
     }
+    // Let native buttons activate on Space instead of pausing the simulation.
+    if (key === ' ' && tag === 'BUTTON' && (t.matches('.rci') || t.closest('#flyout'))) return;
     // Shortcuts work everywhere except while typing. Space still toggles a focused menu switch, and
     // the arrow, Home, End and Page keys still move a focused volume slider.
     const type = tag === 'INPUT' ? t.type : '';

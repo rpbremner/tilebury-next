@@ -22,7 +22,8 @@ import { housePicture, houseStyle } from './house-pictures.ts';
 import { MUSIC_TRACKS } from './audio.js';
 import { escapeHtml, toolName } from './markup.ts';
 import { addGuideMenu, openHelp } from './guide.ts';
-import { HELP_TOPICS, WELCOME, fillGuide, keyParts } from './guide-copy.ts';
+import { CITY_STATISTICS, HELP_TOPICS, WELCOME, fillGuide, keyParts } from './guide-copy.ts';
+import { openDemand } from './city-statistics.ts';
 import { addNewsMenu, openNews, updateNewsCount } from './news-panel.ts';
 import { buildSongList, buildSongPicker, updateSongControls } from './song-list.ts';
 
@@ -103,12 +104,11 @@ function toolCardHtml(t, allUnlocked) {
 function demandHtml(group, info, tooltip) {
   const shortcuts = !tooltip && info.shortOfJobs ? ['commerce', 'industry'].map(id =>
     `<button type="button" class="advice-link" data-open="${id}">${GROUPS[id].name}</button>`).join(' ') : '';
-  return `<div class="bar-head"><b>${tooltip ? group.bar.toUpperCase() + ' &nbsp;' : ''}${group.name}</b><strong>${info.state}</strong></div>` +
-    `<div class="bar-numbers">${info.numbers}</div><div class="bar-meaning">${info.meaning}</div>` +
+  return `<div class="bar-head"><b>${tooltip ? group.bar.toUpperCase() + ' &nbsp;' : ''}${escapeHtml(group.name)}</b><strong>${escapeHtml(info.state)}</strong></div>` +
+    `<div class="bar-numbers">${escapeHtml(info.numbers)}</div><div class="bar-meaning">${escapeHtml(info.meaning)}</div>` +
     (info.advice ? `<div class="bar-advice">${escapeHtml(info.advice)}</div>` : '') +
     (shortcuts ? `<div class="job-links" role="group" aria-label="Add jobs">${shortcuts}</div>` : '') +
-    (info.split ? `<div class="bar-split">${info.split}</div>` : '') +
-    (tooltip ? `<div class="tt-cost">Click to open ${group.name}.</div>` : '');
+    (info.split ? `<div class="bar-split">${escapeHtml(info.split)}</div>` : '');
 }
 
 // A House's next level: any risk of dropping a level first, then what it needs and what would help.
@@ -222,10 +222,10 @@ export class UI {
       btn.className = 'rci';
       btn.dataset.group = g.id;
       btn.style.setProperty('--stripe', g.color);
-      btn.setAttribute('aria-expanded', 'false');
-      btn.setAttribute('aria-controls', 'flyout');
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.setAttribute('aria-controls', 'dialog');
       btn.innerHTML = `<span class="bar"><i id="rci${letter}"></i></span><b>${letter}</b>`;
-      btn.addEventListener('click', e => this.onCategory(g.id, e));
+      btn.addEventListener('click', () => openDemand(this, btn, svgIcon));
       btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') this.showDemand(g); });
       btn.addEventListener('focus', () => { if (btn.matches(':focus-visible')) this.showDemand(g); });
       btn.addEventListener('pointerleave', () => this.hideTooltip());
@@ -250,9 +250,9 @@ export class UI {
       el.style.top = d >= 0 ? (50 - pct) + '%' : '50%';
       el.dataset.neg = d < 0 ? '1' : '';
       const info = demandInfo(g.bar, figures);
-      const label = `${g.bar.toUpperCase()}, ${g.name}: ${info.state.slice(2)}. Opens ${g.name}.`;
-      btn.setAttribute('aria-label', label);
-      this.catButtons.get(g.id).setAttribute('aria-label', label);
+      btn.setAttribute('aria-label', fillGuide(CITY_STATISTICS.demand.barLabel, {
+        letter: g.bar.toUpperCase(), name: g.name, state: info.state.replace(/^[\u25b2\u25bc\u2248]\s*/, ''),
+      }));
       if (this.flyout === g.id) this.updateMenuHeader(g, info);
     }
     if (this.tipGroup) this.showDemand(this.tipGroup);
@@ -470,7 +470,6 @@ export class UI {
     this.anchor = this.flyoutAnchor();
     this.anchor.setAttribute('aria-expanded', 'true');
     this.anchor.classList.add('open');
-    this.barButtons.get(g)?.setAttribute('aria-expanded', 'true');
     this.positionFlyout();
     this.refreshFlyout();
   }
@@ -628,7 +627,6 @@ export class UI {
     const anchor = this.anchor;
     anchor.setAttribute('aria-expanded', 'false');
     anchor.classList.remove('open');
-    this.barButtons.get(this.flyout)?.setAttribute('aria-expanded', 'false');
     if (this.$('flyout').contains(document.activeElement)) anchor.focus({ preventScroll: true });
     this.flyout = null;
     document.body.classList.remove('flyout-open');
@@ -675,7 +673,7 @@ export class UI {
     this.lastPointer = e.pointerType;
     const t = e.target, menu = this.$('menu');
     if (!menu.classList.contains('hidden') && !menu.contains(t) && !this.$('btnMenu').contains(t)) this.toggleMenu(false);
-    if (this.flyout && !this.$('flyout').contains(t) && !t.closest('.cat, .rci')) this.closeFlyout();
+    if (this.flyout && !this.$('flyout').contains(t) && !t.closest('.cat')) this.closeFlyout();
   }
 
   showTip(html, btn) {
@@ -722,7 +720,7 @@ export class UI {
       if (btn.dataset.shows !== t.id) {
         btn.dataset.shows = t.id;
         btn.querySelector('.pic').innerHTML = t.building ? `<img class="thumb" alt="" src="${this.thumb(t.building)}">` : svgIcon(t.icon);
-        if (!g.bar || id === 'build') btn.setAttribute('aria-label', `${id === 'build' ? 'Build' : g.name}: ${toolName(t)}`);
+        btn.setAttribute('aria-label', `${id === 'build' ? 'Build' : g.name}: ${toolName(t)}`);
       }
     }
     this.refreshFlyout();
