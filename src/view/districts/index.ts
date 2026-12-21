@@ -42,6 +42,8 @@ import { STAGE, type DistrictArt, type DistrictKey } from './art.ts';
 import { CANNERY, CEMENT_WORKS, OPTICS_PLANT } from './industry-plants.ts';
 import { FIREWORKS_PLANT, MACHINE_SHOP } from './industry-small.ts';
 import { FREIGHT_YARD, WRECKING_YARD } from './industry-yards.ts';
+import { SPORTS_FIELD, TOWN_PLAZA, WOODLAND_PARK } from './parks.ts';
+import { PUBLIC_POOL } from './pool.ts';
 import { SHIPYARD } from './shipyard.ts';
 
 export { STAGE, defineDistrict, type DistrictArt, type DistrictFamily, type DistrictKey, type DistrictPaintOptions,
@@ -50,6 +52,7 @@ export { DistrictModel, type MassBox, type Painter } from './kit.ts';
 
 const ARTS: readonly DistrictArt[] = [
   MACHINE_SHOP, WRECKING_YARD, CANNERY, FIREWORKS_PLANT, CEMENT_WORKS, FREIGHT_YARD, SHIPYARD, OPTICS_PLANT,
+  TOWN_PLAZA, SPORTS_FIELD, WOODLAND_PARK, PUBLIC_POOL,
 ];
 
 export const DISTRICT_ART = Object.freeze(Object.fromEntries(ARTS.map((a) => [a.key, a]))) as Readonly<Record<DistrictKey, DistrictArt>>;

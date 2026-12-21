@@ -364,6 +364,13 @@ export function scatter(x: number, y: number, w: number, d: number, n: number, s
   return out;
 }
 
+// The spots clear of every part already in the model above the ground, by `pad`: people never
+// stand inside a bench, a planter or a lamp post, so their boxes never overlap.
+export function clearOf(m: DistrictModel, spots: readonly (readonly [number, number, number])[], pad = 0.03, z = 0): [number, number, number][] {
+  return spots.filter(([x, y]) => m.parts.every((q) => q.z1 <= z + 1e-6 || q.z0 >= z + 0.2 || x < q.x0 - pad || x > q.x1 + pad || y < q.y0 - pad || y > q.y1 + pad))
+    .map(([x, y, k]) => [x, y, k]);
+}
+
 // ---- Lights ----------------------------------------------------------------------------------
 
 function rgba(hex: string, a: number): string {
@@ -473,10 +480,10 @@ export function umbrella(m: DistrictModel, x: number, y: number, r: number, hex:
   m.softShadow(x, y, r * 0.8, 0.3);
 }
 
-// A tree from the town's own painter, sorted by a box round its trunk.
+// A tree from the town's own painter, sorted by a box round its trunk as tall as a pine's top.
 export function tree(m: DistrictModel, x: number, y: number, kind: number, s: number, salt: number, z0 = 0): void {
   const r = 0.05;
-  m.add(x - r, y - r, z0, x + r, y + r, z0 + 0.62 * s, (p) => p.tree(x, y, kind, s, salt, z0));
+  m.add(x - r, y - r, z0, x + r, y + r, z0 + 0.78 * s, (p) => p.tree(x, y, kind, s, salt, z0));
   m.softShadow(x, y, (kind === 0 ? 0.13 : 0.16) * s, 0.75 * s);
 }
 
