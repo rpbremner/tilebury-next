@@ -1,12 +1,11 @@
 /* DOM interface: HUD, toolbar with category flyouts, data views and their legend, menu,
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
-import { BRIDGE_COST, BRIDGE_UPKEEP, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, ROAD_UPKEEP, START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
+import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
 import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES } from '../core/catalog.ts';
 import { hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { houseProgress } from '../core/houses.ts';
-import { headline } from '../core/news.ts';
 import { tradeItem } from '../core/trade-items.ts';
 import { buildingIcon } from '../view/sprites.js';
 import { farmTypeIcon } from '../view/farms/farm-driver.ts';
@@ -16,9 +15,13 @@ import { barn, dateOf, tradeNotice } from './farm-reports.ts';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
 import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
 import { happinessChips, jobShortfall, localNote, networkText, taxText } from './inspector.ts';
-import { houseHelp, houseView } from './house-inspector.ts';
+import { houseView } from './house-inspector.ts';
 import { housePicture, houseStyle } from './house-pictures.ts';
 import { MUSIC_TRACKS } from './audio.js';
+import { escapeHtml, toolName } from './markup.ts';
+import { addGuideMenu, openHelp } from './guide.ts';
+import { addNewsMenu, openNews, updateNewsCount } from './news-panel.ts';
+import { buildSongList, buildSongPicker, updateSongControls } from './song-list.ts';
 
 const ICONS = {
   cursor: '<path class="f" d="M5 3.5 18.5 11l-6 1.6 3.2 6.3-2.6 1.3-3.2-6.4L5 17.5z"/>',
@@ -72,7 +75,6 @@ const BUILD_GROUPS = TOOL_GROUPS.filter(g => g.id !== 'land');
 const BAR_GROUPS = BUILD_GROUPS.filter(g => g.bar);
 const GROUPS = Object.fromEntries(TOOL_GROUPS.map(g => [g.id, g]));
 
-function toolName(t) { return t.name || BUILDINGS[t.building].name; }
 function toolLabel(t) { return t.building ? BUILDINGS[t.building].label : t.id === 'trees' ? 'Trees' : t.name; }
 
 function toolCostText(t) {
@@ -82,10 +84,6 @@ function toolCostText(t) {
   if (t.id === 'water') return `${fmtMoney(t.cost)} per tile, plus any groundwork`;
   if (t.cost) return `${fmtMoney(t.cost)} per tile`;
   return '';
-}
-
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function toolCardHtml(t, allUnlocked) {
@@ -164,6 +162,12 @@ export class UI {
     this.applySettings();
     this.onOverlayChanged();
     document.addEventListener('pointerdown', (e) => this.onDocumentPointer(e));
+    this.$('modal').addEventListener('pointerdown', e => {
+      if (e.target !== e.currentTarget) return;
+      // Don't let the browser move focus again after restoring an explicit target.
+      if (this.dialogReturnFocus) e.preventDefault();
+      this.closeModal();
+    });
     this.$('flyout').addEventListener('keydown', e => this.onFlyoutKey(e));
     this.compact.addEventListener('change', () => {
       if (this.flyout && this.flyout !== 'data') this.openFlyout(this.flyout);
@@ -799,24 +803,24 @@ export class UI {
     if (this.game.settings.minimap) this.drawMinimap(true);
   }
 
+  /** @param {keyof typeof ICONS} icon @param {string} label @param {() => void} action */
+  addMenuItem(icon, label, action) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'menu-item';
+    b.innerHTML = svgIcon(icon) + `<span>${escapeHtml(label)}</span>`;
+    b.addEventListener('click', () => { this.toggleMenu(false); action(); });
+    this.$('menu').appendChild(b);
+    return b;
+  }
+
   buildMenu() {
     const menu = this.$('menu');
-    const items = [
-      ['news', 'News', () => this.openModal('news')],
-      ['plus', 'New city\u2026', () => this.openModal('newcity')],
-      ['save', 'Save now', () => this.game.saveNow()],
-      ['camera', 'Screenshot', () => this.game.screenshot()],
-      ['help', 'How to play', () => this.openModal('help')],
-    ];
-    for (const [ic, label, fn] of items) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'menu-item';
-      b.innerHTML = svgIcon(ic) + `<span>${label}</span>`;
-      if (ic === 'news') b.insertAdjacentHTML('beforeend', '<span id="newsCount"></span>');
-      b.addEventListener('click', () => { this.toggleMenu(false); fn(); });
-      menu.appendChild(b);
-    }
+    addNewsMenu(this);
+    this.addMenuItem('plus', 'New city\u2026', () => this.openModal('newcity'));
+    this.addMenuItem('save', 'Save now', () => this.game.saveNow());
+    this.addMenuItem('camera', 'Screenshot', () => this.game.screenshot());
+    addGuideMenu(this);
     menu.appendChild(Object.assign(document.createElement('div'), { className: 'menu-sep' }));
     const toggles = [['grid', 'Grid lines (G)'], ['dayNight', 'Day & night cycle'], ['fires', 'Fires'], ['sound', 'Sound effects', 'sfxLevel'], ['music', 'Music (M)', 'musicLevel'], ['minimap', 'Minimap']];
     for (const [key, label, volume] of toggles) {
@@ -827,8 +831,8 @@ export class UI {
       menu.appendChild(l);
       if (volume) menu.appendChild(this.buildVolume(volume, key, key === 'sound' ? 'Sound effects volume' : 'Music volume'));
       if (key === 'music') {
-        menu.appendChild(this.buildSongPicker());
-        menu.appendChild(this.buildSongList());
+        menu.appendChild(buildSongPicker(this.game.music, svgIcon));
+        menu.appendChild(buildSongList(this.game.music));
       }
     }
   }
@@ -851,58 +855,8 @@ export class UI {
     return row;
   }
 
-  // The current song, with buttons to step through the others.
-  buildSongPicker() {
-    const row = document.createElement('div');
-    row.className = 'menu-song';
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', 'Song');
-    row.innerHTML = `<button type="button" class="icon-btn" data-step="-1" title="Previous song" aria-label="Previous song">${svgIcon('chevl')}</button>` +
-      `<span class="song">${svgIcon('note')}<span class="song-name" aria-live="polite"></span></span>` +
-      `<button type="button" class="icon-btn" data-step="1" title="Next song" aria-label="Next song">${svgIcon('chevr')}</button>`;
-    const music = this.game.music;
-    for (const b of row.querySelectorAll('button')) b.addEventListener('click', () => music.select(music.next(Number(b.dataset.step))));
-    return row;
-  }
-
-  buildSongList() {
-    const list = document.createElement('details');
-    list.id = 'songList';
-    list.innerHTML = '<summary></summary><p id="songHint"></p>';
-    list.addEventListener('keydown', e => {
-      if (e.key === ' ') e.stopPropagation(); // Activate the control rather than pausing the town.
-    });
-    for (const [i, song] of MUSIC_TRACKS.entries()) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'menu-item';
-      button.innerHTML = `<span class="song-icon"></span><span>${escapeHtml(song.name)}<small>${escapeHtml(song.genre)}</small></span>`;
-      button.addEventListener('click', () => this.game.music.select(i));
-      list.appendChild(button);
-    }
-    return list;
-  }
-
   onMusicChanged() {
-    const row = this.$('menu').querySelector('.menu-song'), on = !!this.game.settings.music;
-    const music = this.game.music;
-    this.setText('song', row.querySelector('.song-name'), music.name);
-    row.title = `Song ${music.playlist.indexOf(music.track) + 1} of ${music.playlist.length}`;
-    row.classList.toggle('off', !on);
-    for (const b of row.querySelectorAll('button')) b.disabled = !on;
-    const list = this.$('songList'), hint = this.$('songHint');
-    const next = MUSIC_TRACKS.find((_, i) => music.lock(i));
-    list.querySelector('summary').textContent = `Songs: ${music.playlist.length} of ${MUSIC_TRACKS.length} unlocked`;
-    hint.hidden = !next;
-    hint.textContent = next ? `Next: ${next.name}. ${next.unlock}` : '';
-    list.querySelectorAll('button').forEach((button, i) => {
-      const song = MUSIC_TRACKS[i], lock = music.lock(i), current = i === music.track;
-      button.disabled = !on || !!lock;
-      button.title = lock;
-      button.setAttribute('aria-current', String(current));
-      button.setAttribute('aria-label', `${song.name}, ${song.genre}${lock ? ', locked' : ''}`);
-      button.querySelector('.song-icon').innerHTML = svgIcon(lock ? 'lock' : current ? 'note' : 'play');
-    });
+    updateSongControls(this, svgIcon);
   }
 
   toggleMenu(force) {
@@ -1137,7 +1091,6 @@ export class UI {
   // ---- Minimap ---------------------------------------------------------
 
   setupMinimap() {
-    this.$('modal').addEventListener('pointerdown', (e) => { if (e.target === this.$('modal')) this.closeModal(); });
     const mm = this.$('minimap');
     this.mmW = 200; this.mmH = 112;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -1227,64 +1180,56 @@ export class UI {
   // ---- Dialogs -----------------------------------------------------------
 
   updateNewsCount() {
-    const { items, readThrough } = this.game.town.news;
-    const count = items.filter(item => item.id > readThrough).length;
-    this.$('newsCount').textContent = count ? `${count} new` : '';
-  }
-
-  showNews(dlg) {
-    const game = this.game, log = game.town.news;
-    this.clearFarmNotices();
-    dlg.innerHTML = `<div class="news-header"><h2>News</h2><button type="button" data-act="close">Close</button></div>` +
-      (log.items.length ? '<ol class="news-list"></ol>' : '<p class="muted">No news yet. Check back for milestones, fire reports and sheep trades.</p>');
-    const list = dlg.querySelector('ol');
-    for (let i = log.items.length - 1; i >= 0; i--) {
-      const item = log.items[i], row = document.createElement('li');
-      const fresh = item.id > log.readThrough ? ' <b>New</b>' : '';
-      row.innerHTML = `<div><small>${MONTH_NAMES[item.month]} ${item.year}${fresh}</small>` +
-        `<span id="story-${item.id}">${escapeHtml(headline(item, game.cityName))}</span></div>`;
-      if (item.x !== undefined) {
-        const jump = document.createElement('button');
-        jump.type = 'button';
-        jump.textContent = 'Show on map';
-        jump.setAttribute('aria-describedby', `story-${item.id}`);
-        jump.addEventListener('click', () => {
-          this.closeModal();
-          game.jumpToNews(item);
-        });
-        row.appendChild(jump);
-      }
-      list.appendChild(row);
-    }
-    if (log.readThrough < log.next - 1) {
-      log.readThrough = log.next - 1;
-      game.markUnsaved();
-      this.updateNewsCount();
-    }
+    updateNewsCount(this);
   }
 
   openModal(kind) {
+    if (kind === 'help') return openHelp(this);
+    if (kind === 'news') return openNews(this);
+    this.openContentDialog(kind, dlg => {
+      if (kind === 'welcome') dlg.innerHTML = this.welcomeHtml();
+      else if (kind === 'kept') dlg.innerHTML = this.keptHtml();
+      else if (kind === 'newcity') {
+        dlg.innerHTML = this.newCityHtml();
+        this.bindNewCity(dlg);
+      }
+    });
+  }
+
+  /**
+   * Mount into the empty dialog and optionally return its initial focus target.
+   * Without one, keep the usual primary button or first button focus.
+   * @param {string} kind
+   * @param {(dialog: HTMLElement) => HTMLElement | null | void} mount
+   * @param {HTMLElement | null} [returnFocus]
+   */
+  openContentDialog(kind, mount, returnFocus = null) {
     this.closePopups();
     const modal = this.$('modal'), dlg = this.$('dialog');
     this.game.modalOpen = true;
     this.game.cancelDrag();
-    if (kind === 'welcome') dlg.innerHTML = this.welcomeHtml();
-    else if (kind === 'kept') dlg.innerHTML = this.keptHtml();
-    else if (kind === 'help') dlg.innerHTML = this.helpHtml();
-    else if (kind === 'news') this.showNews(dlg);
-    else if (kind === 'newcity') dlg.innerHTML = this.newCityHtml();
+    this.dialogReturnFocus = returnFocus;
+    dlg.replaceChildren();
     dlg.dataset.kind = kind;
+    const initial = mount(dlg);
     modal.classList.remove('hidden');
     dlg.querySelectorAll('[data-act="close"]').forEach(b => b.addEventListener('click', () => this.closeModal()));
-    if (kind === 'newcity') this.bindNewCity(dlg);
+    if (initial instanceof HTMLElement && dlg.contains(initial)) {
+      dlg.scrollTop = 0;
+      initial.focus();
+      if (document.activeElement === initial) return;
+    }
     const focusable = dlg.querySelector('.primary') || dlg.querySelector('button');
     if (focusable) focusable.focus();
   }
 
   closeModal() {
-    this.$('modal').classList.add('hidden');
+    const modal = this.$('modal');
+    const target = this.dialogReturnFocus ?? (this.$('dialog').dataset.kind === 'news' ? this.$('btnMenu') : null);
+    this.dialogReturnFocus = null;
+    modal.classList.add('hidden');
     this.game.modalOpen = false;
-    if (this.$('dialog').dataset.kind === 'news') this.$('btnMenu').focus({ preventScroll: true });
+    if (target instanceof HTMLElement && target.isConnected && !modal.contains(target)) target.focus({ preventScroll: true });
     if (this.game.settings.sound) this.game.sfx.ensure();
   }
 
@@ -1317,52 +1262,6 @@ export class UI {
       <h2>${escapeHtml(title)}</h2>
       <p>${escapeHtml(text)}</p>
       <div class="actions"><button type="button" class="primary" data-act="close">Play anyway</button></div>`;
-  }
-
-  helpHtml() {
-    const row = (t) => {
-      const card = t.building && buildingCard(BUILDINGS[t.building]);
-      const detail = card ? `<b>${escapeHtml(card.facts)}</b><br>${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep} \u00b7 ${card.pollution}<br>${escapeHtml(card.does)}`
-        : escapeHtml(landscapeHint(t.id, t.hint));
-      return `<tr><td>${escapeHtml(toolName(t))}</td><td>${t.key ? `<kbd>${t.key}</kbd>` : ''}</td><td>${detail}</td></tr>`;
-    };
-    const groups = [['tools', 'Tools']].concat(TOOL_GROUPS.map(g => [g.id, g.name]));
-    const toolRows = groups.map(([id, title]) => `<tr class="grp"><td colspan="3">${escapeHtml(title)}</td></tr>` +
-      TOOLS.filter(t => t.group === id).map(row).join('')).join('');
-    return `
-      <h2>How to play</h2>
-      <table class="keys">
-        <tr><td>Move the map</td><td colspan="2">Drag with the Select tool, right- or middle-drag, or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / arrow keys</td></tr>
-        <tr><td>Zoom</td><td colspan="2">Mouse wheel, pinch, or <kbd>+</kbd> <kbd>\u2212</kbd></td></tr>
-        <tr><td>Turn the view</td><td colspan="2"><kbd>Q</kbd> <kbd>E</kbd>, or the arrow buttons at the top</td></tr>
-        <tr><td>Build</td><td colspan="2">Pick a tool, then click or drag on the map. On touch, tap a building to read its card, then tap the map once to close the menu and again to build. Right-click or <kbd>Esc</kbd> cancels.</td></tr>
-        <tr><td>Data views</td><td colspan="2"><kbd>V</kbd> steps through traffic, crime, police and fire cover, and happiness</td></tr>
-        <tr><td>Undo / redo</td><td colspan="2"><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> or <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd></td></tr>
-        <tr><td>Pause</td><td colspan="2"><kbd>Space</kbd></td></tr>
-        <tr><td>Grid lines</td><td colspan="2"><kbd>G</kbd></td></tr>
-        <tr><td>Music</td><td colspan="2"><kbd>M</kbd> turns it on or off. Change songs and set the volumes in the menu</td></tr>
-        <tr><td>News</td><td colspan="2">Open News in the menu to read recent reports. Choose Show on map to visit the site.</td></tr>
-        <tr><td>Demolish selected</td><td colspan="2"><kbd>Delete</kbd> or <kbd>Backspace</kbd></td></tr>
-        <tr><td>Help</td><td colspan="2"><kbd>H</kbd> or <kbd>?</kbd></td></tr>
-      </table>
-      <h3>Demand bars</h3>
-      <p>Click a bar to open its menu. Above the line means the town wants more. Below it, the bar turns red.</p>
-      <p><b>R</b> compares jobs with job seekers. Small towns get a head start. A higher bar and happier residents help homes fill up. If the bar turns red, add jobs on roads that serve homes.</p>
-      <p><b>C</b> (shops and offices) and <b>I</b> (factories) compare jobs with population. These bars are guides only.</p>
-      <p><b>Budget.</b> Monthly taxes start at ${taxText(TAX_PER_RESIDENT)} per resident and increase as Houses grow. Each worker pays ${taxText(TAX_PER_WORKER)}. Upkeep covers services, roads (${taxText(ROAD_UPKEEP)} per tile) and bridges (${taxText(BRIDGE_UPKEEP)} per tile).</p>
-      <h3>Tools</h3>
-      <table class="keys tools">${toolRows}</table>
-      <h3>How the town grows</h3>
-      <p><b>Jobs.</b> People can only work on their own road network. Select a building to check its local jobs and job seekers.</p>
-      <p><b>Houses.</b> ${escapeHtml(houseHelp())}</p>
-      <p><b>Farms.</b> Give a farm a road and workers to help it grow. Once grown, a Sheep Farm sends its flock out to trade. Select the farm to see the barn, or open News to find the latest trade. Eventually the farm becomes something else.</p>
-      <p><b>Happiness.</b> Select a home to see what helps or hurts it. The meter takes a few moments to catch up. Nearby shopping adds up to ${POINTS.shop} points and civic pride up to ${POINTS.civic}.</p>
-      <p><b>Pollution.</b> Output is measured at the source. Exposure drops with distance and adds up at each home. An exposure of 1 or more costs the maximum ${Math.abs(POINTS.poll)} happiness points.</p>
-      <p><b>Traffic.</b> Residents drive to work, shops and parks by the quickest route, busiest at the morning and evening rush. Busy roads back up, and homes on jammed streets are less happy, so give traffic more than one way through.</p>
-      <p><b>Crime</b> rises with crowding, joblessness and unhappiness. A police station cuts it nearby and sends patrols where it is worst.</p>
-      <p><b>Fires</b> break out now and then, far less often near a fire station. Engines drive from the nearest station; a fire left burning brings the building down. You can turn fires off in the menu.</p>
-      <p><b>Hills.</b> Roads follow the slope, and buildings need fairly level ground: use Raise, Lower and Level under Landscape. Your city saves automatically in this browser.</p>
-      <div class="actions"><button type="button" class="primary" data-act="close">Got it</button></div>`;
   }
 
   newCityHtml() {
