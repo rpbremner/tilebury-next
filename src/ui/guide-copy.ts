@@ -7,6 +7,7 @@
    - Concise American English, short sections, no em dashes and fictional names only.
    - Never show odds or chance meters, and never explain a surprise. An entry the player hasn't
      found or seen yet says how it comes about, not what it does on screen.
+   - Describe only what the game does today. A planned feature stays out until it ships.
    - One word per thing: call a menu, building, chip, button or data view what the game calls it.
    - Numbers and names that can change come from the game's data. A {token} is filled in by
      fillGuide() and a slot (GuideSlot) is built from the catalogs. Never type a price, radius,
@@ -194,7 +195,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'Place, cancel, undo and bulldoze.',
         keywords: ['build', 'place', 'menu', 'card', 'undo', 'redo', 'bulldoze', 'demolish', 'cancel', 'touch'],
         sections: [
-          { kind: 'text', heading: 'Place', text: 'Choose a building, then click or tap the map. Drag to place a row of small buildings, and press [Esc] or right-click to cancel.' },
+          { kind: 'text', heading: 'Place', text: 'Choose a building, then click or tap the map. Drag to fill an area with small buildings, and press [Esc] or right-click to cancel.' },
           { kind: 'text', heading: 'Read first', text: 'Point at or tap a building in its menu to read its card. On a touch screen, tap the map once to close the menu, then again to build.' },
           { kind: 'text', heading: 'Undo and clear', text: 'Undo takes back your last edit and refunds it, without turning back time. Bulldoze and Demolish are free, even in debt.' },
         ],
@@ -241,7 +242,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         sections: [
           { kind: 'text', heading: 'Filling up', text: 'Residents move in once a home has a road, and happier homes fill up more. Of all homes, only Houses grow.' },
           { kind: 'slot', heading: 'House levels', slot: 'house-levels' },
-          { kind: 'text', heading: 'What growth needs', text: 'It takes a run of good months: lived in and happy, with a working Shop or Shopping Mall nearby and enough work on its roads. Office Towers don\u2019t count as shops. The top level also needs a park, plus police and fire cover.' },
+          { kind: 'text', heading: 'What growth needs', text: 'It takes a run of good months: lived in and happy, with a working Shop or Shopping Mall nearby and enough work on its roads. Office Towers and idle shops don\u2019t count. The top level also needs a park, plus police and fire cover.' },
           { kind: 'text', heading: 'Dropping a level', text: 'After a long run of poor conditions, a House drops a level. Its inspector warns you first.' },
           { kind: 'slot', slot: 'house-rules', more: 'Exact rules' },
         ],
@@ -251,12 +252,14 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         id: 'happiness',
         title: 'Happiness',
         icon: 'happy',
-        summary: 'What lifts a home, and what drags it down.',
-        keywords: ['happy', 'unhappy', 'mood', 'chips', 'points', 'pollution', 'views'],
+        summary: 'What lifts a home, what drags it down and when riots start.',
+        keywords: ['happy', 'unhappy', 'mood', 'chips', 'points', 'pollution', 'views', 'smoke', 'complaints', 'artists', 'lofts', 'riot', 'riots'],
         sections: [
           { kind: 'text', heading: 'The score', text: 'Each home scores 0 to 100, worked out from a baseline of {baseHappiness}. The figure at the top is the town\u2019s average.' },
-          { kind: 'text', heading: 'What changes it', text: 'Parks, shops, civic pride, nice views, and police and fire cover add points. Pollution, crime, traffic and unemployment take them away.' },
+          { kind: 'text', heading: 'What changes it', text: 'Parks, shops, civic pride, nice views, and police and fire cover add points. Pollution, crime, traffic and unemployment take them away. The shopping bonus includes Office Towers and idle shops.' },
           { kind: 'text', heading: 'See why', text: 'Select a home to see each effect in points, or happiness at the top for Residents in City Statistics.' },
+          { kind: 'text', heading: 'Factory smoke', text: 'After many months in a working Factory\u2019s smoke, residents may line up to complain at a working Office Tower on the Factory\u2019s roads, and artists may move in. The Smoke data view shows which homes it reaches.' },
+          { kind: 'text', heading: 'Riots', text: 'Residents riot while city happiness at the top is below 10%. They stop once it recovers.' },
         ],
         links: [{ category: 'effects' }, { stats: 'residents' }],
       },
@@ -323,10 +326,11 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'Farms, food, traveling flocks and what they bring back.',
         keywords: ['farm', 'farms', 'agriculture', 'crop', 'livestock', 'sheep', 'flock', 'barn', 'trade', 'trades', 'food', 'imports', 'surplus'],
         sections: [
-          { kind: 'text', heading: 'Growing', text: 'Farms grow on their own once they have a road and workers. They come in {farmSizes}.' },
-          { kind: 'text', heading: 'Food', text: 'The {farmsMenu} bar compares food from working farms with what residents need. Same-sized Crop and Livestock Farms grow the same. Grocers import any shortfall free, and any surplus leaves town.' },
-          { kind: 'text', heading: 'Sheep Farms', text: '{sheepSource} A grown Sheep Farm still grows food, and its flock trades with working buildings on its roads, bringing something back for the barn.' },
-          { kind: 'text', heading: 'Finds', text: 'Each kind of building trades different things, and more kinds turn up as the town grows.' },
+          { kind: 'text', heading: 'Growing', text: 'Build Crop and Livestock Farms from the {farmsMenu} menu. They grow on their own once they have a road and workers, and come in {farmSizes}.' },
+          { kind: 'text', heading: 'Food', text: 'The {farmsMenu} bar compares food from working farms with what residents eat. Crop and Livestock Farms of the same size feed the same number of people.' },
+          { kind: 'text', heading: 'Imports', text: 'Grocers cover any shortfall automatically, at no cost, and any surplus leaves town. Neither one changes your funds, happiness or growth.' },
+          { kind: 'text', heading: 'Sheep Farms', text: '{sheepSource} Grown Sheep Farms still grow food, and their flocks trade with working buildings on their roads.' },
+          { kind: 'text', heading: 'Finds', text: 'Every trade brings a find home to the barn. Each kind of building trades different things, and more kinds turn up as the town grows.' },
           { kind: 'text', heading: 'A new use', text: 'After a few trades, a Sheep Farm becomes something else and stops growing food. What\u2019s in its barn can tip the result but never decides it.' },
         ],
         links: [{ category: 'goods' }, { category: 'outcomes' }, { category: 'levels' }],
@@ -340,7 +344,8 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         sections: [
           { kind: 'text', heading: 'Earning songs', text: 'The first {freeSongs} songs are free. Each new Music Production Studio unlocks one more of the other {earnedSongs}, even with the music off. Studios can\u2019t be built: a Sheep Farm can turn into one.' },
           { kind: 'text', heading: 'Kept for good', text: 'Earned songs stay unlocked in this browser, even in a new city. Reloading never earns a song twice, and Sandbox doesn\u2019t skip the locks.' },
-          { kind: 'text', heading: 'Listening', text: 'Press [M] to turn music on or off. Choose songs and set the volume in the menu.' },
+          { kind: 'text', heading: 'Listening', text: 'Press [M] or use the Music switch in the menu to turn music on or off. With music on, pick a song under Songs or step through them with the arrows, and set the volume where your device allows.' },
+          { kind: 'text', heading: 'Locked songs', text: 'The Songs list in the menu shows only the songs you can play. The Encyclopedia lists every song and how to earn the next one.' },
         ],
         links: [{ category: 'songs' }, { category: 'outcomes' }],
       },
@@ -381,8 +386,8 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'The news dock, its two channels and Show on map.',
         keywords: ['reports', 'headlines', 'milestones', 'channel 3', 'channel 6', 'feed', 'show on map', 'previous view'],
         sections: [
-          { kind: 'text', heading: 'The news dock', text: 'News sits at the top right. Select it for the latest report, then step through older ones or open the full feed of the last {newsLimit}.' },
-          { kind: 'text', heading: 'Two channels', text: 'Channel 3 and Channel 6 report the same events from opposite sides. Switch between them at any time.' },
+          { kind: 'text', heading: 'The news dock', text: 'News sits at the top right and shows how many reports are new. Select it to read one report at a time, step through older ones or open the full feed of the last {newsLimit}.' },
+          { kind: 'text', heading: 'Two channels', text: 'Channel 3 and Channel 6 report the same events from opposite sides. Switch between them at any time. Anything neither station covers appears as a plain town record.' },
           { kind: 'text', heading: 'Show on map', text: 'Reports with a place offer Show on map, even if the building is gone. Previous view takes you back.' },
         ],
         links: [{ topic: 'money' }, { topic: 'farms' }],
@@ -441,7 +446,7 @@ export const HELP_TOPICS: readonly GuideTopic[] = HELP_GROUPS.flatMap(group => g
 // growing; never name the odds.
 export const SHEEP_SOURCE = {
   build: 'Build Sheep Farms from the {farmsMenu} menu.',
-  livestock: 'Sheep Farms can\u2019t be built. Some Livestock Farms become one as they finish growing.',
+  livestock: 'Sheep Farms can\u2019t be built. Some Livestock Farms become one as they finish growing, and the rest stay Livestock Farms for good.',
 } as const;
 
 // The welcome on a first visit. Its tips are the First steps sections, so the two never differ.
@@ -537,13 +542,14 @@ export const ENCYCLOPEDIA_CATEGORIES: readonly EncyclopediaCategory[] = [
     count: '{unlocked} of {total} unlocked',
     keywords: ['music', 'soundtrack', 'unlock', 'studio'],
   },
+  // Name reactions in this title and intro once the game registers one (REACTION_TEXT).
   {
     id: 'effects',
-    title: 'Effects and reactions',
+    title: 'Happiness effects',
     art: { icon: 'happy' },
-    intro: 'Happiness is worked out from a baseline of {baseHappiness}. These effects raise or lower it, and reactions show how the town responds.',
+    intro: 'Happiness is worked out from a baseline of {baseHappiness}. These effects raise or lower it.',
     count: '{count} effects',
-    keywords: ['happiness', 'pollution', 'crime', 'traffic', 'views', 'reactions'],
+    keywords: ['happiness', 'pollution', 'crime', 'traffic', 'views', 'shops'],
   },
 ];
 
@@ -632,7 +638,7 @@ export const HOUSE_LEVEL_TEXT: Readonly<Record<1 | 2 | 3, string>> = {
 export const FARM_STAGES = [
   { name: 'New plot', text: 'Just placed. It starts growing once it has a road and workers.' },
   { name: 'Growing', text: 'On its way. Sheep Farms don\u2019t trade yet.' },
-  { name: 'Grown', text: 'Fully grown. Some Livestock Farms turn out to be Sheep Farms here. A staffed Sheep Farm trades with working buildings on its roads.' },
+  { name: 'Grown', text: 'Fully grown. Some Livestock Farms turn out to be Sheep Farms here, and a grown Livestock Farm never changes later. A staffed Sheep Farm trades with working buildings on its roads.' },
 ] as const;
 
 // Data views by OVERLAYS ID. Their legend ends are OVERLAY_ENDS in src/ui/ui.js.
@@ -657,7 +663,7 @@ export type EffectKey =
 
 export const EFFECTS: readonly { readonly key: EffectKey; readonly art: GuideArt; readonly text: string }[] = [
   { key: 'park', art: { building: 'park' }, text: 'Parks make the homes around them happier, and nearby parks add up.' },
-  { key: 'shop', art: { building: 'shop' }, text: 'Shopping close to home makes residents happier.' },
+  { key: 'shop', art: { building: 'shop' }, text: 'Shops, Shopping Malls and Office Towers make nearby homes happier, even idle ones. House growth counts only working Shops and Shopping Malls.' },
   { key: 'civic', art: { building: 'townhall' }, text: 'Civic buildings nearby make residents proud of their town.' },
   { key: 'nature', art: { icon: 'trees' }, text: 'Trees or water within {viewReach} tiles give a home a nice view.' },
   { key: 'police', art: { building: 'police' }, text: 'Homes covered by a staffed Police Station feel safer.' },
