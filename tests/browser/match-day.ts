@@ -122,7 +122,7 @@ async function smoke(url: string, shots: boolean) {
       if (pictures) await shot(night.page, arriving, 'night-arrivals-squirrels-r0');
       const views = [];
       for (let rot = 0; rot < 4; rot++) {
-        const s = await sample(night.page, night.stadium, 241, rot);
+        const s = await sample(night.page, night.stadium, 240, rot);
         check(s, renderer);
         const m = read(s);
         assert.ok(s.fixture === 'match' && m.lit && m.stands >= STANDS.HALF && m.play >= PLAY.MATCH, `rot ${rot}: ${JSON.stringify({ s: s.fixture, m })}`);
@@ -164,6 +164,8 @@ async function smoke(url: string, shots: boolean) {
         const near = await open(browser, url, renderer, 232, true, 80);
         const s = await sample(near.page, near.stadium, 238, 0);
         await shot(near.page, s, 'night-squirrels-zoom80-r0', 640, 440);
+        const lit = await sample(near.page, near.stadium, 240, 2);
+        await shot(near.page, lit, 'night-match-zoom80-r2', 640, 440);
         await near.context.close();
         const close = await open(browser, url, renderer, 34, true, 80);
         const m = await sample(close.page, close.stadium, 52, 0);
@@ -172,7 +174,7 @@ async function smoke(url: string, shots: boolean) {
         await shot(close.page, out, 'day-full-time-zoom80-r0', 640, 440);
         await close.context.close();
       }
-      report[renderer] = { arriving: a, night: views[0], leaving: { fixture: leaving.fixture, ...l }, quiet: q, day: d, after: { fixture: after.fixture, ...f } };
+      report[renderer] = { arriving: { attendance: arriving.attendance, ...a }, night: views[0], leaving: { fixture: leaving.fixture, ...l }, quiet: q, day: d, after: { fixture: after.fixture, ...f } };
     }
   } finally { await browser.close(); }
   console.log(JSON.stringify(report, null, 1));

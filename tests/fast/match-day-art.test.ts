@@ -5,7 +5,7 @@ import {
   LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_STREET, buildingLook, lookFamily, lookLevel, lookStage, lookType, viewKey, viewSprite,
 } from '../../src/core/look.ts';
 import { stadiumUse } from '../../src/core/matches.ts';
-import { EMPTYING, standsFor } from '../../src/view/arena/stadium.ts';
+import { EMPTYING, matchLook, standsFor } from '../../src/view/arena/stadium.ts';
 import { PLAY, STANDS } from '../../src/view/arena/stands.ts';
 import { ordinaryArt, paintBuildingSprite } from '../../src/view/building-art.ts';
 import { FrameList, GLOW } from '../../src/view/frame.ts';
@@ -99,10 +99,10 @@ test('only the floodlit sprite lights the lamps and the pitch; match days add fa
   for (let view = 0; view < 4; view++) {
     const plain = paint(base, LIGHT_DAY, view), dark = paint(base, LIGHT_DARK, view);
     assert.ok(!dark.some(glare), `view ${view}: an idle night keeps the lamps off`);
-    assert.ok(!paint(base | (STANDS.FULL << 2), LIGHT_DARK, view).some(glare), 'and so do the fans coming in');
-    assert.ok(paint(base | (STANDS.HALF << 2) | ((PLAY.MATCH - 1) << 4), LIGHT_LIT, view).filter(glare).length >= 8);
-    const full = paint(base | (STANDS.FULL << 2) | ((PLAY.MATCH - 1) << 4), LIGHT_DAY, view);
-    const goal = paint(base | (STANDS.FULL << 2) | ((PLAY.GOAL - 1) << 4), LIGHT_DAY, view);
+    assert.ok(!paint(matchLook(base, STANDS.FULL, PLAY.NONE), LIGHT_DARK, view).some(glare), 'and so do the fans coming in');
+    assert.ok(paint(matchLook(base, STANDS.HALF, PLAY.MATCH), LIGHT_LIT, view).filter(glare).length >= 8);
+    const full = paint(matchLook(base, STANDS.FULL, PLAY.MATCH), LIGHT_DAY, view);
+    const goal = paint(matchLook(base, STANDS.FULL, PLAY.GOAL), LIGHT_DAY, view);
     assert.ok(full.length > plain.length + 300, `view ${view}: fans and players (${full.length - plain.length} marks)`);
     assert.ok(goal.length > full.length, 'scarves held up for a goal');
     const { width, height } = spriteLayout(B, 4, BUILDINGS[BT.STADIUM].height);

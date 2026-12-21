@@ -218,14 +218,16 @@ export class SquirrelScene {
   }
 
   // Squirrel i, t seconds after the visit ended: back to the park in single file, the one from
-  // the crown of the road last. False once it is home.
+  // the crown of the road last, still clear of the cars, which are back up to speed. False once it
+  // is home.
   private goingHome(i: number, t: number): boolean {
     const p = this.pos, l = this.last, order = i === 0 ? SQUIRRELS - 1 : i - 1;
     if (!l[4 * i + 3]) return false;
-    const sx = l[4 * i], sy = l[4 * i + 1], leave = t - order * GAP;
+    const sx = l[4 * i], sy = l[4 * i + 1], leave = t - order * GAP, cx = this.home[2 * i], cy = this.home[2 * i + 1];
     if (leave < 0) {
       // Waiting its turn, up on its haunches toward the cars.
       p.x = sx; p.y = sy; p.heading = Math.atan2(sy - this.ey, sx - this.ex); p.pose = SQUIRREL_POSE.ALERT; p.alpha = 1;
+      this.dodge(p, i ? CLEAR : 0.12, i ? NEAR : 0.3, cx, cy);
       return true;
     }
     const leg1 = Math.hypot(this.ex - sx, this.ey - sy), leg2 = Math.hypot(this.hx - this.ex, this.hy - this.ey);
@@ -237,6 +239,7 @@ export class SquirrelScene {
     p.heading = Math.atan2(by - ay, bx - ax);
     p.pose = Math.floor(leave * 12) & 1;
     p.alpha = Math.min(1, (leg1 + leg2 - d) / 0.3);
+    if (first) this.dodge(p, CLEAR, NEAR, cx, cy);
     return true;
   }
 }

@@ -95,9 +95,8 @@ export class MatchDayFans {
   private figures: unknown = null;
   private frame = 0;
   private readonly walk = new Walk();
-  private collecting: Venue | null = null;
   private town: Town | null = null;
-  active = false;
+  active = false;   // whether any fan is out on the street this frame
 
   // Once a frame, before sample: follow the fan cars and record who has been admitted since.
   track(town: Town, time: number): void {
@@ -134,8 +133,12 @@ export class MatchDayFans {
         for (let i = v.seen; i < game.attendance && i < MAX_FANS; i++) this.admit(v, i, time, frame);
         v.seen = game.attendance;
       }
-      for (let k = 0; k < MAX_FANS; k++) if (v.cars[4 * k + 3] !== frame) v.cars[4 * k] = 0;
-      active ||= !!game || !!day?.last || v.shops.length > 0;
+      for (let k = 0; k < MAX_FANS; k++) {
+        if (v.cars[4 * k + 3] !== frame) v.cars[4 * k] = 0;
+        active ||= !Number.isNaN(v.walks[4 * k + 3]);
+      }
+      const out = day?.last && !game ? time - (day.last.kickoff + TICKS_PER_MONTH) * SIM_STEP : -1;
+      active ||= (out >= 0 && out < EXODUS) || v.shops.length > 0;
     }
     this.active = active;
   }

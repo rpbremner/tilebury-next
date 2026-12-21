@@ -12,7 +12,7 @@
      dark, closed or open. Its resting look, and so its silhouette, shadow and picking, is the
      plain Stadium's throughout: only the drawn look's stage and level change (arena/stands.ts). */
 import { BT, HEIGHT_STEP, LAND_Z, SIM_STEP, TICKS_PER_MONTH } from '../../core/config.js';
-import { LIGHT_DARK, LIGHT_LIT, buildingLook } from '../../core/look.ts';
+import { LIGHT_DARK, LIGHT_LIT, LOOK_BUILDING, buildingLook, lookFacing, lookSize, lookType, lookVariant, makeLook } from '../../core/look.ts';
 import { homeResult, type MatchDay } from '../../core/matches.ts';
 import type { SiteOperation } from '../../core/operations.ts';
 import type { Building } from '../../core/town.ts';
@@ -51,9 +51,9 @@ export function homeGoal(seed: number, tile: number, kickoff: number, which: 0 |
   return homeResult(seed, tile, kickoff) === 'win' ? (0.58 + 0.24 * hash01(tile, kickoff, 0x474f4132)) * MATCH_SECONDS : Infinity;
 }
 
-// A Stadium look with the match day's stage (STANDS) and level (PLAY).
+// A Stadium look with the match day's stage (STANDS) and level (PLAY), made by look.ts like any other.
 export function matchLook(look: number, stands: number, play: number): number {
-  return (look & ~((3 << 4) | (3 << 2))) | ((play - 1) << 4) | (stands << 2);
+  return makeLook(LOOK_BUILDING, lookType(look), lookVariant(look), lookSize(look), play, stands, lookFacing(look));
 }
 
 export class StadiumDriver {
