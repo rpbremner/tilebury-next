@@ -1,4 +1,4 @@
-import { BUILDINGS, outcomeType, type FarmOutcome } from './catalog.ts';
+import { BT, BUILDINGS, outcomeType, type BuildingType, type FarmOutcome } from './catalog.ts';
 import { hasStaff } from './economy.ts';
 import type { TownRng } from './rng.ts';
 import type { ClosingMonth } from './scheduler.ts';
@@ -34,6 +34,8 @@ export interface FlockTrip {
   readonly itemId: string;
 }
 
+const SHEEP_CHANCE = 0.4;
+const SHEEP_BY_SIZE = { 2: BT.SHEEP_FARM_2, 3: BT.SHEEP_FARM_3, 4: BT.SHEEP_FARM_4 } as const;
 const TRADE_INTERVAL = 2;
 const FIRST_CHANGE = 3, LAST_CHANGE = 6;
 
@@ -62,6 +64,7 @@ function partners(close: ClosingMonth) {
 interface FarmChange {
   id: number;
   farm: FarmState;
+  reveal?: BuildingType;
   receipt?: TradeReceipt;
   outcome?: FarmOutcome;
 }
@@ -85,11 +88,17 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
     const { farm, id } = b;
     if (!farm) continue;
     const def = BUILDINGS[b.type];
-    const sheep = def.kind === 'farm' && def.focus === 'sheep';
+    if (def.kind !== 'farm') continue;
+    const sheep = def.focus === 'sheep';
     if ((!sheep && farm.stage === 2) || !operating(b, close)) continue;
     if (farm.stage < 2) {
       const stage = farm.stage === 0 ? 1 : 2;
-      changes.push({ id, farm: { ...farm, stage, tradeIn: sheep && stage === 2 ? TRADE_INTERVAL : 0 } });
+      // The saved type and stage already record the result. Never revisit a grown herd
+      // or make an existing Sheep Farm pass a new test, even if it is still growing.
+      const reveal = stage === 2 && def.focus === 'livestock' && rng.livestock(b.y * width + b.x, width) < SHEEP_CHANCE
+        ? SHEEP_BY_SIZE[def.size] : undefined;
+      const tradeIn = stage === 2 && (sheep || reveal) ? TRADE_INTERVAL : 0;
+      changes.push({ id, reveal, farm: { ...farm, stage, tradeIn } });
       continue;
     }
     if (farm.tradeIn > 1) {
@@ -119,7 +128,7 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
   return (town: Town) => {
     // Commit the whole batch before any listener can see a trip or take a save.
     let changed = false;
-    for (const { id, farm, receipt, outcome } of changes) {
+    for (const { id, farm, reveal, receipt, outcome } of changes) {
       const b: Building = town.world.buildings.get(id);
       if (b.farm!.stage !== farm.stage || outcome) changed = true;
       if (outcome) {
@@ -129,7 +138,13 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
         delete b.farm;
         b.born = town.clock;
         if (outcome === 'space_center') town.sim.hasSpaceCenter = true;
-      } else b.farm = farm;
+      } else {
+        if (reveal) {
+          b.type = reveal;
+          town.sealBuilding(id);
+        }
+        b.farm = farm;
+      }
       if (receipt) {
         town.sealBuilding(id);
         town.sealBuilding(receipt.partnerId);

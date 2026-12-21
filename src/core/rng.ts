@@ -1,4 +1,4 @@
-import { hashInt, mulberry32 } from './util.js';
+import { hash01, hashInt, mulberry32 } from './util.js';
 
 export interface RandomState {
   occupancy: number;
@@ -38,6 +38,11 @@ export class TownRng {
       occupancy: this.occupancy.state(), traffic: this.traffic.state(), fire: this.fire.state(),
       events: this.events.state(), trees: this.trees.state(),
     };
+  }
+
+  // One result for this land, even if rebuilt with another size or ID. No stream to save.
+  livestock(tile: number, width: number): number {
+    return hash01(tile, width, this.seed ^ 0x48455244); // HERD
   }
 
   // One fresh sequence per trade, keyed by the farm's origin tile (y * width + x), not

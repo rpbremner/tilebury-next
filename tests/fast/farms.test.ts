@@ -1,26 +1,37 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BT, BUILDINGS, SIM_STEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TICKS_PER_MONTH } from '../../src/core/config.js';
+import { farmCapacity, farmFood, networkOf } from '../../src/core/economy.ts';
 import { buildingLook, lookStage } from '../../src/core/look.ts';
 import { headline, NEWS_LIMIT } from '../../src/core/news.ts';
+import { TownRng } from '../../src/core/rng.ts';
 import { SAVE_VERSION } from '../../src/core/saves.ts';
 import { Town, type TownEvent } from '../../src/core/town.ts';
 import { offers, TRADE_ITEMS, tradeItem } from '../../src/core/trade-items.ts';
 import { World } from '../../src/core/world.js';
-import { apartment, city, farm, flockEvent, newsEvent, road, savedFarm, shop } from './fixtures/sheep-trade.ts';
+import { apartment, city, farm, flockEvent, meadowbankChanges, newsEvent, road, savedFarm, shop } from './fixtures/sheep-trade.ts';
 import { Ledger, assertRules, findSite, meadowbank, run, use } from './lib/towns.ts';
 
 const FIRST = 4 * TICKS_PER_MONTH;
 
-test('a staffed sheep farm grows, trades with the reachable Shop and gets one Secondhand Fiddle at the April close', () => {
+test('livestock grow into sheep and trade with the reachable Shop for one Secondhand Fiddle at the April close', () => {
   const { town, ledger, plot, to } = meadowbank();
   const looks = () => lookStage(buildingLook(plot()));
+  const first = plot(), grid = town.world.bld.slice(), { variant } = first;
+  assert.equal(first.type, BT.LIVESTOCK_FARM_3);
+  assert.equal(town.sim.figures.food.local, 0);
   assert.equal(looks(), 0);
   const version = town.world.version;
   to(TICKS_PER_MONTH);
   assert.equal(looks(), 1);
+  assert.equal(plot().type, BT.LIVESTOCK_FARM_3);
+  assert.equal(town.sim.figures.food.local, 90);
   to(2 * TICKS_PER_MONTH);
   assert.equal(looks(), 2);
+  assert.equal(plot(), first);
+  assert.deepEqual([plot().id, plot().variant, plot().type, plot().farm?.tradeIn], [farm.id, variant, BT.SHEEP_FARM_3, 2]);
+  assert.deepEqual(town.world.bld, grid);
+  assert.equal(town.sim.figures.food.local, 180);
   assert.equal(town.world.version, version + 2);
   to(FIRST - 1);
   assert.deepEqual(plot().farm?.receipts, []);
@@ -40,28 +51,103 @@ test('a staffed sheep farm grows, trades with the reachable Shop and gets one Se
   assertRules(town, ledger, 'Fiddle in barn');
 });
 
-test('only working months count; all sizes grow, but only sheep trade', () => {
+test('only working months count; crops and mixed herds feed the same number at every size', () => {
   for (const def of Object.values(BUILDINGS)) {
-    if (def.kind !== 'farm') continue;
+    if (def.kind !== 'farm' || !def.group) continue;
     const town = new Town({ settings: { fires: false, dayNight: false } });
     town.newCity({ ...city, mode: 'sandbox' });
-    const ledger = new Ledger(town), { x, y } = findSite(town, 6, 6);
+    const ledger = new Ledger(town), x = 21, y = 21; // Herd stays mixed on this plot.
     assert.ok(use(town, def.key, x, y));
     const b = town.world.buildingAt(x, y);
     assert.equal(b.size, def.size);
+    const full = { 2: 80, 3: 180, 4: 320 }[def.size];
+    assert.equal(farmCapacity(def), full);
+    const check = (stage: number, food: number) => {
+      const f = town.sim.figures;
+      assert.equal(b.farm.stage, stage, def.key);
+      assert.equal(f.food.local, food, def.key);
+      assert.equal(farmFood(b, networkOf(f, b)?.fill ?? 0), food);
+    };
     assert.ok(use(town, 'road', x, y + 4, x + 5, y + 4));
     const advance = (month: number) => run(town, ledger, SIM_STEP, 4, () => town.month === month);
     advance(1);
-    assert.equal(b.farm.stage, 0, def.key);
+    check(0, 0);
     assert.ok(use(town, 'apartment', x + 5, y + 5));
     assert.ok(use(town, 'road', x + def.size, y, x + def.size, y + 4));
+    advance(2);
+    check(1, full / 2);
+    advance(3);
+    check(2, full);
     advance(7);
-    assert.equal(b.farm.stage, 2, def.key);
-    assert.equal(b.farm.receipts.length, def.focus === 'sheep' ? 2 : 0, def.key);
+    check(2, full);
+    assert.equal(BUILDINGS[b.type].key, def.key);
+    assert.equal(b.farm.receipts.length, 0, def.key);
     assert.equal(town.sim.figures.jobs, def.jobs);
     assert.equal(town.sim.factorsFor(b).poll, 0);
     assert.equal(town.funds, 0);
   }
+});
+
+test('a stalled herd draws only at first maturity, independently of trades, time away and reload', t => {
+  t.mock.method(Math, 'random', () => assert.fail('unseeded draw'));
+  const herd = t.mock.method(TownRng.prototype, 'livestock');
+  const trades = t.mock.method(TownRng.prototype, 'sheepTrade');
+  const { town, plot, to } = meadowbank();
+  to(TICKS_PER_MONTH);
+  assert.ok(use(town, 'bulldoze', 4, 10, 5, 10));
+  assert.ok(plot().occ > 0 && !plot().road);
+  assert.equal(town.sim.figures.food.local, 0);
+  to(2 * TICKS_PER_MONTH);
+  assert.equal(plot().farm?.stage, 1);
+  assert.ok(town.undo());
+  to(3 * TICKS_PER_MONTH - 1);
+  assert.equal(town.sim.figures.food.local, 90);
+  const young = town.toSave();
+  assert.equal(herd.mock.callCount(), 0);
+  to(3 * TICKS_PER_MONTH);
+  assert.equal(herd.mock.callCount(), 1);
+  assert.equal(plot().type, BT.SHEEP_FARM_3);
+  assert.equal(town.sim.figures.food.local, 180);
+  assert.equal(trades.mock.callCount(), 0);
+
+  const copy = new Town({ settings: town.settings });
+  copy.fromSave(young);
+  copy.sim.refresh();
+  assert.equal(herd.mock.callCount(), 1);
+  copy.rng.traffic();
+  copy.rng.events();
+  copy.rng.sheepTrade(339, 1)();
+  copy.update(SIM_STEP, 1);
+  assert.equal(herd.mock.callCount(), 2);
+  assert.equal(copy.world.buildings.get(farm.id).type, plot().type);
+  assert.deepEqual(copy.world.buildings.get(farm.id).farm, plot().farm);
+  copy.fromSave(town.toSave());
+  copy.sim.refresh();
+  copy.update(SIM_STEP, 1);
+  assert.equal(herd.mock.callCount(), 2);
+  assert.equal(trades.mock.callCount(), 1, 'only the unrelated trade draw above');
+});
+
+test('a Sheep reveal seals the old purchase and demolition, not unrelated edits or the new barn', () => {
+  const { town, ledger, plot, to } = meadowbank();
+  to(2 * TICKS_PER_MONTH - 1);
+  assert.ok(use(town, 'road', 14, 9) && town.demolish(farm.id) && town.undo());
+  const site = plot(), funds = town.funds;
+  to(2 * TICKS_PER_MONTH);
+  assert.equal(plot(), site);
+  assert.equal(town.funds, funds + ledger.months.at(-1)!.net, 'no second land charge');
+  assert.equal(town.redo(), false);
+  assert.ok(!town.undoStack.some(e => e.added.some(b => b.id === farm.id)));
+  assert.ok(town.undo() && town.redo(), 'the newer road edit survives');
+  const revealed = town.toSave();
+  assert.ok(town.demolish(farm.id));
+  assert.equal(town.sim.figures.food.local, 0);
+  assert.ok(town.undo() && town.redo() && town.undo());
+  assert.deepEqual(town.toSave(), revealed);
+  assert.equal(plot().type, BT.SHEEP_FARM_3);
+  assert.deepEqual(plot().farm, { stage: 2, tradeIn: 2, receipts: [] });
+  assert.equal(town.sim.figures.food.local, 180);
+  assertRules(town, ledger, 'restored Sheep Farm');
 });
 
 test('a cut before settlement changes reach; a missing workforce or partner postpones the draw', () => {
@@ -77,6 +163,7 @@ test('a cut before settlement changes reach; a missing workforce or partner post
     const { town, plot, to } = meadowbank();
     to(FIRST - 1);
     assert.ok(town.demolish(apartment.id));
+    assert.equal(town.sim.figures.food.local, 0);
     to(FIRST);
     assert.ok(plot().occ > 0, 'workers still leaving');
     assert.deepEqual(plot().farm, { stage: 2, tradeIn: 1, receipts: [] });
@@ -87,6 +174,8 @@ test('a cut before settlement changes reach; a missing workforce or partner post
     to(FIRST + TICKS_PER_MONTH);
     assert.deepEqual(plot().farm, { stage: 2, tradeIn: 0, receipts: [] });
     town.fromSave(town.toSave());
+    assert.equal(plot().farm?.tradeIn, 0);
+    assert.equal(town.sim.figures.food.local, 180);
     town.fires.extinguishAll();
     to(FIRST + 2 * TICKS_PER_MONTH);
     assert.deepEqual(plot().farm!.receipts, [{ ...savedFarm.receipts[0], month: 5 }]);
@@ -148,7 +237,7 @@ test('a sale seals both parties on both stacks, but later independent edits and 
 test('rebuilding on the same land and unrelated draws do not reroll; grown towns keep the early offers', () => {
   const { town, to } = meadowbank();
   to(FIRST);
-  assert.ok(town.demolish(farm.id) && use(town, 'sheep_farm_3', farm.x, farm.y));
+  assert.ok(town.demolish(farm.id) && use(town, 'livestock_farm_3', farm.x, farm.y));
   town.rng.events();
   town.rng.traffic();
   to(2 * FIRST);
@@ -255,11 +344,11 @@ test('pre-farm saves upgrade in place; damaged barns and contradictory news are 
 
 test('small and large farms sharing a partner settle together and survive every monthly save', () => {
   const town = new Town({ settings: { fires: false, dayNight: true } });
-  town.newCity(city);
-  const ledger = new Ledger(town), { x, y } = findSite(town, 9, 6);
+  town.newCity({ ...city, seed: 5 });
+  const ledger = new Ledger(town), x = 16, y = 21;
   assert.ok(use(town, 'road', x, y + 4, x + 8, y + 4));
-  assert.ok(use(town, 'sheep_farm_2', x, y + 2));
-  assert.ok(use(town, 'sheep_farm_4', x + 5, y));
+  assert.ok(use(town, 'livestock_farm_2', x, y + 2));
+  assert.ok(use(town, 'livestock_farm_4', x + 5, y));
   assert.ok(use(town, 'apartment', x + 4, y + 5));
   const small = town.world.buildingAt(x, y + 2), large = town.world.buildingAt(x + 5, y);
   const neighbor = town.world.buildingAt(x + 4, y + 5);
@@ -274,9 +363,13 @@ test('small and large farms sharing a partner settle together and survive every 
   const copy = new Town();
   for (let m = 1; m <= 14; m++) {
     run(town, ledger, SIM_STEP, 1, () => town.sim.tick >= m * TICKS_PER_MONTH);
+    if (m === 2) assert.deepEqual([small.type, large.type], [BT.SHEEP_FARM_2, BT.SHEEP_FARM_4]);
+    const harvest = m === 1 ? 200 : (small.farm ? 80 : 0) + (large.farm ? 320 : 0);
+    assert.equal(town.sim.figures.food.local, harvest);
     const snapshot = town.toSave();
     copy.fromSave(structuredClone(snapshot));
     assert.deepEqual(copy.toSave(), snapshot, `month ${m}`);
+    assert.equal(copy.sim.figures.food.local, harvest);
   }
   assert.equal(first, false);
   for (const plot of [small, large]) {
@@ -289,20 +382,20 @@ test('small and large farms sharing a partner settle together and survive every 
 });
 
 test('the last trade changes the whole plot once, preserving the barn through load and demolition Undo', () => {
-  for (const [seed, type, trades] of [
-    [16, BT.WOOL_MILL_3, 3], [1, BT.PETTING_FARM_3, 5], [7, BT.CASINO_3, 5],
-    [10, BT.STUDIO_3, 6], [26, BT.SPACE_CENTER_3, 3], [118, BT.LAB_3, 5],
-  ]) {
+  for (const [seed, result, trades] of meadowbankChanges) {
+    const type = BT[`${result}_3`];
     const { town, ledger, plot, to } = meadowbank(seed);
     const when = (2 + 2 * trades) * TICKS_PER_MONTH;
     to(when - 1);
     const before = town.toSave(), grid = town.world.bld.slice(), old = plot(), version = town.world.version;
     assert.equal(old.farm!.receipts.length, trades - 1);
+    assert.equal(town.sim.figures.food.local, 180);
     to(when);
     assert.equal(plot(), old);
     assert.equal(plot().type, type);
     assert.equal(plot().farm, undefined);
     assert.equal(plot().tradeHistory!.length, trades);
+    assert.deepEqual(town.sim.figures.food, { local: 0, imports: town.sim.figures.pop, surplus: 0 });
     assert.equal(town.world.version, version + 1);
     assert.deepEqual(town.world.bld, grid);
     const reports = town.news.items.slice(-2);
@@ -311,6 +404,7 @@ test('the last trade changes the whole plot once, preserving the barn through lo
     assert.ok(def.kind === 'outcome' && headline(reports[1], city.name).includes(def.notice));
     const copy = new Town({ settings: { ...town.settings } });
     copy.fromSave(before);
+    const replay = new Ledger(copy);
     copy.update(SIM_STEP, 1);
     assert.equal(copy.world.buildings.get(farm.id).type, type);
     assert.deepEqual(copy.world.buildings.get(farm.id).tradeHistory, plot().tradeHistory);
@@ -321,7 +415,8 @@ test('the last trade changes the whole plot once, preserving the barn through lo
     assert.deepEqual(town.toSave(), settled);
     to(when + 2 * TICKS_PER_MONTH);
     assert.equal(ledger.events.filter(e => e.type === 'flock').length, trades);
-    assert.equal(ledger.events.filter(e => e.type === 'studio').length, type === BT.STUDIO_3 ? 1 : 0);
+    const claims = type === BT.STUDIO_3 ? [{ type: 'studio', siteId: farm.id, awardKey: `${seed}:48:339` }] : [];
+    for (const book of [ledger, replay]) assert.deepEqual(book.events.filter(e => e.type === 'studio'), claims);
     assert.equal(town.news.items.filter(i => i.kind === 'transformation').length, 1);
     assertRules(town, ledger, def.name);
   }

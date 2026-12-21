@@ -1,4 +1,4 @@
-// Temporary display data, not prices, timers or outcomes for the simulation.
+// Historical display sample, including Sheep Farms from older cities. Not a list of live tools.
 import { BT } from '../../src/core/catalog.ts';
 import { fmtMoney } from '../../src/core/util.js';
 import { tradeNotice, type Dated, type Receipt, type Report } from '../../src/ui/farm-reports.ts';
@@ -14,11 +14,11 @@ export const scale = { 2: 'Small', 3: 'Medium', 4: 'Large' };
 const examples = {
   crop: {
     label: 'Crop',
-    does: 'Grows crops on its own over a few months and stays a farm. Adds a few jobs and no pollution.',
+    does: 'A steady harvest. The land stays a farm.',
   },
   livestock: {
     label: 'Livestock',
-    does: 'Raises a mix of animals, grows on its own over a few months, and stays a farm. Adds a few jobs and no pollution.',
+    does: 'Raises a mix of animals. May become a Sheep Farm. Its flock can trade its way into a different business.',
   },
   sheep: {
     label: 'Sheep',
@@ -32,7 +32,7 @@ export const plots = kinds.flatMap(kind => sizes.map((size, index) => {
     kind, size, label: data.label, name: `${data.label} Farm`, sizeName: scale[size],
     footprint: `${size}\u00d7${size}`, price: fmtMoney([400, 900, 1600][index]),
     jobs: [4, 6, 8][index], upkeep: 'free to run', pollution: 'Pollution output: 0',
-    does: data.does, build: 'Connect the plot by road to homes with workers.',
+    does: data.does, build: kind === 'sheep' ? '' : 'Connect the plot by road to homes with workers.',
   };
 }));
 export type Plot = typeof plots[number];

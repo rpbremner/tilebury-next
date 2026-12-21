@@ -97,7 +97,9 @@ test('a station still hiring is not told to add homes unless its own roads are s
 
 test('only populated groups appear and a fully locked group still has a thumbnail but not a usable tool', () => {
   assert.ok(TOOL_GROUPS.every(g => g.tools.length));
-  assert.ok(TOOL_GROUPS.find(g => g.id === 'farms')?.tools.some(t => t.id === 'sheep_farm_3'));
+  const farms = TOOL_GROUPS.find(g => g.id === 'farms')!.tools;
+  assert.equal(menuChoice(farms, 'sheep_farm_3', true).id, 'crop_farm_2');
+  assert.equal(menuChoice(farms, 'livestock_farm_3', false).id, 'livestock_farm_3');
   const homes = TOOL_GROUPS.find(g => g.id === 'homes')!.tools;
   const industry = TOOL_GROUPS.find(g => g.id === 'industry')!.tools;
   try {

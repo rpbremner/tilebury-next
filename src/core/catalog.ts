@@ -38,7 +38,7 @@ export type FarmOutcome = keyof typeof outcomes;
 
 type KindFields =
   | { kind: 'res'; residents: number; jobs?: never; upkeep?: never; radius?: never }
-  | { kind: 'farm'; focus: FarmFocus; jobs: number; residents?: never; upkeep?: never; radius?: never }
+  | { kind: 'farm'; focus: FarmFocus; size: PlotSize; jobs: number; residents?: never; upkeep?: never; radius?: never }
   | { kind: 'outcome'; outcome: FarmOutcome; notice: string; income: number; jobs: number; residents?: never; upkeep?: never; radius?: never }
   | { kind: 'com' | 'ind'; residents?: never; jobs: number; upkeep?: never; radius?: never }
   | { kind: 'park'; residents?: never; jobs?: never; upkeep: number; radius?: never }
@@ -81,18 +81,18 @@ const plotArt = {
 export const FARM_NAMES = { crop: 'Crop', livestock: 'Livestock', sheep: 'Sheep' } as const;
 export const FARM_SIZES = { 2: 'Small', 3: 'Medium', 4: 'Large' } as const;
 const farmPurpose = {
-  crop: 'Grows crops on its own over a few months and stays a farm. Adds a few jobs and no pollution.',
-  livestock: 'Raises a mix of animals, grows on its own over a few months, and stays a farm. Adds a few jobs and no pollution.',
+  crop: 'A steady harvest. The land stays a farm.',
+  livestock: 'Raises a mix of animals. May become a Sheep Farm. Its flock can trade its way into a different business.',
   sheep: 'Grows on its own, then periodically sends its flock by road to trade with a reachable building. Adds a few jobs and no pollution, and eventually turns into something else.',
 };
 
 function farm(focus: FarmFocus, size: PlotSize) {
   const name = FARM_NAMES[focus], scale = FARM_SIZES[size];
   return {
-    ...base, kind: 'farm', focus, group: 'farms', needsStaff: true, size,
+    ...base, kind: 'farm', focus, group: focus === 'sheep' ? null : 'farms', needsStaff: true, size,
     key: `${focus}_farm_${size}`, name: `${scale} ${name} Farm`, label: `${name} ${size}x${size}`,
     cost: 100 * size * size, jobs: 2 * size, art: plotArt[focus], variants: 1, height: 1.6, fireRisk: 1,
-    does: farmPurpose[focus], build: 'Connect the plot by road to homes with workers.',
+    does: farmPurpose[focus], build: focus === 'sheep' ? '' : 'Connect the plot by road to homes with workers.',
   } as const;
 }
 

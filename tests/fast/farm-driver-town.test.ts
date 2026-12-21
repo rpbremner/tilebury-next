@@ -7,6 +7,7 @@ import { FrameList, SPRITE } from '../../src/view/frame.ts';
 import { FarmDriver } from '../../src/view/farms/farm-driver.ts';
 import { itemArtFor } from '../../src/view/farms/items.ts';
 import { ART, LOOK_ANIMAL, STAGE } from '../../src/view/farms/model.ts';
+import { meadowbankChanges } from './fixtures/sheep-trade.ts';
 import { meadowbank } from './lib/towns.ts';
 
 test('every trade item has its own art', () => {
@@ -15,14 +16,9 @@ test('every trade item has its own art', () => {
   assert.equal(new Set(arts).size, TRADE_ITEMS.length, 'no two items share art');
 });
 
-// The seeded Meadowbank towns that end in each change of use (see farms.test.ts).
-const CASES = [
-  [16, BT.WOOL_MILL_3, ART.WOOL_MILL, 3], [1, BT.PETTING_FARM_3, ART.PETTING_FARM, 5], [7, BT.CASINO_3, ART.CASINO, 5],
-  [10, BT.STUDIO_3, ART.STUDIO, 6], [26, BT.SPACE_CENTER_3, ART.SPACE_CENTER, 3], [118, BT.LAB_3, ART.LAB, 5],
-] as const;
-
 test('the farm driver shows the flock trading, the change of use and launches in the seeded towns', () => {
-  for (const [seed, type, art, trades] of CASES) {
+  for (const [seed, result, trades] of meadowbankChanges) {
+    const type = BT[`${result}_3`], art = ART[result];
     const { town, plot } = meadowbank(seed);
     const driver = new FarmDriver({ town, particles: { add() { return null; } }, nightFactor: () => 1 });
     const n = town.world.n, list = new FrameList();
@@ -32,6 +28,7 @@ test('the farm driver shows the flock trading, the change of use and launches in
       if (e.type !== 'flock') return;
       cues++;
       const look = driver.look(plot());
+      assert.equal(town.sim.figures.food.local, plot().type === type ? 0 : 180);
       if (plot().type === type) kept = lookType(look) === ART.SHEEP_FARM && lookStage(look) === STAGE.GROWN;
       else if (lookStage(look) === STAGE.FLOCK_AWAY) away++;
     });

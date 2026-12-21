@@ -172,7 +172,7 @@ export function meadowbank(seed = city.seed) {
   const ledger = new Ledger(town);
   assert.ok(use(town, 'road', ...road[0], ...road.at(-1)!));
   assert.ok(road.every(([x, y]) => town.world.hasRoad(x, y)));
-  assert.ok(use(town, 'sheep_farm_3', farm.x, farm.y));
+  assert.ok(use(town, 'livestock_farm_3', farm.x, farm.y));
   assert.ok(use(town, 'shop', shop.x, shop.y));
   assert.ok(use(town, 'apartment', apartment.x, apartment.y));
   const plot = (): Building => town.world.buildings.get(farm.id);

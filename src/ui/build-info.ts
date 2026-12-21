@@ -25,7 +25,7 @@ function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'foo
 }
 
 export function buildingCard(def: BuildingDef) {
-  const group = CATEGORIES.find(g => g.id === def.group);
+  const group = CATEGORIES.find(g => g.id === (def.kind === 'farm' ? 'farms' : def.group));
   const capacity = capacityText(def);
   const requirement = def.needsStaff ? 'Needs a road and staff' : group && !def.needsRoad ? 'No road needed' : '';
   const price = fmtMoney(def.cost);
