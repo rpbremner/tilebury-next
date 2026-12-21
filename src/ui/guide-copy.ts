@@ -604,14 +604,16 @@ export const HOW_TO_GET = {
   goodLater: 'Turns up once the town has more residents.',
 } as const;
 
-// Trade goods not found yet keep their name, note and source hidden in the list and in search,
-// and show this name with a silhouette. Retired goods appear only once found.
+// A trade good not found yet keeps its name and note hidden, in the list and in search, and shows
+// this name over a silhouette of its picture. The building it comes from stays visible, since
+// that is how to find it. A retired good appears only once found.
 export const GOODS_TEXT = {
   unknownName: 'Unknown find',
 } as const;
 
-// The six farm outcomes (FarmOutcome in src/core/catalog.ts). Before one has been seen, its entry
-// gives only what it keeps or earns. After, use its catalog description and notice.
+// The six farm outcomes (FarmOutcome in src/core/catalog.ts). Until one has been seen, its entry
+// shows its name over a silhouette and gives only what it keeps or earns, below. Once seen, use
+// its catalog description and notice.
 export type OutcomeId = 'wool_mill' | 'petting_farm' | 'casino' | 'studio' | 'space_center' | 'lab';
 
 export const OUTCOME_TEXT: Readonly<Record<OutcomeId, string>> = {
