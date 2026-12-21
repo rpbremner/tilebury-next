@@ -1,0 +1,448 @@
+/* News: the Channel 3 and Channel 6 dock in the top-right corner. Styles only. Load it after
+   style.css, whose colors, .panel, .icon and .icon-btn it reuses. The words come from
+   src/ui/news-copy.ts: CHANNELS, NEWS_UI, NEWS_BEATS and the stories.
+
+   One dock, three stages, one channel at a time:
+   1. pill    The channel switch, News with the unread count and, after a jump, Previous view.
+   2. chyron  The same corner opens into one story on the active channel: station, beat and date,
+              headline, desk line, Older and Newer, Show on map, Full feed and Close.
+   3. feed    The card grows downward into the active channel's feed, newest first.
+   Show on map glides the camera to the place (the game's job) and folds the feed back to the
+   chyron, so the player can flip channels while looking. Previous view returns the camera.
+
+   Example (the dock after #inspector in the body, as the sibling rules below expect):
+
+   <section id="newsDock" class="news-dock" data-stage="chyron" data-channel="3" aria-label="News">
+     <div class="news-bar panel">
+       <div class="news-channels" role="radiogroup" aria-label="Channel">
+         <button type="button" class="news-ch" role="radio" aria-checked="true" data-channel="3"
+                 aria-label="Channel 3">CH 3</button>
+         <button type="button" class="news-ch" role="radio" aria-checked="false" data-channel="6"
+                 aria-label="Channel 6">CH 6</button>
+       </div>
+       <button type="button" class="news-open" aria-expanded="true" aria-controls="newsCard">
+         (news icon)<span>News</span><span class="news-unread">3 new</span></button>
+       <button type="button" class="news-return" aria-label="Go back to where you were before Show on map"
+               hidden>(chevl icon)<span>Previous view</span></button>
+     </div>
+     <article class="news-card panel" id="newsCard" aria-labelledby="newsStation">
+       <header class="news-head">
+         <p class="news-station" id="newsStation"><b>Channel 3 News</b>
+           <small><span>Sheep trade</span><time>Apr 2027</time><span class="news-new">New</span></small></p>
+         <button type="button" class="news-feed-toggle" aria-expanded="false" aria-controls="newsFeed">Full feed</button>
+         <button type="button" class="icon-btn news-close" aria-label="Close News">(close icon)</button>
+       </header>
+       <div class="news-story" aria-live="polite">
+         <h3 class="news-headline">Free Market Triumphs as a Sheep Farm Lands Secondhand Fiddle From the Shop</h3>
+         <p class="news-desk">Local business and local agriculture found each other without one grant, ...</p>
+       </div>
+       <footer class="news-foot">
+         <div class="news-step">
+           <button type="button" class="icon-btn" aria-label="Older report">(chevl icon)</button>
+           <span class="news-pos">2 of 12</span>
+           <button type="button" class="icon-btn" aria-label="Newer report">(chevr icon)</button>
+         </div>
+         <button type="button" class="news-jump">Show on map</button>
+       </footer>
+       <ol class="news-feed" id="newsFeed">
+         <li class="news-item" data-unread data-current>
+           <button type="button" class="news-item-open">
+             <small><span>Fire</span><time>Mar 2027</time></small>
+             <b>Fire Hits the Shop, Putting Up to 8 Jobs at Risk</b>
+             <span>Business owners carry this town on their backs, ...</span></button>
+           <button type="button" class="news-jump">Show on map</button>
+         </li>
+         <li class="news-item" data-plain>
+           <button type="button" class="news-item-open">
+             <small><span>Town record</span><time>Jan 2027</time></small>
+             <b>(the report's plain fact, from headline())</b></button>
+         </li>
+       </ol>
+       <p class="news-empty">No news yet. Milestones, fires and sheep trades will show up here.</p>
+     </article>
+   </section>
+
+   The small API
+   - .news-dock: data-stage "pill", "chyron" or "feed" (always set) and data-channel "3" or "6".
+     data-fresh while new reports wait to be read: the pill glows, briefly, and never opens itself.
+   - The channel switch: .news-ch with aria-checked (or aria-pressed) and data-channel. The card's
+     top rule, the station name and the Full feed button take the active channel's color.
+   - .news-return: the hidden attribute until a jump, then visible until the player moves on.
+     .news-jump takes aria-busy="true" while the camera glides.
+   - .news-item: data-unread, data-current (the story the chyron shows) and data-plain (a report
+     with no channel copy). A report with no place has no .news-jump.
+   - .news-card data-empty: only .news-empty shows. An empty .news-desk or .news-unread hides.
+   - Custom properties on .news-dock: --news-width, --news-top, --news-right and --news-bottom
+     (the space kept clear above the toolbar), and the four channel colors.
+
+   Sharing the corner
+   - The dock sits under the HUD and #controls (--panel-top, set by the interface) at the right.
+     #menu, the build flyout, toasts and dialogs open above it; it stays above the map, legend,
+     minimap and inspector.
+   - Wide screens: while the inspector is open, the dock glides left of it.
+   - Narrow or short screens, where the inspector is a sheet along the bottom: while it is open
+     only the pill shows, with Previous view, and the inspector keeps clear of the pill's row.
+   - The full feed hides the minimap on wide screens, so the two never overlap.
+
+   Designed for a phone held upright (320 by 640), a phone on its side (568 by 320) and desktop. */
+
+.news-dock {
+  --news-ch3: #ff8a78;        /* Channel 3 red, as text on a panel */
+  --news-ch3-fill: #c8402e;   /* ... and behind white text */
+  --news-ch6: #7ab8ff;        /* Channel 6 blue, as text on a panel */
+  --news-ch6-fill: #2a72c4;   /* ... and behind white text */
+  --news-on: var(--news-ch3);
+  --news-on-fill: var(--news-ch3-fill);
+  --news-width: 400px;
+  --news-top: var(--panel-top, calc(62px + var(--safe-top)));
+  --news-right: calc(12px + var(--safe-right));
+  --news-bottom: calc(96px + var(--safe-bottom));
+  position: fixed;
+  top: var(--news-top);
+  right: var(--news-right);
+  z-index: 26;
+  width: min(var(--news-width), calc(100% - var(--news-right) - 12px - var(--safe-left)));
+  max-height: calc(100% - var(--news-top) - var(--news-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+}
+.news-dock > * { pointer-events: auto; }
+.news-dock[data-channel="6"] { --news-on: var(--news-ch6); --news-on-fill: var(--news-ch6-fill); }
+.news-dock [hidden] { display: none; }
+
+/* ---- Stage 1: the pill ---- */
+
+.news-bar {
+  flex: none;
+  max-width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+}
+.news-channels {
+  flex: none;
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.news-ch {
+  min-width: 42px;
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.news-ch:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.news-ch[data-channel="3"]:is([aria-checked="true"], [aria-pressed="true"]) { background: var(--news-ch3-fill); color: #fff; }
+.news-ch[data-channel="6"]:is([aria-checked="true"], [aria-pressed="true"]) { background: var(--news-ch6-fill); color: #fff; }
+.news-ch:focus-visible { outline-offset: 1px; }
+
+.news-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 4px 10px 4px 8px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.news-open .icon { width: 18px; height: 18px; color: var(--muted); }
+.news-open:hover { background: rgba(255, 255, 255, 0.09); }
+.news-open[aria-expanded="true"] .icon { color: var(--news-on); }
+.news-unread {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #0c1d17;
+  font-size: 11px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.news-unread:empty { display: none; }
+
+.news-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  padding: 4px 10px 4px 6px;
+  border: 1px solid rgba(79, 195, 161, 0.5);
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--good);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.news-return .icon { width: 16px; height: 16px; }
+.news-return:hover { color: var(--text); }
+
+.news-dock[data-fresh] .news-bar { box-shadow: 0 0 0 2px rgba(255, 210, 122, 0.55), 0 8px 28px rgba(8, 14, 24, 0.28); }
+
+/* ---- Stages 2 and 3: the card ---- */
+
+.news-card {
+  flex: 0 1 auto;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: rgba(19, 27, 39, 0.95);
+  box-shadow: inset 0 3px var(--news-on), 0 8px 28px rgba(8, 14, 24, 0.28);
+  line-height: 1.4;
+  user-select: text;
+  -webkit-user-select: text;
+  color-scheme: dark;
+  transform-origin: top right;
+}
+.news-dock[data-stage="pill"] .news-card { display: none; }
+.news-dock[data-stage="chyron"] .news-feed { display: none; }
+.news-dock[data-stage="feed"] :is(.news-story, .news-foot) { display: none; }
+.news-card[data-empty] :is(.news-story, .news-foot, .news-feed) { display: none; }
+.news-card:not([data-empty]) .news-empty { display: none; }
+
+.news-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 6px 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.news-station { flex: 1; min-width: 0; margin: 0; }
+.news-station > b {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--news-on);
+}
+.news-dock :is(.news-station, .news-item-open) small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 6px;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+}
+.news-dock :is(.news-station, .news-item-open) small > :not(:first-child, .news-new)::before {
+  content: "\00b7";
+  margin-right: 6px;
+}
+.news-new { font-weight: 750; color: var(--ok); }
+.news-feed-toggle {
+  flex: none;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.news-feed-toggle:hover { background: rgba(255, 255, 255, 0.1); }
+.news-feed-toggle[aria-expanded="true"] { border-color: var(--news-on); color: var(--news-on); }
+.news-close { flex: none; width: 32px; height: 32px; }
+
+.news-story {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 10px 12px 9px;
+}
+.news-dock .news-headline {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 750;
+  line-height: 1.28;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+.news-dock .news-desk { margin: 6px 0 0; font-size: 13px; line-height: 1.42; color: #c9d4de; }
+.news-dock .news-desk:empty { display: none; }
+
+.news-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 8px 6px;
+  border-top: 1px solid var(--line);
+}
+.news-step { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.news-step .icon-btn { width: 32px; height: 32px; }
+.news-pos { min-width: 4.5em; font-size: 12px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.news-jump {
+  flex: none;
+  min-height: 34px;
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--good);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.news-jump:hover { color: var(--text); }
+.news-jump[aria-busy="true"] { opacity: 0.6; cursor: progress; }
+
+/* The feed: the same card, longer. Only the list scrolls; the header stays put. */
+.news-feed {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  margin: 0;
+  padding: 8px 8px 10px;
+  list-style: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.news-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+}
+.news-item[data-unread] { box-shadow: inset 3px 0 var(--ok); }
+.news-item[data-current] { background: rgba(255, 255, 255, 0.09); }
+.news-item-open {
+  display: block;
+  width: 100%;
+  padding: 8px 10px 6px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  text-align: left;
+}
+.news-item-open:hover { background: rgba(255, 255, 255, 0.05); }
+.news-item-open:focus-visible { outline-offset: -2px; }
+.news-item-open b { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 700; line-height: 1.3; overflow-wrap: break-word; }
+.news-item-open > span { display: block; margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: #c4d0da; }
+.news-item .news-jump { justify-self: end; min-height: 30px; margin: 0 8px 8px; padding: 3px 10px; font-size: 12px; }
+.news-item[data-plain] .news-item-open b { font-weight: 600; color: #d4dde5; }
+.news-dock .news-empty { margin: 0; padding: 14px 14px 16px; font-size: 13px; color: var(--muted); }
+
+/* ---- Sharing the corner ---- */
+
+/* Wide screens: the dock glides left of an open inspector and back when it closes. */
+@media (min-width: 861px) and (min-height: 541px) {
+  #inspector:not(.hidden) ~ .news-dock,
+  body:has(> #inspector:not(.hidden)) .news-dock { --news-right: calc(344px + var(--safe-right)); }
+  /* A tall feed would cover the minimap: hide it until the feed folds. */
+  body:has(> .news-dock[data-stage="feed"]) #minimapPanel { visibility: hidden; }
+}
+
+/* Narrow or short screens: the inspector is a sheet along the bottom. */
+@media (max-width: 860px), (max-height: 540px) {
+  .news-dock { --news-width: 380px; }
+  .news-dock .news-headline { font-size: 15px; }
+  .news-dock .news-desk { font-size: 12.5px; }
+  /* While a building is selected, only the pill stays, with Previous view... */
+  #inspector:not(.hidden) ~ .news-dock .news-card,
+  body:has(> #inspector:not(.hidden)) .news-dock .news-card { display: none; }
+}
+/* ...and the inspector stops short of the pill's row (its own limits, less 50px). */
+@media (max-width: 860px) {
+  .news-dock { --news-right: calc(8px + var(--safe-right)); --news-bottom: calc(92px + var(--safe-bottom)); }
+  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 142px - var(--safe-bottom)); }
+}
+@media (max-width: 480px) {
+  .news-dock { --news-bottom: calc(76px + var(--safe-bottom)); }
+  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 126px - var(--safe-bottom)); }
+}
+@media (min-width: 481px) and (max-height: 540px) {
+  .news-dock { --news-bottom: calc(72px + var(--safe-bottom)); --news-width: min(380px, 62vw); }
+  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 122px - var(--safe-bottom)); }
+}
+
+/* A phone held upright: Previous view keeps its arrow and hides its words. */
+@media (max-width: 400px) {
+  .news-ch { min-width: 38px; padding: 3px 6px; }
+  .news-return > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .news-return { padding: 4px 8px; }
+  .news-feed-toggle { padding: 4px 8px; }
+}
+
+/* A phone on its side: a tighter card, so the map stays in view. */
+@media (max-height: 480px) {
+  .news-head { padding: 6px 4px 6px 10px; }
+  .news-story { padding: 7px 10px 6px; }
+  .news-dock .news-headline { font-size: 14px; }
+  .news-dock .news-desk { margin-top: 4px; font-size: 12px; line-height: 1.35; }
+  .news-foot { padding: 4px 6px 5px 4px; }
+}
+
+/* Touch: room for a fingertip on every control. */
+@media (pointer: coarse) {
+  .news-ch, .news-open, .news-return, .news-jump, .news-feed-toggle, .news-item .news-jump { min-height: 44px; }
+  .news-ch { min-width: 44px; }
+  .news-close, .news-step .icon-btn { width: 44px; height: 44px; }
+}
+
+/* ---- Motion: the card opens from the corner, the feed grows down, Previous view slides in ---- */
+
+@media (prefers-reduced-motion: no-preference) {
+  .news-dock { transition: right 0.24s ease; }
+  .news-dock:not([data-stage="pill"]) .news-card { animation: news-open 0.18s ease-out; }
+  .news-dock[data-stage="feed"] .news-feed { animation: news-grow 0.2s ease-out; }
+  .news-return:not([hidden]) { animation: news-return 0.24s ease-out; }
+  .news-dock[data-fresh] .news-bar { animation: news-fresh 1.6s ease-out 2; }
+}
+@keyframes news-open {
+  from { opacity: 0; transform: translateY(-6px) scale(0.98); }
+}
+@keyframes news-grow {
+  from { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes news-return {
+  from { opacity: 0; transform: translateX(8px); }
+}
+@keyframes news-fresh {
+  50% { box-shadow: 0 0 0 5px rgba(255, 210, 122, 0.2), 0 8px 28px rgba(8, 14, 24, 0.28); }
+}
+
+@media (forced-colors: active) {
+  .news-ch:is([aria-checked="true"], [aria-pressed="true"]) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .news-card { border-top: 3px solid CanvasText; }
+  .news-item[data-unread] { border-left: 3px solid Highlight; }
+}
+
