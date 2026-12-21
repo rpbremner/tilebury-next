@@ -25,7 +25,7 @@ interface SceneView {
     cars: { list: readonly Car[] };
     particles: { list: readonly Particle[] };
     appearance?: BuildingAppearance;
-    street?: Pick<StreetArt, 'prepare' | 'emit'>;
+    street?: Pick<StreetArt, 'prepare' | 'emit'> & { covers?(x: number, y: number): boolean };
   };
   N: number;
   rot: number;
@@ -104,6 +104,9 @@ export class Scene {
     }
     for (let j = 0; j < parts.length; j++) {
       const p = parts[j];
+      // The drifting plume replaces this stack's stock puff, not particles from
+      // fires, farms or other factories. Leave the particle system untouched.
+      if (p.kind === 'smoke' && p.bs && game.street?.covers?.(p.bx, p.by)) continue;
       // Smoke and fire belonging to a building stay in front of it even as they drift.
       const d = p.bs
         ? rotRectX(rot, N, p.bx, p.by, p.bs) + rotRectY(rot, N, p.bx, p.by, p.bs) + 2 * (p.bs - 1)
