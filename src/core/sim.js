@@ -7,12 +7,15 @@ import { BT, BUILDINGS, TERRAIN, isTreeDeco } from './config.js';
 import { figuresNow, hasStaff, residentCapacity, sampleMarket, staffTarget, TAX_RATES } from './economy.ts';
 import { influenceFor, smokeOverlayValue } from './local-effects.ts';
 import { matchMood } from './matches.ts';
+import { squirrelDip } from './squirrels.ts';
 import { POINTS } from './effects.ts';
 import { DIRS } from './world.js';
 
 export const TRAFFIC_HEAVY = 8;    // smoothed traffic on a road tile that counts as jammed
 
 export class Sim {
+  /** @type {number | null} */
+  usualHappy = null;
   /** @type {import('./operations.ts').Operations} */
   operations = new Map();
   smokeVersion = 0;
@@ -47,6 +50,7 @@ export class Sim {
   }
 
   reset() {
+    this.usualHappy = null;
     this.dirty = true;
     this.tick = 0;
     this.maps = null;
@@ -213,8 +217,30 @@ export class Sim {
       crimeSum += b.crime * wgt;
       crimeWeight += wgt;
     }
-    s.happy = happyWeight > 0 ? happySum / happyWeight : null;
+    this.usualHappy = happyWeight > 0 ? happySum / happyWeight : null;
+    this.refreshMood();
     s.crime = crimeWeight > 0 ? crimeSum / crimeWeight : 0;
+  }
+
+  /** @param {import('./town.ts').Building} b */
+  happiness(b) {
+    const visit = this.town.squirrels;
+    return visit ? b.happy - squirrelDip(visit, b) : b.happy;
+  }
+
+  // Removing a short-lived dip immediately restores the ordinary reading,
+  // including while paused, without resampling jobs, traffic or the bill.
+  refreshMood() {
+    this.stats.happy = this.usualHappy;
+    if (!this.town.squirrels) return;
+    let sum = 0, weight = 0;
+    for (const b of this.town.world.buildings.values()) {
+      if (BUILDINGS[b.type].kind !== 'res') continue;
+      const w = Math.max(1, b.occ);
+      sum += this.happiness(b) * w;
+      weight += w;
+    }
+    this.stats.happy = weight ? sum / weight : null;
   }
 
   // Police and fire cover around staffed stations that have a road.
@@ -385,7 +411,8 @@ export class Sim {
       this.addTrips(b, def);
     }
 
-    this.stats.happy = happyWeight > 0 ? happySum / happyWeight : null;
+    this.usualHappy = happyWeight > 0 ? happySum / happyWeight : null;
+    this.refreshMood();
     this.stats.crime = crimeWeight > 0 ? crimeSum / crimeWeight : 0;
 
     this.tick++;
@@ -406,7 +433,7 @@ export class Sim {
         const id = world.bld[i];
         if (!id) return -1;
         const b = world.buildings.get(id);
-        return BUILDINGS[b.type].kind === 'res' ? Math.min(0.999, b.happy / 100) : -1;
+        return BUILDINGS[b.type].kind === 'res' ? Math.min(0.999, this.happiness(b) / 100) : -1;
       }
     }
     return -1;

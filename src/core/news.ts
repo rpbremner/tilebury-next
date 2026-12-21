@@ -14,6 +14,8 @@ export type Story =
   | { kind: 'milestone'; residents: number }
   | { kind: 'debt' }
   | ({ kind: 'match' } & MatchResult)
+  | { kind: 'squirrels' }
+  | { kind: 'squirrelsGone'; reason: 'ended' | 'disabled' | 'removed' }
   | { kind: 'trade'; receipt: TradeReceipt }
   | { kind: 'transformation'; buildingType: number }
   | { kind: 'fire' | 'extinguished' | 'burned'; buildingType: number };
@@ -54,6 +56,8 @@ export function headline(story: Story, city: string): string {
     case 'lofts': return 'Artists moved into Smokestack Lofts.';
     case 'riot': return 'Residents began rioting.';
     case 'match': return `Stadium: ${story.result}, ${story.attendance} / ${story.target}`;
+    case 'squirrels': return 'Squirrels on the road by the park.';
+    case 'squirrelsGone': return 'The squirrels left.';
     case 'trade': {
       const { partnerType, itemId } = story.receipt;
       return `Flock from the Sheep Farm traded with the ${BUILDINGS[partnerType].name} for ${tradeItem(itemId).name}.`;

@@ -1,4 +1,5 @@
 import { stadiumUse } from '../../../src/core/matches.ts';
+import { planVisit } from '../../../src/core/squirrels.ts';
 import { Town, type Building, type Mode } from '../../../src/core/town.ts';
 import { Ledger, assertRules, use } from '../lib/towns.ts';
 
@@ -33,11 +34,28 @@ export function civicTown(mode: Mode = 'budget') {
   return { town, ledger, hall, stadium, park, shop, to };
 }
 
+// Preview only. Same park selection, affected roads, notices, effects and
+// end time as a calendar visit. No forced action on the production Town.
+export function releaseSquirrels(town: Town) {
+  const apply = planVisit(town, town.world.buildings.values());
+  if (!apply) return false;
+  apply(town);
+  return !!town.squirrels;
+}
+
+export function squirrelTrial() {
+  const street = civicTown();
+  street.to(80);
+  if (!releaseSquirrels(street.town)) throw new Error('No park on the road');
+  return street;
+}
+
 if (import.meta.main) {
   const { town, to, hall, stadium, shop, park } = civicTown();
   console.log({ hall: hall.id, stadium: stadium.id, shop: shop.id, park: park.id });
-  for (const tick of [16, 32, 48, 64]) {
+  for (const tick of [16, 32, 48, 64, 240]) {
     const use = to(tick);
-    console.log(tick, use, town.sim.operations.get(shop.id), town.funds);
+    console.log(tick, use, town.sim.operations.get(shop.id), town.funds, town.timeOfDay);
   }
+  console.log('Park Street trial:', squirrelTrial().town.squirrels);
 }

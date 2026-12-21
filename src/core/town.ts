@@ -20,6 +20,7 @@ import { headline, NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Sto
 import { Scheduler } from './scheduler.ts';
 import { withTaxRate, type TaxRate } from './economy.ts';
 import { planMatches, saveMatches, type MatchDay } from './matches.ts';
+import { endVisit, planOddEvents, visitIntact, type SquirrelVisit } from './squirrels.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
 import { planHouses, type HouseState } from './houses.ts';
 import { newStreet, planStreet, saveStreet, updateRiot, type StreetState } from './street.ts';
@@ -53,6 +54,7 @@ export interface TownSettings {
   fires: boolean;     // buildings catch fire now and then
   dayNight: boolean;  // the time of day moves on, and traffic follows it
   allBuildingsUnlocked?: boolean;
+  oddEvents?: boolean; // on unless disabled, independent of fires
 }
 
 export type Mode = 'sandbox' | 'budget';
@@ -165,6 +167,7 @@ export class Town {
   news: NewsLog = { next: 1, readThrough: 0, items: [] };
   street: StreetState = newStreet();
   matches = new Map<number, MatchDay>();
+  squirrels: SquirrelVisit | null = null;
   culture = 0;
   readonly schedule = new Scheduler();
   private readonly history: ReturnType<typeof observeCity>;
@@ -175,7 +178,7 @@ export class Town {
   private readonly listeners: Array<(e: TownEvent) => void> = [];
 
   constructor(opts: { settings?: TownSettings } = {}) {
-    this.settings = opts.settings ?? { fires: true, dayNight: true };
+    this.settings = opts.settings ?? { fires: true, dayNight: true, oddEvents: true };
     this.sim = new Sim(this);
     this.cars = new Cars(this);
     this.fires = new Fires(this);
@@ -192,6 +195,7 @@ export class Town {
     });
     this.schedule.every(1, close => planStreet(this, close));
     this.schedule.every(1, close => planMatches(this, close));
+    this.schedule.every(1, close => planOddEvents(this, close));
     this.schedule.every(6, close => {
       if (this.sim.hasSpaceCenter) return planLaunches(close);
     });
@@ -241,6 +245,7 @@ export class Town {
     this.news = { next: 1, readThrough: 0, items: [] };
     this.street = newStreet();
     this.matches.clear();
+    this.squirrels = null;
     this.culture = 0;
     this.closedThrough = 0;
     this.sim.reset();
@@ -284,6 +289,7 @@ export class Town {
       const days = saveMatches(this);
       if (days.length) saved.matches = days;
     }
+    if (this.squirrels && this.settings.oddEvents !== false) saved.squirrels = structuredClone(this.squirrels);
     if (this.history.hasRecords) saved.cityHistory = this.history.snapshot();
     return saved;
   }
@@ -310,6 +316,7 @@ export class Town {
     this.news = saved.news;
     this.street = saved.street;
     if (saved.matches) for (const day of structuredClone(saved.matches)) this.matches.set(day.siteId, day);
+    if (saved.squirrels && this.settings.oddEvents !== false) this.squirrels = structuredClone(saved.squirrels);
     this.culture = saved.culture;
     this.fires.restore(saved.fires);
     // Fires go out before the maps are built, so that a station that was burning covers its area.
@@ -327,6 +334,7 @@ export class Town {
   // ticks every SIM_STEP game seconds, at most 8 times a call; then traffic and fires move on.
   update(dt: number, speed: number): void {
     this.clock += dt;
+    if (this.squirrels && this.settings.oddEvents === false) endVisit(this, 'disabled');
     const gameDt = dt * speed;
     if (speed > 0) {
       this.simAcc += gameDt;
@@ -383,6 +391,14 @@ export class Town {
       const site = at?.id && this.world.buildings.get(at.id);
       if (!at || !site || !streetSite(story.kind, at.x, at.y, site)) throw new Error('Invalid street news site');
     }
+    if (story.kind === 'match' || story.kind === 'squirrels' || story.kind === 'squirrelsGone') {
+      const site = at?.id && this.world.buildings.get(at.id);
+      const cleared = story.kind === 'squirrelsGone' && story.reason === 'removed' && at?.id === undefined;
+      if (!at || !cleared && (!site || site.x !== at.x || site.y !== at.y ||
+        (story.kind === 'match' ? BUILDINGS[site.type].key !== 'stadium' : BUILDINGS[site.type].kind !== 'park'))) {
+        throw new Error('Invalid civic news site');
+      }
+    }
     const item: NewsItem = { ...story, id: this.news.next, month: date.month, year: date.year };
     if (at) {
       if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || !this.world.inside(at.x, at.y)) throw new RangeError('Invalid news tile');
@@ -402,6 +418,11 @@ export class Town {
   }
 
   // ---- Tools ---------------------------------------------------------------
+
+  setOddEvents(enabled: boolean): void {
+    this.settings.oddEvents = enabled;
+    if (!enabled) endVisit(this, 'disabled');
+  }
 
   // The rate lives on the working bill. A lost last Hall discards the choice;
   // restoring a road or a demolished Hall doesn't silently reimpose it.
@@ -686,6 +707,7 @@ export class Town {
     this.sim.rebuildTrips();
     this.cars.update(0);
     this.history.refreshHomes();
+    if (this.squirrels && !visitIntact(this.world, this.squirrels)) endVisit(this, 'removed');
     this.emit({ type: 'changed' });
   }
 

@@ -1034,8 +1034,10 @@ export class Cars {
     const L = c.path.length, end = L - 1 + STOP_AT;
     const start = c.k + c.t;
     let s = start;
+    const slow = (c.kind === 'car' || c.kind === 'bus' || c.kind === 'freight') &&
+      this.town.squirrels?.tiles.includes(c.path[c.k]);
     // A vehicle sent on a new route that ends where it already is stops there, never backs up.
-    let target = Math.max(s, Math.min(end, s + dt * c.speed * (c.emergency || !this.turning(c) ? 1 : 0.7)));
+    let target = Math.max(s, Math.min(end, s + dt * c.speed * (slow ? 0.25 : 1) * (c.emergency || !this.turning(c) ? 1 : 0.7)));
     let blocked = false;
     if (!c.emergency) {
       // Claim lane cells ahead. Stop short of a car in the next cell, and before a tile where

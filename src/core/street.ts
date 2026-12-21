@@ -87,11 +87,12 @@ export function exposedHomes(town: Town, factory: Building): Building[] {
   return homes.sort((a, b) => distance(factory, a) - distance(factory, b) || a.y - b.y || a.x - b.x);
 }
 
-// Use exactly the HUD's rounded city reading. The market's population is sampled
-// before movement, so also require someone still living here after movement.
+// Use the rounded city reading before any temporary squirrel dip. The market's
+// population is sampled before movement, so require someone still living here.
 export function riotHome(town: Town): Building | null {
-  const { figures, stats } = town.sim;
-  if (!(figures.pop > 0) || stats.happy === null || !(Math.round(stats.happy) < 10)) return null;
+  const { figures, stats, usualHappy } = town.sim;
+  const happy = town.squirrels ? usualHappy : stats.happy;
+  if (!(figures.pop > 0) || happy === null || !(Math.round(happy) < 10)) return null;
   let site: Building | null = null;
   for (const b of town.world.buildings.values()) {
     if (!b.occ || BUILDINGS[b.type].kind !== 'res') continue;

@@ -23,6 +23,7 @@ import { ARRIVAL_TICKS, MATCH_INTERVAL, MAX_FANS, gate, homeResult, nextKickoff,
 import { LEANS, TRADE_ITEMS } from './trade-items.ts';
 import { NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
+import { endTick, type SquirrelVisit } from './squirrels.ts';
 import { inFootprint, newStreet, type District, type StreetState, type Tenant } from './street.ts';
 import { KEEP_MONTHS, type CityHistoryData } from './city-history.ts';
 import type { Mode } from './town.ts';
@@ -86,6 +87,7 @@ export interface SavedTown {
   culture: number;
   taxRate?: Exclude<TaxRate, 'normal'>;
   matches?: MatchDay[];
+  squirrels?: SquirrelVisit;
   cityHistory?: CityHistoryData; // Absent before observation began, including the first v6 towns.
   camera?: unknown;    // the shell's, not the town's
 }
@@ -109,7 +111,7 @@ export interface CheckedSave {
 }
 
 const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'tick', 'simAcc', 'variantSalt', 'rng', 'world', 'fires', 'news', 'camera'];
-const V6_KEYS = [...TOWN_KEYS, 'culture', 'street', 'cityHistory', 'taxRate', 'matches'];
+const V6_KEYS = [...TOWN_KEYS, 'culture', 'street', 'cityHistory', 'taxRate', 'matches', 'squirrels'];
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
 const HOUSE_KEYS = [...BUILDING_KEYS, 'house'];
@@ -186,6 +188,7 @@ export function checkSave(d: unknown): CheckedSave {
   checkFires(d.fires, world);
   const news = readNews(d.news, world, d.v, now, d.mode);
   if (Object.hasOwn(d, 'matches')) checkMatches(d.matches, world, d.tick, d.mode, news);
+  if (Object.hasOwn(d, 'squirrels')) checkVisit(d.squirrels, world, d.tick, news, now);
   // Older saves never earned Culture. Don't infer time in smoke from the city's age.
   const culture = d.v >= 6 ? d.culture : 0;
   need(int(culture) && Number.isSafeInteger(culture) && culture >= 0 &&
@@ -199,6 +202,32 @@ export function checkSave(d: unknown): CheckedSave {
 
 function count(v: unknown, max = Number.MAX_SAFE_INTEGER): v is number {
   return int(v) && v >= 0 && v <= max;
+}
+
+function checkVisit(o: unknown, w: World, tick: number, news: NewsLog, now: Calendar): void {
+  need(isFields(o), 'squirrel visit');
+  only(o, ['parkId', 'x', 'y', 'size', 'tiles', 'started', 'ends'], 'squirrel visit');
+  const { parkId, x, y, size, tiles, started, ends } = o;
+  need(count(parkId) && count(x) && count(y) && count(size), 'squirrel site');
+  const park = w.buildings.get(parkId);
+  need(park && BUILDINGS[park.type].kind === 'park' && park.x === x && park.y === y && park.size === size, 'squirrel park');
+  need(count(started, tick) && ends === endTick(started) && tick < ends, 'squirrel timing');
+  need(Array.isArray(tiles) && tiles.length && tiles.length <= 3, 'squirrel roads');
+  const seen: number[] = [];
+  for (const tile of tiles as unknown[]) {
+    need(count(tile, w.n * w.n - 1) && w.road[tile] && !seen.includes(tile), 'squirrel road');
+    const tx = tile % w.n, ty = Math.floor(tile / w.n);
+    const distance = Math.max(0, x - tx, tx - x - size + 1) + Math.max(0, y - ty, ty - y - size + 1);
+    need(seen.length ? seen.some(i => Math.abs(tx - i % w.n) + Math.abs(ty - Math.floor(i / w.n)) === 1)
+      : distance === 1, 'road not by park');
+    seen.push(tile);
+  }
+  // A city can outgrow the bounded log while the visit is still in progress.
+  const notice = news.items.findLast(i => i.kind === 'squirrels' || i.kind === 'squirrelsGone');
+  if (notice) need(notice.kind === 'squirrels' && notice.siteId === parkId &&
+    (now.year - notice.year) * 12 + now.month - notice.month === now.closed - Math.floor(started / TICKS_PER_MONTH),
+    'squirrel notice');
+  else need(news.items.length === NEWS_LIMIT, 'missing squirrel notice');
 }
 
 const CROWD_KEYS = ['kickoff', 'attendance', 'target'];
@@ -587,6 +616,19 @@ function readNews(o: unknown, world: World, version: number, now: Calendar, mode
         story = { kind, residents: it.residents };
         break;
       case 'debt': story = { kind }; break;
+      case 'squirrels': case 'squirrelsGone': {
+        const ago = (now.year - it.year) * 12 + now.month - it.month;
+        need(version >= 6 && ago >= 0 && ago <= now.closed && int(it.x) && int(it.y) &&
+          (int(it.siteId) || kind === 'squirrelsGone' && it.reason === 'removed'), 'squirrel notice');
+        const park = world.buildings.get(it.siteId);
+        need(!park || BUILDINGS[park.type].kind === 'park' && park.x === it.x && park.y === it.y, 'squirrel news identity');
+        if (kind === 'squirrels') story = { kind };
+        else {
+          need(it.reason === 'ended' || it.reason === 'disabled' || it.reason === 'removed', 'squirrel departure');
+          story = { kind, reason: it.reason };
+        }
+        break;
+      }
       case 'match': {
         const size = BUILDINGS[BT.STADIUM].size;
         need(version >= 6 && int(it.siteId) && count(it.x, n - size) && count(it.y, n - size), 'match news site');
