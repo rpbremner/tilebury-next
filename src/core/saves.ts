@@ -19,6 +19,7 @@ import { FIRE_TICK } from './fire.js';
 import { residentCapacity, type TaxRate } from './economy.ts';
 import type { FarmState, TradeReceipt } from './farms.ts';
 import type { HouseState } from './houses.ts';
+import { ARRIVAL_TICKS, MATCH_INTERVAL, MAX_FANS, gate, homeResult, nextKickoff, type MatchDay, type MatchResult } from './matches.ts';
 import { LEANS, TRADE_ITEMS } from './trade-items.ts';
 import { NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
@@ -84,6 +85,7 @@ export interface SavedTown {
   street: StreetState;
   culture: number;
   taxRate?: Exclude<TaxRate, 'normal'>;
+  matches?: MatchDay[];
   cityHistory?: CityHistoryData; // Absent before observation began, including the first v6 towns.
   camera?: unknown;    // the shell's, not the town's
 }
@@ -107,7 +109,7 @@ export interface CheckedSave {
 }
 
 const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'tick', 'simAcc', 'variantSalt', 'rng', 'world', 'fires', 'news', 'camera'];
-const V6_KEYS = [...TOWN_KEYS, 'culture', 'street', 'cityHistory', 'taxRate'];
+const V6_KEYS = [...TOWN_KEYS, 'culture', 'street', 'cityHistory', 'taxRate', 'matches'];
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
 const HOUSE_KEYS = [...BUILDING_KEYS, 'house'];
@@ -182,7 +184,8 @@ export function checkSave(d: unknown): CheckedSave {
   let rng: TownRng;
   try { rng = new TownRng(world.seed, d.rng as unknown as RandomState); } catch { throw new SaveError('damaged', 'Damaged save: random streams'); }
   checkFires(d.fires, world);
-  const news = readNews(d.news, world, d.v, now);
+  const news = readNews(d.news, world, d.v, now, d.mode);
+  if (Object.hasOwn(d, 'matches')) checkMatches(d.matches, world, d.tick, d.mode, news);
   // Older saves never earned Culture. Don't infer time in smoke from the city's age.
   const culture = d.v >= 6 ? d.culture : 0;
   need(int(culture) && Number.isSafeInteger(culture) && culture >= 0 &&
@@ -196,6 +199,68 @@ export function checkSave(d: unknown): CheckedSave {
 
 function count(v: unknown, max = Number.MAX_SAFE_INTEGER): v is number {
   return int(v) && v >= 0 && v <= max;
+}
+
+const CROWD_KEYS = ['kickoff', 'attendance', 'target'];
+
+function crowd(o: Fields, tile?: number) {
+  const { kickoff, target, attendance } = o;
+  need(count(kickoff) && kickoff > ARRIVAL_TICKS && !(kickoff % TICKS_PER_MONTH) &&
+    (tile === undefined || nextKickoff(kickoff - ARRIVAL_TICKS - 1, tile) === kickoff), 'match date');
+  need(count(target, MAX_FANS) && count(attendance, target), 'match attendance');
+  return { kickoff, target, attendance };
+}
+
+function result(o: Fields, world: World, mode: Mode, tile?: number): MatchResult {
+  const facts = crowd(o, tile);
+  need((o.result === 'win' || o.result === 'loss') && (tile === undefined ||
+    o.result === homeResult(world.seed, tile, facts.kickoff)), 'match result');
+  need(o.receipts === gate(mode, facts.attendance), 'match receipts');
+  return { ...facts, result: o.result, receipts: o.receipts };
+}
+
+function checkMatches(rows: unknown, world: World, tick: number, mode: Mode, news: NewsLog): void {
+  need(Array.isArray(rows) && rows.length && rows.length < world.nextId, 'Stadiums');
+  const seen = new Set<number>();
+  for (const row of rows as unknown[]) {
+    need(isFields(row), 'match day');
+    only(row, ['siteId', 'current', 'last'], 'match day');
+    const { siteId, current, last } = row;
+    need(count(siteId, world.nextId - 1) && siteId && !seen.has(siteId) && (current || last), 'Stadium ID');
+    seen.add(siteId);
+    const site = world.buildings.get(siteId);
+    need(!site || site.type === BT.STADIUM, 'Stadium site');
+    const tile = site ? world.idx(site.x, site.y) : undefined;
+    let latest = 0;
+    if ('last' in row) {
+      need(isFields(last), 'last match');
+      only(last, [...CROWD_KEYS, 'result', 'receipts'], 'last match');
+      const score = result(last, world, mode, tile);
+      latest = score.kickoff;
+      need(latest + TICKS_PER_MONTH <= tick && (site || tick < latest + 3 * TICKS_PER_MONTH), 'settled match');
+      for (const report of news.items) if (report.kind === 'match' && report.siteId === siteId) {
+        need(report.kickoff < latest || Object.entries(score).every(([k, v]) =>
+          report[k as keyof MatchResult] === v), 'match news disagrees with result');
+      }
+    }
+    if (!('current' in row)) continue;
+    need(site && isFields(current), 'fixture');
+    only(current, [...CROWD_KEYS, 'tickets'], 'fixture');
+    const { kickoff, target, attendance } = crowd(current, tile);
+    need(kickoff - ARRIVAL_TICKS <= tick && tick < kickoff + TICKS_PER_MONTH &&
+      (!latest || latest + MATCH_INTERVAL <= kickoff), 'fixture date');
+    if (tick >= kickoff) { need(!('tickets' in current), 'tickets after kickoff'); continue; }
+    const { tickets } = current;
+    need(Array.isArray(tickets) && tickets.length === target, 'match tickets');
+    let admitted = 0;
+    for (const homeId of tickets as unknown[]) {
+      need(count(homeId, world.nextId - 1), 'ticket ID');
+      if (!homeId) { admitted++; continue; }
+      const home = world.buildings.get(homeId);
+      need(!home || BUILDINGS[home.type].kind === 'res', 'ticket home');
+    }
+    need(admitted === attendance, 'admissions');
+  }
 }
 
 // First and last tick offsets from January. Years before the first observation
@@ -495,7 +560,7 @@ function checkFires(o: unknown, w: World): void {
   }
 }
 
-function readNews(o: unknown, world: World, version: number, now: Calendar): NewsLog {
+function readNews(o: unknown, world: World, version: number, now: Calendar, mode: Mode): NewsLog {
   need(isFields(o), 'news');
   const old = version === 2, n = world.n;
   only(o, old ? ['next', 'items'] : ['next', 'items', 'readThrough'], 'the news');
@@ -522,6 +587,18 @@ function readNews(o: unknown, world: World, version: number, now: Calendar): New
         story = { kind, residents: it.residents };
         break;
       case 'debt': story = { kind }; break;
+      case 'match': {
+        const size = BUILDINGS[BT.STADIUM].size;
+        need(version >= 6 && int(it.siteId) && count(it.x, n - size) && count(it.y, n - size), 'match news site');
+        const site = world.buildings.get(it.siteId);
+        need(!site || site.type === BT.STADIUM && site.x === it.x && site.y === it.y, 'match news identity');
+        const facts = result(it, world, mode, world.idx(it.x, it.y));
+        const ago = (now.year - it.year) * 12 + now.month - it.month;
+        need(ago >= 1 && facts.kickoff === (now.closed - ago) * TICKS_PER_MONTH &&
+          !items.some(i => i.kind === kind && i.siteId === it.siteId && i.kickoff === facts.kickoff), 'match news date');
+        story = { kind, ...facts };
+        break;
+      }
       case 'complaints': case 'lofts': case 'riot': {
         need(version >= 6 && int(it.siteId) && int(it.x) && int(it.y), 'street news site');
         const ago = (now.year - it.year) * 12 + now.month - it.month;

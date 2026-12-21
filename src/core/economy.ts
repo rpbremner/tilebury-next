@@ -14,6 +14,7 @@ import { BT, HOUSE_LEVELS, type BuildingDef, type HouseLevel } from './catalog.t
 import { BRIDGE_UPKEEP, BUILDINGS, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER } from './config.js';
 import type { FarmState } from './farms.ts';
 import { baseIndustryIncome, quoteIndustry } from './industry.ts';
+import { quoteMatches } from './matches.ts';
 import { quoteServices } from './services.ts';
 import type { Operations } from './operations.ts';
 import type { Town } from './town.ts';
@@ -274,6 +275,7 @@ export function figuresNow(
   if (town) {
     operatingIncome += quoteIndustry(town, market.fill, sites);
     operatingIncome += quoteServices(town, market.fill, sites);
+    operatingIncome += quoteMatches(town, market.fill, sites);
   }
   return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome, rate), local);
 }

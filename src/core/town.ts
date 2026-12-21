@@ -19,6 +19,7 @@ import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWor
 import { headline, NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
 import { withTaxRate, type TaxRate } from './economy.ts';
+import { planMatches, saveMatches, type MatchDay } from './matches.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
 import { planHouses, type HouseState } from './houses.ts';
 import { newStreet, planStreet, saveStreet, updateRiot, type StreetState } from './street.ts';
@@ -163,6 +164,7 @@ export class Town {
   variantSalt = 0;        // changes with each building placed, so that neighbours look different
   news: NewsLog = { next: 1, readThrough: 0, items: [] };
   street: StreetState = newStreet();
+  matches = new Map<number, MatchDay>();
   culture = 0;
   readonly schedule = new Scheduler();
   private readonly history: ReturnType<typeof observeCity>;
@@ -189,6 +191,7 @@ export class Town {
       };
     });
     this.schedule.every(1, close => planStreet(this, close));
+    this.schedule.every(1, close => planMatches(this, close));
     this.schedule.every(6, close => {
       if (this.sim.hasSpaceCenter) return planLaunches(close);
     });
@@ -237,6 +240,7 @@ export class Town {
     this.simAcc = 0;
     this.news = { next: 1, readThrough: 0, items: [] };
     this.street = newStreet();
+    this.matches.clear();
     this.culture = 0;
     this.closedThrough = 0;
     this.sim.reset();
@@ -276,6 +280,10 @@ export class Town {
     };
     const rate = this.taxRate;
     if (rate !== 'normal') saved.taxRate = rate;
+    if (this.matches.size) {
+      const days = saveMatches(this);
+      if (days.length) saved.matches = days;
+    }
     if (this.history.hasRecords) saved.cityHistory = this.history.snapshot();
     return saved;
   }
@@ -301,6 +309,7 @@ export class Town {
     this.variantSalt = saved.variantSalt;
     this.news = saved.news;
     this.street = saved.street;
+    if (saved.matches) for (const day of structuredClone(saved.matches)) this.matches.set(day.siteId, day);
     this.culture = saved.culture;
     this.fires.restore(saved.fires);
     // Fires go out before the maps are built, so that a station that was burning covers its area.
@@ -364,8 +373,8 @@ export class Town {
     this.publishAfter(() => {
       for (const apply of actions) apply(this);
       updateRiot(this, date); // House changes can refresh the HUD at the close.
+      this.emit({ type: 'month', month: this.month, year: this.year, net });
     });
-    this.emit({ type: 'month', month: this.month, year: this.year, net });
   }
 
   // Save the fact even when the alert is throttled. A place can be a building or just a tile.

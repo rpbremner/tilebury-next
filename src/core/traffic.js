@@ -209,6 +209,8 @@ export class Cars {
     this.version = -1;
     this.nextId = 1;
     this.civilians = 0;
+    this.fanTick = -1;
+    this.departed = new WeakMap();
     this.spawnAcc = 0;
     this.patrolTimer = 0;
     this.services = null;
@@ -226,6 +228,8 @@ export class Cars {
     this.nextId = 1;
     this.gaveUp = 0;
     this.civilians = 0;
+    this.fanTick = -1;
+    this.departed = new WeakMap();
     this.spawnAcc = 0;
     this.patrolTimer = 0;
     this.services = null;
@@ -478,11 +482,11 @@ export class Cars {
 
   // Starts a vehicle at building `from`, bound for building `to`. Returns it, or null when there is
   // no route or (for ordinary traffic) the way onto the road is not clear.
-  launch(kind, from, to, emergency) {
+  launch(kind, from, to, emergency, fan = false) {
     const world = this.town.world, traffic = this.trafficMap();
     if (!this.connected(from, to)) return null;
     const service = serviceTrip(kind);
-    if (service) {
+    if (service || fan) {
       // Use the same approaches as the operating statement, even if both
       // buildings also border an unrelated, smaller road network.
       const comp = this.town.sim.comp, network = from.comp;
@@ -585,6 +589,47 @@ export class Cars {
   }
 
   // ---- Trips -------------------------------------------------------------------
+
+  // Admit ordinary cars to the same lane cells, turns and population cap.
+  // No draw or route search on a frame with no scheduled departures. A
+  // save keeps the tickets, not vehicles; only unpunched seats can retry.
+  spawnFans() {
+    const { sim, matches, world } = this.town;
+    if (!matches.size || this.fanTick === sim.tick) return;
+    this.fanTick = sim.tick;
+    const venues = this.services.stadiums;
+    let searches = 0;
+    for (let v = 0; v < venues.length && searches < 12; v++) {
+      const b = venues[(sim.tick + v) % venues.length].building;
+      const game = matches.get(b.id)?.current, tickets = game?.tickets;
+      if (!tickets || game.attendance === game.target || !this.working(b)) continue;
+      let sent = this.departed.get(game);
+      if (!sent) this.departed.set(game, sent = new Uint8Array(tickets.length));
+      let attempts = 0;
+      for (let j = 0; j < tickets.length && attempts < 2; j++) {
+        if (this.civilians >= CAR_CAP) return;
+        const seat = (2 * sim.tick + j) % tickets.length;
+        if (!tickets[seat] || sent[seat]) continue;
+        const home = world.buildings.get(tickets[seat]);
+        if (!home?.occ || home.fire || home.comp !== b.comp) continue;
+        searches++;
+        attempts++;
+        const c = this.launch('car', home, b, false, true);
+        if (!c) continue;
+        sent[seat] = 1;
+        c.task = { kind: 'fan', home: home.id, seat, kickoff: game.kickoff };
+        this.civilians++;
+      }
+    }
+  }
+
+  fanGame(c) {
+    const { sim, world, matches } = this.town, task = c.task;
+    const game = matches.get(c.dest)?.current;
+    if (sim.tick >= task.kickoff || game?.kickoff !== task.kickoff || game.tickets?.[task.seat] !== task.home) return null;
+    const home = world.buildings.get(task.home), b = world.buildings.get(c.dest);
+    return home?.occ && !home.fire && this.working(b) && home.comp === b.comp && sim.comp[c.path[c.k]] === b.comp ? game : null;
+  }
 
   spawnCivilians(dt) {
     const trips = this.town.sim.trips, mood = this.updateMood();
@@ -966,6 +1011,7 @@ export class Cars {
 
   // Moves vehicle c along its route. Returns false once it has gone.
   step(c, dt, traffic) {
+    if (c.state === 'drive' && c.task?.kind === 'fan' && !this.fanGame(c)) this.fade(c);
     if (c.state !== 'fade' && c.task && serviceTrip(c.kind)) {
       if (!this.liveService(c)) this.fade(c);
       else if (c.kind === 'bus' && c.task.boarding > 0) {
@@ -1042,6 +1088,13 @@ export class Cars {
     this.place(c);
     c.alpha = Math.min(1, c.alpha + dt * 2.5, c.park ? 1 : (end - target) / FADE_RUN);
     if (target >= end - 1e-6) {
+      if (c.task?.kind === 'fan') {
+        const game = this.fanGame(c);
+        if (game && this.town.world.buildings.get(c.dest).roads.includes(c.path[c.k])) {
+          game.tickets[c.task.seat] = 0;
+          game.attendance++;
+        }
+      }
       if (!c.park) return false;
       this.vacate(c);
       c.state = 'hold';
@@ -1059,7 +1112,7 @@ export class Cars {
       const c = this.list[i];
       if (!world.road[c.path[c.k]]) { this.removeAt(i); continue; }
       if (c.state === 'fade') continue;
-      if (c.task && serviceTrip(c.kind) && !this.liveService(c)) {
+      if ((c.task?.kind === 'fan' && !this.fanGame(c)) || (c.task && serviceTrip(c.kind) && !this.liveService(c))) {
         this.fade(c);
         continue;
       }
@@ -1091,6 +1144,7 @@ export class Cars {
     for (let i = this.list.length - 1; i >= 0; i--) {
       if (!this.step(this.list[i], dt, traffic)) this.removeAt(i);
     }
+    this.spawnFans();
     this.spawnCivilians(dt);
     this.spawnPatrols(dt);
     this.spawnServices(dt);

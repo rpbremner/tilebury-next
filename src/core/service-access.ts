@@ -62,10 +62,9 @@ class Walk {
     this.seen = new Uint8Array(this.queue.length);
   }
 
-  from({ type, x, y, roads, comp }: Frontage): Access {
+  from({ type, x, y, roads, comp }: Frontage, reach = programs[type].reach): Access {
     const { world: w, sim } = this.town, { queue, seen } = this, n = w.n;
     const def = BUILDINGS[type], park = def.kind === 'park', stops = new Map<Building, number>();
-    const { reach } = programs[type];
     let head = 0, tail = 0;
     if (park) {
       for (let j = y; j < y + def.size; j++) for (let i = x; i < x + def.size; i++) {
@@ -115,6 +114,7 @@ interface Layout {
   readonly version: number;
   readonly comp: Town['sim']['comp'];
   readonly sites: Map<number, Site>;
+  readonly stadiums: Site[];
   readonly farms: Map<number, Building[]>;
   readonly dispatch: Building[];
   readonly depots: Map<number, Site[]>;
@@ -130,7 +130,7 @@ export function serviceLayout(town: Town): Layout {
   const { world, sim } = town, previous = layouts.get(world);
   if (previous && previous.version === world.version && previous.comp === sim.comp) return previous;
   const layout: Layout = {
-    version: world.version, comp: sim.comp, sites: new Map(), farms: new Map(), dispatch: [], depots: new Map(), parks: new Map(), exits: new Map(),
+    version: world.version, comp: sim.comp, sites: new Map(), stadiums: [], farms: new Map(), dispatch: [], depots: new Map(), parks: new Map(), exits: new Map(),
   };
   for (const b of world.buildings.values() as Iterable<Building & { roads: number[] }>) {
     if (b.farm && b.comp >= 0) {
@@ -139,6 +139,7 @@ export function serviceLayout(town: Town): Layout {
       else layout.farms.set(b.comp, [b]);
     }
     if (b.type === BT.CLINIC || b.type === BT.FARMERS_MARKET || b.type === BT.FREIGHT_YARD) layout.dispatch.push(b);
+    if (b.type === BT.STADIUM) layout.stadiums.push({ ...walkFor(town).from(b, 18), building: b });
     if (!programs[b.type]) continue;
     const site = { ...walkFor(town).from(b), building: b };
     layout.sites.set(b.id, site);
@@ -150,6 +151,7 @@ export function serviceLayout(town: Town): Layout {
       else stops.set(home.id, [site]);
     }
   }
+  layout.stadiums.sort((a, b) => a.y - b.y || a.x - b.x);
   if (sim.comp && layout.dispatch.some(b => b.type === BT.FREIGHT_YARD)) {
     // The router accepts several end tiles at once. The enclosing box makes
     // its heuristic zero, so it finds the cheapest edge on the yard's roads.
