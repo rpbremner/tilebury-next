@@ -32,11 +32,13 @@ export interface MonthReading {
   noFireCover: number | null;
   noRoad: number;
   oftenJammed: number | null;
+  closedYear: YearOutcomes | null;
 }
 
 export interface YearOutcomes {
   year: number;
   sinceMonth: number | null;
+  firesObserved: boolean;
   burned: number;
   livedThere: number;
   lastFire: { x: number; y: number; siteId: number } | null;
@@ -93,8 +95,9 @@ interface Progress extends StreetHistory {
   jams: number;
 }
 
-function startYear(year: number, sinceMonth: number | null): YearOutcomes {
-  return { year, sinceMonth, burned: 0, livedThere: 0, lastFire: null, losses: 0, lossesByArea: {}, levelsGained: 0, levelsLost: 0 };
+function startYear(town: Town, sinceMonth: number | null): YearOutcomes {
+  return { year: town.year, sinceMonth, firesObserved: town.settings.fires, burned: 0, livedThere: 0,
+    lastFire: null, losses: 0, lossesByArea: {}, levelsGained: 0, levelsLost: 0 };
 }
 
 function startHome(b: Building, tick: number): Progress {
@@ -165,7 +168,7 @@ class CityHistory {
     this.months = [];
     this.recent = [];
     this.progress.clear();
-    this.year = startYear(town.year, this.tick % (12 * TICKS_PER_MONTH) ? town.month : null);
+    this.year = startYear(town, this.tick % (12 * TICKS_PER_MONTH) ? town.month : null);
     this.previous = readResidents(town).homes;
     for (const h of this.previous) this.progress.set(h.id, startHome(this.world.buildings.get(h.id), this.tick));
   }
@@ -177,6 +180,7 @@ class CityHistory {
     const { sim } = this.town, tick = sim.tick;
     if (tick === this.tick) return;
     const traffic = sim.maps!.traffic;
+    this.year.firesObserved ||= this.town.settings.fires;
     this.observations++;
     for (const b of this.world.buildings.values() as Iterable<Building & { roads: number[] }>) {
       if (BUILDINGS[b.type].kind !== 'res') continue;
@@ -231,11 +235,12 @@ class CityHistory {
       noFireCover: town.settings.fires && !locks.fire ? count(h => !!h.noFireCover) : null,
       noRoad: count(h => h.network < 0),
       oftenJammed: homes.some(h => h.jamShare !== null) ? count(h => !!h.oftenJammed) : null,
+      closedYear: town.year !== this.year.year ? this.year : null,
     });
     if (this.months.length > KEEP_MONTHS) this.months.shift();
     this.recent = compare(this.previous, homes);
     this.previous = homes;
-    if (town.year !== this.year.year) this.year = startYear(town.year, null);
+    if (town.year !== this.year.year) this.year = startYear(town, null);
   }
 
   report() {

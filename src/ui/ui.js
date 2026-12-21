@@ -1294,8 +1294,11 @@ export class UI {
     modal.classList.remove('hidden');
     dlg.querySelectorAll('[data-act="close"]').forEach(b => b.addEventListener('click', () => this.closeModal()));
     dlg.scrollTop = 0;
-    if (initial instanceof HTMLElement && dlg.contains(initial)) initial.focus({ preventScroll: true });
-    if (!initial || document.activeElement !== initial) dlg.focus({ preventScroll: true });
+    if (initial instanceof HTMLElement && dlg.contains(initial)) {
+      initial.focus({ preventScroll: true });
+      if (document.activeElement === initial) return;
+    }
+    dlg.focus({ preventScroll: true });
   }
 
   closeModal() {

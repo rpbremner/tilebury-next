@@ -11,7 +11,7 @@ import { budgetTown, marketStreet, twoNetworkTown, use } from './lib/towns.ts';
 
 test('Residents keeps actual shopping and civic points separate from working retail and local jobs', () => {
   const { town, home, neighbor } = twoNetworkTown();
-  let homes = readResidents(town).homes;
+  const homes = readResidents(town).homes;
   assert.ok(homes.find(h => h.id === home.id)?.shortOfJobs);
   assert.equal(homes.find(h => h.id === neighbor.id)?.shortOfJobs, false);
   const w = town.world = new World(48, 1, 'river');
@@ -95,5 +95,6 @@ test('the actual House promotion and year rollover are observed without changing
   const { months, year } = history.report();
   assert.equal(months.at(-1)?.month, 11);
   assert.equal(months.at(-1)?.year, year.year - 1);
+  assert.equal(months.at(-1)?.closedYear?.levelsGained, 1);
   assert.equal(year.levelsGained, 0);
 });

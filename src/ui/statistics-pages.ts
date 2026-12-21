@@ -58,12 +58,17 @@ export function jobsPage(town: Town) {
   const category = (id: string) => fillGuide(jobs.kind, { menu: CATEGORIES.find(c => c.id === id)!.name });
   const networks = f.networks.flatMap((net, i) => net.residents || net.jobs || net.workers ?
     [[networkName(i), fmtInt(net.residents), fmtInt(net.labor), fmtInt(net.jobs), fmtInt(net.workers), withoutWork(net.labor, net.jobless)]] : []);
+  // A fire can start or end between the last market sample and opening the
+  // page. Don't subtract a newer farm count from an older, smaller total.
+  const remainder = f.jobs - f.comJobs - f.indJobs;
+  const kinds: [string, string][] = [[category('commerce'), fmtInt(f.comJobs)], [category('industry'), fmtInt(f.indJobs)]];
+  if (farmJobs <= remainder) kinds.unshift([category('farms'), fmtInt(farmJobs)]);
+  kinds.push([jobs.otherJobs, fmtInt(farmJobs <= remainder ? remainder - farmJobs : remainder)]);
   return `<div class="stats-kpis">` + kpi(jobs.jobs, fmtInt(f.jobs)) + kpi(jobs.workers, fmtInt(f.workers)) +
     kpi(jobs.open, fmtInt(open)) + kpi(jobs.seekers, fmtInt(f.labor)) + kpi(jobs.withoutWork, withoutWork(f.labor, f.unemp)) + '</div>' +
-    (!f.jobs ? note(jobs.empty) : '') + section(jobs.byKind, rows([
-      [category('farms'), fmtInt(farmJobs)], [category('commerce'), fmtInt(f.comJobs)], [category('industry'), fmtInt(f.indJobs)],
-      [jobs.otherJobs, fmtInt(f.jobs - farmJobs - f.comJobs - f.indJobs)],
-    ])) + section(jobs.networks, networks.length ? table(jobs.networks,
+    (!f.jobs ? note(jobs.empty) : '') +
+    (open + f.workers !== f.jobs ? note('Open jobs count current vacancies. Workers can still be leaving a closed workplace.') : '') +
+    section(jobs.byKind, rows(kinds)) + section(jobs.networks, networks.length ? table(jobs.networks,
       ['', pop.residents, jobs.seekers, jobs.jobs, jobs.workers, jobs.withoutWork], networks) : empty(states.none));
 }
 

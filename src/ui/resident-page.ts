@@ -68,7 +68,7 @@ function developments(town: Town, report: CityReport, go: MapButton) {
       go(label, { x: c.x, y: c.y, siteId: c.ids[0], ids: c.ids, overlay }) + '</li>';
   });
   return section(text.changed, items.length ? `<ul class="stats-changes">${items.join('')}</ul>` :
-    empty(report.months.length ? text.nothingChanged : states.noHistory), date(items.length && report.changedIn || town));
+    empty(report.months.length ? text.nothingChanged : states.noHistory), date(items.length && report.changedIn ? report.changedIn : town));
 }
 
 // Visit one real home in the largest local cluster, retaining every matching
@@ -76,7 +76,8 @@ function developments(town: Town, report: CityReport, go: MapButton) {
 function cluster(homes: Homes): HomeReading | undefined {
   const areas = new Map<number, number>();
   for (const h of homes) areas.set(h.area, (areas.get(h.area) ?? 0) + 1);
-  return homes.find(h => areas.get(h.area) === Math.max(...areas.values()));
+  const most = Math.max(0, ...areas.values());
+  return homes.find(h => areas.get(h.area) === most);
 }
 
 function topics(town: Town, total: Residents, go: MapButton) {
@@ -92,12 +93,14 @@ function topics(town: Town, total: Residents, go: MapButton) {
   const amount = (group: Homes) => count(people(group), group.length);
   const work = fillGuide(text.jobsCount, { count: fmtInt(f.unemp * f.labor), total: fmtInt(f.labor) });
   const longest = smoke.reduce((n, h) => Math.max(n, h.smokeMonths), 0);
+  const persistent = smoke.filter(h => h.smokeMonths >= 6);
+  const peakJam = observed.reduce((n, h) => Math.max(n, h.jamShare!), 0);
   const risk = `${text.highCrime}: ${amount(crime)}. ` + (!town.settings.fires ? value(states.firesOff, 'na') :
     `${text.noFireCover}: ${locks.fire ? value(locks.fire, 'locked') : amount(noCover)}. ${text.burning}: ${amount(burning)}.`);
   const traffic = `${text.noRoad}: ${amount(noRoad)}. ` +
     (networks > 1 ? `${fmtInt(networks)} separate road networks. ` : '') +
     `${text.oftenJammed}: ` + (!observed.length ? value(noRoad.length === homes.length ? states.notApplicable : states.noData, noRoad.length === homes.length ? 'na' : 'empty') :
-      `${amount(jams)}. At least ${share(OFTEN_JAMMED, 1)} of last month\u2019s checks. ${homeCount(observed.length)} observed.`);
+      `${amount(jams)}. At least ${share(OFTEN_JAMMED, 1)} of last month\u2019s checks. ${homeCount(observed.length)} observed. Highest share: ${share(peakJam, 1)}.`);
   interface Topic { group: Homes; reading: string; detail: string; lock?: string; first?: HomeReading; state?: string }
   const facts: Record<ResidentsTopicId, Topic> = {
     jobs: {
@@ -106,12 +109,16 @@ function topics(town: Town, total: Residents, go: MapButton) {
     },
     smoke: {
       group: smoke, reading: amounts(smoke), lock: locks.smoke,
-      detail: longest ? `Longest current run: ${fmtInt(longest)} ${longest === 1 ? 'month' : 'months'} in smoke.` : '',
+      detail: longest ? `Longest current run: ${fmtInt(longest)} ${longest === 1 ? 'month' : 'months'} in smoke.` +
+        (persistent.length ? ` Six or more months: ${amount(persistent)}.` : '') : '',
     },
     parks: { group: parks, reading: amounts(parks), detail: `Trees or water nearby without a park: ${amount(views)}.`, lock: locks.parks },
     shops: { group: shops, reading: amounts(shops), detail: '', lock: locks.shops },
     safety: { group: safety, reading: amounts(safety), detail: risk, first: burning[0] },
-    roads: { group: roads, reading: amounts(roads), detail: traffic, first: noRoad[0] ?? jams[0] },
+    roads: {
+      group: roads, reading: !roads.length && !observed.length ? states.noData : amounts(roads),
+      state: !roads.length && !observed.length ? 'empty' : '', detail: traffic, first: noRoad[0] ?? jams[0],
+    },
   };
   const list = text.topicList.map(topic => {
     const { group, reading, detail, lock, first, state } = facts[topic.id];
@@ -168,10 +175,18 @@ function comparison(report: CityReport, index: number) {
   const na = (n: number | null) => n === null ? states.notApplicable : fmtInt(n);
   if (index === 2) {
     if (!report.months.length) return empty(states.noHistory);
+    const years = report.months.toReversed().flatMap(m => m.closedYear ? [m.closedYear] : []);
+    const annual = years.length ? table('Annual outcomes',
+      ['Year', text.lostToFire, 'Residents there', text.occupancyLosses, text.levelsGained, text.levelsLost], years.map(y => [
+        y.sinceMonth === null ? String(y.year) : `From ${date({ year: y.year, month: y.sinceMonth })}`,
+        y.firesObserved || y.burned ? fmtInt(y.burned) : states.firesOff,
+        y.burned ? fmtInt(y.livedThere) : states.notApplicable, fmtInt(y.losses), fmtInt(y.levelsGained), fmtInt(y.levelsLost),
+      ])) : '';
     return table(title, ['Month', text.happiness, copy.jobs.withoutWork, ...headings], report.months.toReversed().map(m =>
       [date(m), m.happy === null ? states.noData : `${fmtInt(m.happy)}%`, na(m.withoutWork), fmtInt(m.residents),
         fmtInt(m.homes), na(m.smoke), na(m.parks), na(m.shops), fmtInt(m.highCrime), na(m.noFireCover), fmtInt(m.noRoad),
-        m.oftenJammed === null ? states.noData : fmtInt(m.oftenJammed)])) + note('Topic counts show residents in affected homes at month’s end.');
+        m.oftenJammed === null ? states.noData : fmtInt(m.oftenJammed)])) +
+      note('Topic counts show residents in affected homes at month\u2019s end.') + annual;
   }
   if (!homes.length) return empty(states.noData);
   const groups = new Map<number, HomeReading[]>();

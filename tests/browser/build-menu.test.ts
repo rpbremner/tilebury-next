@@ -42,6 +42,18 @@ test('demand bars and cards explain the paused town without changing it', async 
     const before = await current();
     const letters = TOOL_GROUPS.flatMap(g => 'bar' in g ? [g.bar.toUpperCase()] : []);
     assert.deepEqual(await page.locator('.rci b').allTextContents(), letters);
+    if (letters.includes('A')) {
+      assert.deepEqual(letters, ['R', 'A', 'C', 'I']);
+      const a = bar('farms');
+      await a.hover();
+      const tip = await page.locator('#tooltip').innerText();
+      assert.match(tip, /Agriculture.*Residents \d+ .*Grown here 0 .*Imported \d+.*before imports/s);
+      assert.doesNotMatch(tip, /click to open/i);
+      await a.click();
+      assert.match(await details.locator('[data-group="farms"]').innerText(), /Grocers cover it automatically/);
+      assert.ok(await menu.isHidden());
+      await page.keyboard.press('Escape');
+    }
     await r.hover();
     assert.match(await page.locator('#tooltip').innerText(), /Jobs 32 .*Job seekers.*2 separate road networks/s);
     assert.doesNotMatch(await page.locator('#tooltip').innerText(), /click|open/i);
