@@ -5,6 +5,7 @@ import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NA
 import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES } from '../core/catalog.ts';
 import { hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
+import { placementImpact } from '../core/local-effects.ts';
 import { houseProgress } from '../core/houses.ts';
 import { tradeItem } from '../core/trade-items.ts';
 import { buildingIcon } from '../view/sprites.js';
@@ -13,7 +14,8 @@ import { farmIcon } from '../view/farms/farm-sprites.ts';
 import { itemArtFor, itemIcon } from '../view/farms/items.ts';
 import { barn, dateOf, tradeNotice } from './farm-reports.ts';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
-import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
+import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, upkeepSuffix } from './build-info.ts';
+import { impactHint } from './placement-effects.ts';
 import { happinessChips, jobShortfall, localNote, networkText, taxText } from './inspector.ts';
 import { houseView } from './house-inspector.ts';
 import { housePicture, houseStyle } from './house-pictures.ts';
@@ -123,17 +125,18 @@ function houseGrowthHtml(v) {
 }
 
 // Ends of each data view's color scale.
-const OVERLAY_ENDS = {
+export const OVERLAY_ENDS = {
   traffic: ['Quiet', 'Jammed'],
   crime: ['Safe', 'High crime'],
   police: ['No cover', 'Full cover'],
   fire: ['No cover', 'Full cover'],
   happy: ['Unhappy', 'Happy'],
+  smoke: ['No smoke', 'Heavy smoke'],
 };
 
 // A data view's colors as an opaque CSS gradient.
 function overlayGradient(id) {
-  const pal = OVERLAY_PALETTES[id] || OVERLAY_PALETTES.good;
+  const pal = OVERLAY_PALETTES[id] || (id === 'smoke' ? OVERLAY_PALETTES.bad : OVERLAY_PALETTES.good);
   return `linear-gradient(90deg, ${pal.map(c => c.replace(/rgba\(([^,]+),([^,]+),([^,]+),[^)]+\)/, 'rgb($1,$2,$3)')).join(', ')})`;
 }
 
@@ -295,6 +298,7 @@ export class UI {
       netEl.dataset.sign = net >= 0 ? 'pos' : 'neg';
     }
     fundsEl.dataset.neg = game.mode === 'budget' && game.funds < 0 ? '1' : '';
+    if (this.placementEffect && s !== this.lastFigures) this.updateCursor(game.currentPlan(), game.hoverScreen);
     this.updateDemand(s);
     this.$('btnUndo').disabled = !game.undoStack.length;
     this.$('btnRedo').disabled = !game.redoStack.length;
@@ -356,7 +360,8 @@ export class UI {
     db.addEventListener('click', () => { this.hideTooltip(); this.toggleFlyout('data'); this.game.sfx.play('click'); });
     db.addEventListener('pointerenter', (e) => {
       if (e.pointerType !== 'mouse' || this.flyout === 'data') return;
-      this.showTip('<div class="tt-head"><b>Data views</b><kbd>V</kbd></div><div>Color the map by traffic, crime, police and fire cover, or happiness.</div>', db);
+      const views = OVERLAYS.filter(o => o.id !== 'none').map(o => o.name.toLowerCase());
+      this.showTip(`<div class="tt-head"><b>Data views</b><kbd>V</kbd></div><div>Color the map by ${escapeHtml(new Intl.ListFormat('en-US', { type: 'disjunction' }).format(views))}.</div>`, db);
     });
     db.addEventListener('pointerleave', () => this.hideTooltip());
     views.appendChild(db);
@@ -739,8 +744,9 @@ export class UI {
   // Floating label next to the pointer while placing.
   updateCursor(plan, screen) {
     const el = this.$('cursorLabel');
+    this.placementEffect = plan && screen ? placementImpact(this.game.town, plan) : null;
     if (!plan || !screen) { el.classList.add('hidden'); return; }
-    const nearby = placementHint(plan, this.game.world);
+    const nearby = impactHint(this.placementEffect);
     if (!plan.label && !nearby) { el.classList.add('hidden'); return; }
     const upkeep = this.game.mode === 'budget' && plan.type && plan.count ? upkeepSuffix(BUILDINGS[plan.type], plan.count) : '';
     const price = plan.bad && upkeep ? `${fmtMoney(plan.cost)}${upkeep}: not enough money` : plan.label + upkeep;
@@ -749,7 +755,7 @@ export class UI {
     el.classList.remove('hidden');
     const left = screen.x > innerWidth / 2;
     el.style.left = (screen.x + (left ? -18 : 18)) + 'px';
-    el.style.top = (screen.y + 14) + 'px';
+    el.style.top = Math.max(8, Math.min(screen.y + 14, innerHeight - el.offsetHeight - 8)) + 'px';
     el.style.transform = left ? 'translateX(-100%)' : '';
   }
 
