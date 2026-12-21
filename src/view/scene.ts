@@ -5,7 +5,7 @@ import type { Building } from '../core/town.ts';
 import { rotRectX, rotRectY, rotX, rotY } from '../core/util.js';
 import type { BuildingAppearance } from './appearance.ts';
 import { MAX_BUILDING_HEIGHT } from './building-geometry.ts';
-import { DUST, FLAME, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, growth, type FrameList } from './frame.ts';
+import { DUST, FLAME, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, WASH_ALPHA, growth, type FrameList } from './frame.ts';
 import type { StreetArt } from './street/street-art.ts';
 
 const PARTICLES = { dust: DUST, soot: SOOT, smoke: SMOKE, flame: FLAME } as const;
@@ -36,6 +36,8 @@ interface SceneView {
   bva(b: Building): number;
   bvb(b: Building): number;
   bridges?: Railings;
+  // A data view's wash over building b: its tint (Silhouettes.colors in frame.ts), or -1 for none.
+  washOf?(b: Building): number;
 }
 interface Range { a0: number; a1: number; b0: number; b1: number }
 // Bridge railings (bridges.ts): a tile's back railings before the cars on its diagonal, its
@@ -55,9 +57,10 @@ class Diagonal {
   nParticles = 0;
 }
 
+// A tint of 0 or more washes each of the building's records in that color.
 function building(
   list: FrameList, bl: Building, a: number, b: number, d: number,
-  rot: number, clock: number, appearance?: BuildingAppearance,
+  rot: number, clock: number, appearance?: BuildingAppearance, tint = -1,
 ): void {
   const key = viewKey(appearance?.frameLook(bl) ?? buildingLook(bl), rot);
   const light = appearance ? appearance.frameLight(bl) : bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
@@ -65,6 +68,7 @@ function building(
   const scaleY = appearance?.scaleY(bl) ?? growth(clock - bl.born);
   if (bl.size === 1) {
     list.sprite(key, light, a, b, z, d, 1, scaleY);
+    if (tint >= 0) list.wash(tint, WASH_ALPHA);
     return;
   }
   // The two center columns meet at the front corner. Each step back adds one half-tile
@@ -72,10 +76,13 @@ function building(
   const center = a - b, back = a + b + 2 * (bl.size - 1) - d;
   if (back === 0) {
     list.slice(key, light, a, b, z, d, scaleY, center - 1, center, 0);
+    if (tint >= 0) list.wash(tint, WASH_ALPHA);
   } else {
     const left = center - 1 - back, right = center + back, outer = back === bl.size - 1;
     list.slice(key, light, a, b, z, d, scaleY, left, left, outer ? LEFT_EDGE : 0);
+    if (tint >= 0) list.wash(tint, WASH_ALPHA);
     list.slice(key, light, a, b, z, d, scaleY, right, right, outer ? RIGHT_EDGE : 0);
+    if (tint >= 0) list.wash(tint, WASH_ALPHA);
   }
 }
 
@@ -155,7 +162,9 @@ export class Scene {
         let open = !id, lawn = -1;
         if (id) {
           const bl = world.buildings.get(id)!;
-          if (bl.size === 1 && view.onScreen(a, b, MAX_BUILDING_HEIGHT * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, appearance);
+          if (bl.size === 1 && view.onScreen(a, b, MAX_BUILDING_HEIGHT * v.zk + v.T)) {
+            building(list, bl, a, b, d, rot, clock, appearance, view.washOf?.(bl) ?? -1);
+          }
           open = bl.type === BT.PARK;
           lawn = bl.base;
         }
@@ -168,7 +177,7 @@ export class Scene {
       const row = rows[d];
       for (let j = 0; j < row.nBuildings; j++) {
         const bl = world.buildings.get(row.ids[j])!;
-        building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, appearance);
+        building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, appearance, view.washOf?.(bl) ?? -1);
       }
       rails?.emit(list, d, false);
       appearance?.emit(list, d);

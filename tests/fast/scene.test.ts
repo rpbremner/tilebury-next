@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BT } from '../../src/core/config.js';
-import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, vehicleLook, viewKey } from '../../src/core/look.ts';
+import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, lookType, vehicleLook, viewKey } from '../../src/core/look.ts';
+import type { Building } from '../../src/core/town.ts';
 import { World } from '../../src/core/world.js';
-import { FrameList, SLICE, SPRITE, FLAME, LEFT_EDGE, RIGHT_EDGE } from '../../src/view/frame.ts';
+import { FrameList, SLICE, SPRITE, FLAME, LEFT_EDGE, RIGHT_EDGE, WASH, WASH_ALPHA } from '../../src/view/frame.ts';
 import { Renderer } from '../../src/view/render.js';
 import { Scene } from '../../src/view/scene.ts';
+import { factoryRow } from './fixtures/factory-row.ts';
+import { use } from './lib/towns.ts';
 
 // Use the game's map and camera math, with no screen or sprite cache.
 function camera(world: World, rot: number): Parameters<Scene['emit']>[0] {
@@ -68,4 +71,54 @@ test('a diagonal keeps tile, car and anchored fire order without retaining live 
   assert.equal(list.count, 2);
   assert.equal(list.scaleY[0], 1);
   assert.equal(list.light[0], LIGHT_DARK);
+});
+
+test('a wash follows every record of each home the view washes, in its tint, and nothing else', () => {
+  const world = new World(12, 17, 'flat'), scene = new Scene(), list = new FrameList(1);
+  const house = world.addBuilding(BT.HOUSE, 1, 2, 0, 0), tower = world.addBuilding(BT.TOWER, 4, 4, 0, 0);
+  world.addBuilding(BT.OFFICE, 1, 8, 0, 0);
+  const tints = new Map([[house.id, 4], [tower.id, 0]]);
+  for (let rot = 0; rot < 4; rot++) {
+    const view = { ...camera(world, rot), washOf: (b: Building) => tints.get(b.id) ?? -1 };
+    list.clear();
+    scene.emit(view, { a0: 0, b0: 0, a1: 11, b1: 11 }, list);
+    const washed: number[] = [];
+    for (let i = 0; i < list.count; i++) {
+      const covered = list.kind[i] === SPRITE || list.kind[i] === SLICE ? lookType(list.key[i]) : -1;
+      if (covered === BT.HOUSE || covered === BT.TOWER) {
+        assert.equal(list.kind[i + 1], WASH, `rotation ${rot}: record ${i} is washed`);
+        assert.equal(list.key[i + 1], list.key[i]);
+        assert.equal(list.tint[i + 1], covered === BT.HOUSE ? 4 : 0);
+        assert.equal(list.alpha[i + 1], WASH_ALPHA);
+      }
+      if (list.kind[i] === WASH) washed.push(lookType(list.key[i]));
+    }
+    // One sprite for the House, and five slices (one per diagonal, two off the middle) for the tower.
+    assert.deepEqual(washed.sort((p, q) => p - q), [BT.HOUSE, ...Array(5).fill(BT.TOWER)].sort((p, q) => p - q));
+  }
+});
+
+test('the wash shows each home\'s happiness now, in the color its ground tile gets, even after a paused edit', () => {
+  const { town, to } = factoryRow();
+  to(6);
+  const host = { washing: true, game: { sim: town.sim } };
+  const washOf = (b: Building) => Renderer.prototype.washOf.call(host, b) as number;
+  const tint = (b: Building) => {
+    const value = town.sim.overlayValue('happy', town.sim.centre(b));
+    return value < 0 ? -1 : Math.min(5, Math.floor(value * 6));
+  };
+  const colors = new Set<number>();
+  for (const b of town.world.buildings.values()) {
+    assert.equal(washOf(b), tint(b), `building ${b.id}`);
+    if (tint(b) >= 0) colors.add(tint(b));
+  }
+  assert.ok(colors.size >= 3, `homes in ${colors.size} colors`);
+  // A House built with the clock stopped shows its first reading at once.
+  let built: Building | null = null;
+  for (let x = 25; x <= 30 && !built; x++) if (use(town, 'house', x, 16)) built = town.world.buildingAt(x, 16);
+  assert.ok(built);
+  assert.equal(washOf(built), tint(built));
+  assert.equal(washOf(built), Math.floor(town.sim.happiness(built) * 6 / 100));
+  host.washing = false;
+  assert.equal(washOf(built), -1);
 });
