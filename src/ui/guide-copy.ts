@@ -268,7 +268,7 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         keywords: ['budget', 'sandbox', 'funds', 'cash', 'taxes', 'upkeep', 'debt', 'income'],
         sections: [
           { kind: 'text', heading: 'Two modes', text: 'Sandbox has unlimited money. Budget starts with {startFunds} and charges for what you build.' },
-          { kind: 'text', heading: 'The monthly bill', text: 'Each month, residents pay {taxResident} each, more as Houses grow, and workers pay {taxWorker}. Roads cost {roadUpkeep} a tile, bridges {bridgeUpkeep} and buildings their listed upkeep.' },
+          { kind: 'text', heading: 'The monthly bill', text: 'In Budget mode, residents pay {taxResident} a month each, more as Houses grow, and workers pay {taxWorker}. Roads cost {roadUpkeep} a tile, bridges {bridgeUpkeep} and buildings their listed upkeep.' },
           { kind: 'text', heading: 'In the red', text: 'The figure beside your funds is the monthly change. You can\u2019t buy what you can\u2019t afford, and News warns you about debt.' },
         ],
         links: [{ stats: 'finances' }, { topic: 'homes' }],

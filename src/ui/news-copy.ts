@@ -130,10 +130,10 @@ export const NEWS_BEATS: Readonly<Record<NewsBeat, string>> = {
 
 export type FireKind = 'fire' | 'extinguished' | 'burned';
 
-// Reports about the street and the whole town, by story kind. The street records complaints,
-// lofts and riot today. The rest are named for planned features and wait for the game to report
-// them: riotOver when calm returns, title for a new town title, matchWin and matchLoss for a
-// Stadium result, artUnlocked when Culture unlocks a kind of art, squirrels and squirrelsGone
+// Reports about the street and the whole town, by story kind. complaints, lofts and riot are the
+// street's own story kinds. The rest are named for planned features and wait for the game to
+// report them: riotOver when calm returns, title for a new town title, matchWin and matchLoss for
+// a Stadium result, artUnlocked when Culture unlocks a kind of art, squirrels and squirrelsGone
 // for the start and end of the squirrel event, parkCamp for the park camp, goldStreet for the
 // first gold street, and independence, reconnected, war and warOver for a cut-off neighborhood.
 // Report each once when it begins, not every time the scene plays.

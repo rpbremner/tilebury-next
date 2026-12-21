@@ -23,7 +23,7 @@
        <button type="button" class="news-open" aria-expanded="true" aria-controls="newsCard">
          (news icon)<span>News</span><span class="news-unread">3 new</span></button>
        <button type="button" class="news-return" aria-label="Go back to where you were before Show on map"
-               hidden>(chevl icon)<span>Previous view</span></button>
+               hidden>(a back-arrow icon, unlike the stepper's chevrons)<span>Previous view</span></button>
      </div>
      <article class="news-card panel" id="newsCard" aria-labelledby="newsStation">
        <header class="news-head">
@@ -81,7 +81,10 @@
      minimap and inspector.
    - Wide screens: while the inspector is open, the dock glides left of it.
    - Narrow or short screens, where the inspector is a sheet along the bottom: while it is open
-     only the pill shows, with Previous view, and the inspector keeps clear of the pill's row.
+     only the pill shows, with Previous view, and the inspector keeps clear of the pill's row
+     (--news-row on the body: 50px, or 64px for touch).
+   - A phone on its side: with a story open, the pill stands beside the card, and the card's
+     controls share one row above the story.
    - The full feed hides the minimap on wide screens, so the two never overlap.
 
    Designed for a phone held upright (320 by 640), a phone on its side (568 by 320) and desktop. */
@@ -253,6 +256,8 @@
   margin-right: 6px;
 }
 .news-new { font-weight: 750; color: var(--ok); }
+/* The feed lists its own dates and beats, so the station line keeps only the name. */
+.news-dock[data-stage="feed"] .news-station small { display: none; }
 .news-feed-toggle {
   flex: none;
   min-height: 32px;
@@ -373,23 +378,31 @@
   #inspector:not(.hidden) ~ .news-dock .news-card,
   body:has(> #inspector:not(.hidden)) .news-dock .news-card { display: none; }
 }
-/* ...and the inspector stops short of the pill's row (its own limits, less 50px). */
+/* ...and the inspector stops short of the pill's row: its own limits, less --news-row. */
+body:has(> .news-dock:not([hidden])) { --news-row: 50px; }
+@media (pointer: coarse) {
+  body:has(> .news-dock:not([hidden])) { --news-row: 64px; }
+}
 @media (max-width: 860px) {
   .news-dock { --news-right: calc(8px + var(--safe-right)); --news-bottom: calc(92px + var(--safe-bottom)); }
-  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 142px - var(--safe-bottom)); }
+  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 92px - var(--news-row) - var(--safe-bottom)); }
 }
 @media (max-width: 480px) {
   .news-dock { --news-bottom: calc(76px + var(--safe-bottom)); }
-  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 126px - var(--safe-bottom)); }
+  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 76px - var(--news-row) - var(--safe-bottom)); }
 }
 @media (min-width: 481px) and (max-height: 540px) {
-  .news-dock { --news-bottom: calc(72px + var(--safe-bottom)); --news-width: min(380px, 62vw); }
-  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 122px - var(--safe-bottom)); }
+  .news-dock { --news-bottom: calc(72px + var(--safe-bottom)); }
+  body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 72px - var(--news-row) - var(--safe-bottom)); }
 }
 
-/* A phone held upright: Previous view keeps its arrow and hides its words. */
-@media (max-width: 400px) {
+/* A small phone held upright: Previous view keeps its arrow and hides its words. */
+@media (max-width: 379px) {
   .news-ch { min-width: 38px; padding: 3px 6px; }
+  .news-return { padding: 4px 8px; }
+  .news-feed-toggle { padding: 4px 8px; }
+}
+@media (max-width: 379px), (max-height: 480px) {
   .news-return > span {
     position: absolute;
     width: 1px;
@@ -398,17 +411,49 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .news-return { padding: 4px 8px; }
-  .news-feed-toggle { padding: 4px 8px; }
 }
 
-/* A phone on its side: a tighter card, so the map stays in view. */
+/* A phone on its side has little height. With a story open, the pill stands beside the card
+   rather than above it, the card's controls share one row and the story takes the rest, the way
+   the build menu sets its card beside the tools on short screens. */
 @media (max-height: 480px) {
-  .news-head { padding: 6px 4px 6px 10px; }
-  .news-story { padding: 7px 10px 6px; }
-  .news-dock .news-headline { font-size: 14px; }
-  .news-dock .news-desk { margin-top: 4px; font-size: 12px; line-height: 1.35; }
-  .news-foot { padding: 4px 6px 5px 4px; }
+  .news-dock:not([data-stage="pill"]) {
+    --news-width: 640px;
+    flex-direction: row-reverse;
+    align-items: flex-start;
+  }
+  .news-dock:not([data-stage="pill"]) .news-bar { display: grid; grid-template-columns: auto auto; }
+  .news-dock:not([data-stage="pill"]) .news-channels { grid-column: 1 / -1; }
+  .news-dock:not([data-stage="pill"]) .news-ch { flex: 1; }
+  .news-card {
+    flex: 1 1 0;
+    min-width: 0;
+    max-height: calc(100vh - var(--news-top) - var(--news-bottom));
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: "head foot" "body body";
+  }
+  .news-head { grid-area: head; padding: 4px 4px 4px 8px; border-bottom: 0; }
+  .news-station {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .news-foot { grid-area: foot; padding: 4px 6px 4px 0; border-top: 0; }
+  .news-pos { display: none; }
+  .news-dock :is(.news-story, .news-feed, .news-empty) { grid-area: body; border-top: 1px solid var(--line); }
+  .news-story { padding: 6px 10px; }
+  .news-dock .news-headline { font-size: 14px; text-wrap: wrap; }
+  .news-dock .news-desk { margin-top: 3px; font-size: 12px; line-height: 1.35; }
+  /* With a building selected the card is hidden, and the pill goes back to its row. */
+  #inspector:not(.hidden) ~ .news-dock,
+  body:has(> #inspector:not(.hidden)) .news-dock { flex-direction: column; align-items: flex-end; }
+  #inspector:not(.hidden) ~ .news-dock .news-bar,
+  body:has(> #inspector:not(.hidden)) .news-dock .news-bar { display: flex; }
 }
 
 /* Touch: room for a fingertip on every control. */
