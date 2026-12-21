@@ -2,7 +2,7 @@
    generation, placement rules and the map's saved form (read back by saves.ts). */
 import { bytesToB64, clamp, fbm, hash01, hashInt, makeNoise, mulberry32, smoothstep } from './util.js';
 import { BT, BUILDINGS, DECO_ROCK_MIN, DECO_TREE_MIN, TERRAIN, isTreeDeco } from './config.js';
-import { copyFarm } from './farms.ts';
+import { copyFarm, NEW_FARM } from './farms.ts';
 import { NEW_HOUSE } from './houses.ts';
 import { footprintRange, generateHeights, tileMax } from './terrain.js';
 
@@ -166,7 +166,7 @@ export class World {
       base: footprintRange(this, x, y, s)[1], fire: 0, burn: 0, crime: 0,
     };
     if (type === BT.HOUSE) b.house = NEW_HOUSE;
-    if (def.kind === 'farm') b.farm = { stage: 0, tradeIn: 0, receipts: [] };
+    if (def.kind === 'farm') b.farm = copyFarm(NEW_FARM);
     for (let j = 0; j < b.size; j++) {
       for (let i = 0; i < b.size; i++) {
         const k = (y + j) * this.n + (x + i);

@@ -166,7 +166,7 @@ test('a v5 town shows only surviving evidence of discoveries, independently of p
     if (item.id !== fiddle.id) assert.equal(page.quote, undefined);
   }
   assert.deepEqual(town.toSave(), before);
-  while (town.sim.tick < 8 * TICKS_PER_MONTH) town.update(SIM_STEP, 1);
+  while (town.sim.tick < 11 * TICKS_PER_MONTH) town.update(SIM_STEP, 1);
   assert.equal(get('goods', pad.id).quote, pad.note);
   assert.equal(get('outcomes', 'wool_mill').status, status.seen);
   const converted = town.toSave();

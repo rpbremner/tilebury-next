@@ -203,7 +203,7 @@ test('v2-v4 Houses start at level 1; only a saved qualifying streak can finish o
   const { town, ledger, west } = street();
   run(town, ledger, SIM_STEP, 1, () => town.sim.tick === 6 * TICKS_PER_MONTH - 1);
   const saved = town.toSave();
-  for (const v of [2, 3, 4, 5, SAVE_VERSION]) {
+  for (const v of [2, 3, 4, 5, 6, SAVE_VERSION]) {
     const input = structuredClone(saved);
     input.world.buildings.find(b => b.id === west.id)!.variant = 130;
     if (v < 5) for (const b of input.world.buildings) delete b.house;

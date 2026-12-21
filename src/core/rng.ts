@@ -1,5 +1,12 @@
 import { hash01, hashInt, mulberry32 } from './util.js';
 
+export const MIN_TRADE_WAIT = 5;
+export const MAX_TRADE_WAIT = 7;
+
+export function tradeWait(tile: number, completedTrades: number, seed: number): number {
+  return MIN_TRADE_WAIT + hashInt(tile, completedTrades, seed ^ 0x57414954) % (MAX_TRADE_WAIT - MIN_TRADE_WAIT + 1);
+}
+
 export interface RandomState {
   occupancy: number;
   traffic: number;
@@ -43,6 +50,12 @@ export class TownRng {
   // One result for this land, even if rebuilt with another size or ID. No stream to save.
   livestock(tile: number, width: number): number {
     return hash01(tile, width, this.seed ^ 0x48455244); // HERD
+  }
+
+  // Deterministic productive-month wait per plot and completed trade count. Leaves
+  // both the saved streams and sheepTrade's per-trade sequence untouched.
+  sheepWait(tile: number, completedTrades: number): number {
+    return tradeWait(tile, completedTrades, this.seed);
   }
 
   // One fresh sequence per trade, keyed by the farm's origin tile (y * width + x), not

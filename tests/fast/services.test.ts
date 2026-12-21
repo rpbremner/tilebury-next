@@ -153,7 +153,7 @@ test('market rent and real deliveries require a linked working farm, independent
   const market = place(BT.FARMERS_MARKET, 7, 10), farm = place(BT.CROP_FARM_2, 18, 10);
   place(BT.APARTMENT, 9, 11, 60);
   place(BT.APARTMENT, 21, 11, 30);
-  farm.farm = { stage: 2, tradeIn: 0, receipts: [] };
+  farm.farm = { stage: 2, grownMonths: 8, tradeIn: 0, receipts: [] };
   town.afterChange();
   const food = town.sim.figures.food;
   assert.ok(quote() > 0);

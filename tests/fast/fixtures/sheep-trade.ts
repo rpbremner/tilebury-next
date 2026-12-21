@@ -14,26 +14,26 @@ export const road = [
   [11, 10], [12, 10], [13, 10], [14, 10], [14, 11], [14, 12], [14, 13],
 ] as const;
 
-// Map seed, result and trade count for this layout, with real Livestock placement.
-export const studioSeed = 206;
+// Map seed, result, trade count and conversion close for this layout, with real Livestock placement.
+export const studioSeed = 34;
 export const meadowbankChanges = [
-  [city.seed, 'WOOL_MILL', 3], [27, 'PETTING_FARM', 3], [7, 'CASINO', 5],
-  [studioSeed, 'STUDIO', 6], [26, 'SPACE_CENTER', 3], [245, 'LAB', 4],
+  [city.seed, 'WOOL_MILL', 3, 26], [29, 'PETTING_FARM', 4, 31], [119, 'CASINO', 4, 32],
+  [studioSeed, 'STUDIO', 6, 45], [357, 'SPACE_CENTER', 4, 32], [272, 'LAB', 5, 40],
 ] as const;
 
-// Saved on the building at the close of April. UI: tradeItem(receipt.itemId) gives
-// the name and note. News can expire or outlive either building without changing the barn.
+// Saved on the building at the close of March 2027 (close 15: 8 months to mature + 7-month wait).
+// UI: tradeItem(receipt.itemId) gives the name and note. News can expire without changing the barn.
 export const savedFarm = {
-  stage: 2, tradeIn: 2,
+  stage: 2, grownMonths: 8, tradeIn: 6,
   receipts: [{
-    farmTile: 339, tradeNumber: 1, month: 3, year: 2026,
+    farmTile: 339, tradeNumber: 1, month: 2, year: 2027,
     partnerId: 2, partnerType: 3, partnerTile: 686, itemId: 'secondhand-fiddle', lean: 'music',
   }],
 } as const satisfies FarmState;
 
 export const newsEvent = {
   type: 'news',
-  item: { id: 1, kind: 'trade', month: 3, year: 2026, siteId: 1, x: 3, y: 7, receipt: savedFarm.receipts[0] },
+  item: { id: 1, kind: 'trade', month: 2, year: 2027, siteId: 1, x: 3, y: 7, receipt: savedFarm.receipts[0] },
 } as const satisfies TownEvent;
 
 // Temporary Town.on event only. In this layout the gate faces south and the road

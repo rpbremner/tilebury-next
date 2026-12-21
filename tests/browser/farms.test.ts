@@ -75,7 +75,7 @@ test('the real barn keeps the final trade and the notice follows the flock or tr
   const site = await serveGame(), browser = await launch();
   try {
     const example = meadowbank();
-    example.to(4 * TICKS_PER_MONTH - 1);
+    example.to(15 * TICKS_PER_MONTH - 1);
     for (const query of ['', '?renderer=canvas']) {
       const context = await browser.newContext();
       await context.addInitScript(([key, save]) => {
@@ -105,7 +105,7 @@ test('the real barn keeps the final trade and the notice follows the flock or tr
       assert.match(await panel.innerText(), /Barn.*Secondhand Fiddle/s);
       await advance(2 * TICKS_PER_MONTH - 1);
       assert.match(await notice.innerText(), /Shop.*Secondhand Fiddle/s);
-      await advance(2 * TICKS_PER_MONTH);
+      await advance(9 * TICKS_PER_MONTH);
       await page.locator('.news-open').dispatchEvent('click');
       await page.locator('.news-foot .news-jump').dispatchEvent('click');
       await advance(1);
@@ -137,8 +137,8 @@ test('the game reopens with the Fiddle but no trip; replaying the same Studio ca
   const site = await serveGame(), browser = await launch();
   try {
     const example = meadowbank(), studio = meadowbank(studioSeed);
-    example.to(4 * TICKS_PER_MONTH - 1);
-    studio.to(14 * TICKS_PER_MONTH - 1);
+    example.to(15 * TICKS_PER_MONTH - 1);
+    studio.to(45 * TICKS_PER_MONTH - 1);
     const context = await browser.newContext();
     await context.addInitScript(([key, save]) => {
       if (!localStorage.getItem(key)) localStorage.setItem(key, save);

@@ -99,7 +99,7 @@ test('one farm serves one Cannery within ten tiles on its roads, even through a 
 });
 
 test('the paid Livestock link ends at Sheep reveal; a later Casino keeps its flat income and barn', () => {
-  const { town, ledger, plot, to } = meadowbank(7);
+  const { town, ledger, plot, to } = meadowbank(119);
   assert.ok(use(town, 'cannery', 8, 8));
   const id = town.world.buildingAt(8, 8).id, sim = town.sim;
   const line = () => sim.operations.get(id)!;
@@ -107,38 +107,38 @@ test('the paid Livestock link ends at Sheep reveal; a later Casino keeps its fla
   town.schedule.every(1, close => {
     assert.equal(close.net, close.figures.income - close.figures.upkeep);
     bills.push(operating(close.figures) - line().income);
-    if (close.number === 2) assert.equal(line().partnerId, plot().id);
-    if (close.number === 12) assert.equal(close.figures.food.local, 260);
+    if (close.number === 8) assert.equal(line().partnerId, plot().id);
+    if (close.number === 32) assert.equal(close.figures.food.local, 260);
   });
-  to(2 * TICKS_PER_MONTH - 1);
+  to(8 * TICKS_PER_MONTH - 1);
   assert.equal(sim.figures.food.local, 90);
   assert.equal(line().potential, 52);
-  to(2 * TICKS_PER_MONTH);
+  to(8 * TICKS_PER_MONTH);
   assert.equal(plot().type, BT.SHEEP_FARM_3);
   assert.equal(sim.figures.food.local, 180);
   assert.equal(line().potential, 16);
   assert.equal(operating(sim.figures), line().income);
   assert.ok(use(town, 'crop_farm_2', 11, 8));
-  to(12 * TICKS_PER_MONTH - 1);
-  assert.equal(plot().farm!.receipts.length, 4);
+  to(32 * TICKS_PER_MONTH - 1);
+  assert.equal(plot().farm!.receipts.length, 3);
   const due = town.toSave();
   town.fromSave(due);
   assert.deepEqual(town.toSave(), due);
-  to(12 * TICKS_PER_MONTH);
+  to(32 * TICKS_PER_MONTH);
   assert.equal(plot().type, BT.CASINO_3);
-  assert.equal(plot().tradeHistory!.length, 5);
+  assert.equal(plot().tradeHistory!.length, 4);
   assert.equal(sim.figures.food.local, 80, 'the linked crop still feeds the town');
   assert.equal(line().potential, 52);
   assert.equal(operating(sim.figures), line().income + 100);
-  assert.deepEqual(bills, Array(12).fill(0), 'no Casino payment on the conversion bill');
+  assert.deepEqual(bills, Array(32).fill(0), 'no Casino payment on the conversion bill');
   const settled = town.toSave();
   town.endMonth(999);
   town.fromSave(settled);
   town.endMonth(999);
   assert.deepEqual(town.toSave(), settled);
-  to(13 * TICKS_PER_MONTH);
-  assert.equal(bills[12], 100);
-  assert.equal(ledger.months.length, 13);
+  to(33 * TICKS_PER_MONTH);
+  assert.equal(bills[32], 100);
+  assert.equal(ledger.months.length, 33);
 });
 
 test('only a reachable edge road and a rise behind the pad earn the two higher rates', () => {
