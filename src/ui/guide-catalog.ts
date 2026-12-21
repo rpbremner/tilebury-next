@@ -8,9 +8,10 @@ import {
   BRIDGE_COST, BRIDGE_UPKEEP, GAME_TITLE, OVERLAYS, POP_MILESTONES, ROAD_COST, ROAD_UPKEEP,
   START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TOOLS, type Tool,
 } from '../core/config.js';
-import { LABOR_SHARE } from '../core/economy.ts';
+import { LABOR_SHARE, scaleTax, type TaxRate } from '../core/economy.ts';
 import { BASE_HAPPINESS, POINTS, VIEW_REACH } from '../core/effects.ts';
 import { assessHouse, type HouseCheck, type HouseProgress } from '../core/houses.ts';
+import { stadiumUse, type MatchResult } from '../core/matches.ts';
 import { NEWS_LIMIT, headline, type StreetStory } from '../core/news.ts';
 import type { Building, Town } from '../core/town.ts';
 import { TRADE_ITEMS, offers } from '../core/trade-items.ts';
@@ -74,13 +75,22 @@ export interface CatalogOptions {
 
 export function streetReactions(town: Town): GuideReaction[] {
   const { blocks, riot } = town.street;
-  function entry(kind: StreetStory['kind'], recorded: boolean, name: string, art: GuideArt, how: string): GuideReaction {
+  let result: MatchResult | undefined = town.news.items.findLast(item => item.kind === 'match');
+  let live = '';
+  for (const { siteId, current, last } of town.matches.values()) {
+    if (last && (!result || last.kickoff > result.kickoff)) result = last;
+    if (current && stadiumUse(town, siteId)?.stage === 'match') {
+      live = `Fans admitted / tickets issued: ${fmtInt(current.attendance)} / ${fmtInt(current.target)}`;
+    }
+  }
+  const match = live || (result ? headline({ kind: 'match', ...result }, town.name) : '');
+  function entry(kind: StreetStory['kind'] | 'squirrels' | 'match', recorded: boolean, name: string, art: GuideArt, how: string): GuideReaction {
     const seen = recorded || town.news.items.some(item => item.kind === kind);
     return {
       id: kind, seen, how,
       name: seen ? name : REACTION_TEXT.notSeenName,
       art: seen ? art : { icon: 'help' },
-      text: seen ? headline({ kind }, town.name) : REACTION_TEXT.notSeenText,
+      text: !seen ? REACTION_TEXT.notSeenText : kind === 'match' ? match : headline({ kind }, town.name),
     };
   }
   const smoke = `Occupied homes in a working ${BUILDINGS[BT.FACTORY].name}\u2019s smoke`;
@@ -89,6 +99,9 @@ export function streetReactions(town: Town): GuideReaction[] {
       `${smoke} \u00b7 Working ${BUILDINGS[BT.OFFICE].name} on the same roads`),
     entry('lofts', blocks.some(b => !!b.firstLoft), 'Smokestack Lofts', { icon: 'home' }, smoke),
     entry('riot', riot, 'Riots', { icon: 'people' }, `${CITY_STATISTICS.residents.happiness} < 10%`),
+    entry('match', !!match, 'Match days', { building: 'stadium' }, `${BUILDINGS[BT.STADIUM].name} \u00b7 Road and staff`),
+    entry('squirrels', !!town.squirrels || town.news.items.some(i => i.kind === 'squirrelsGone'),
+      'Squirrels', { building: 'park' }, 'Odd events \u00b7 Park by a road'),
   ];
 }
 
@@ -98,7 +111,7 @@ const menuName = (id: string) => CATEGORIES.find(g => g.id === id)!.name;
 const dataViews = () => OVERLAYS.filter(o => o.id !== 'none');
 const buildingLink = (type: number): GuideLink => ({ category: 'buildings', entry: BUILDINGS[type].key });
 
-export function guideFacts(): GuideFacts {
+export function guideFacts(rate: TaxRate = 'normal'): GuideFacts {
   const sizes = Object.entries(FARM_SIZES).map(([n, name]) => `${name} ${n}\u00d7${n}`);
   const free = MUSIC_TRACKS.filter(s => !s.unlock).length;
   const farmsMenu = menuName('farms');
@@ -115,7 +128,7 @@ export function guideFacts(): GuideFacts {
     dataViews: list.format(dataViews().map(o => o.name.toLowerCase())), newsLimit: fmtInt(NEWS_LIMIT),
     freeSongs: fmtInt(free), earnedSongs: fmtInt(MUSIC_TRACKS.length - free),
     startFunds: fmtMoney(START_FUNDS), roadUpkeep: taxText(ROAD_UPKEEP), bridgeUpkeep: taxText(BRIDGE_UPKEEP),
-    taxResident: taxText(TAX_PER_RESIDENT), taxWorker: taxText(TAX_PER_WORKER),
+    taxResident: taxText(scaleTax(TAX_PER_RESIDENT, rate)), taxWorker: taxText(scaleTax(TAX_PER_WORKER, rate)),
   };
 }
 
@@ -191,9 +204,10 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
     info.push(...card.operations);
     const links: GuideLink[] = [];
     if (def.unlock) links.push({ stats: 'population' });
-    if (def.kind === 'ind') links.push({ topic: 'industry' }, { stats: 'jobs' });
+    if (type === BT.TOWNHALL && town.mode === 'budget') links.push({ topic: 'money' });
+    else if (def.kind === 'ind') links.push({ topic: 'industry' }, { stats: 'jobs' });
     else if (card.operations.length) links.push({ topic: 'services' }, { stats: 'residents' });
-    if (town.mode === 'budget' && quotesIncome(type)) links.push({ stats: 'finances' });
+    if (town.mode === 'budget' && (quotesIncome(type) || type === BT.STADIUM || type === BT.TOWNHALL)) links.push({ stats: 'finances' });
     if (def.kind === 'art') links.push({ topic: 'happiness' });
     if (type === BT.HOUSE) links.push({ topic: 'homes' }, { category: 'levels' });
     if (farm) links.push({ topic: 'farms' }, { category: 'levels' });
@@ -273,14 +287,15 @@ function requirements(rule: NonNullable<HouseProgress['keep']>, keep: boolean) {
     : `${run} with ${needs}. Only a few Houses grow each month, longest run first, with jobs for the newcomers.`;
 }
 
-function levelPages(budget: boolean) {
+function levelPages(town: Town) {
+  const budget = town.mode === 'budget';
   const rules = LEVELS.map(level => assessHouse(
     { occ: 1, happy: 100, fire: 0, house: { level, goodMonths: 0, badMonths: 0 } },
     { shop: true, park: true, police: true, fire: true }, null,
   ));
   const entries: Entry[] = rules.map(({ level, capacity, taxPerResident, keep }, i) => {
     const info: Fact[] = [[label.room, counted(fmtInt(capacity), capacity, NOUNS.resident)]];
-    if (budget) info.push([label.taxes, `${taxText(taxPerResident)} per resident each month`]);
+    if (budget) info.push([label.taxes, `${taxText(scaleTax(taxPerResident, town.taxRate))} per resident each month`]);
     const grow = rules[i - 1]?.next;
     const description = HOUSE_LEVEL_TEXT[level];
     return {
@@ -369,7 +384,7 @@ export function encyclopedia(town: Town, music: Pick<Music, 'lock'>, facts: Guid
   const reactions = options.reactions?.(town) ?? [];
   const pages: Record<EncyclopediaCategoryId, Entry[]> = {
     ...buildingPages(town, facts, records.outcomes),
-    tools: toolPages(facts, options), levels: levelPages(town.mode === 'budget'),
+    tools: toolPages(facts, options), levels: levelPages(town),
     goods: goodsPages(town, records.goods), songs: songPages(music),
     effects: effectPages(facts, reactions),
   };

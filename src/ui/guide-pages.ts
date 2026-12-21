@@ -1,5 +1,6 @@
 import { BUILDINGS, CATEGORIES, HOUSE_LEVELS } from '../core/catalog.ts';
 import { TOOLS } from '../core/config.js';
+import { scaleTax } from '../core/economy.ts';
 import type { Town } from '../core/town.ts';
 import { fmtInt } from '../core/util.js';
 import { demandInfo } from './build-info.ts';
@@ -85,7 +86,7 @@ function marked(text: string, terms: string[]) {
 
 export function guidePages(ui: UI, options: GuideOptions) {
   const town: Town = ui.game.town;
-  const facts = guideFacts(), chapters = encyclopedia(town, ui.game.music, facts, options);
+  const facts = guideFacts(town.taxRate), chapters = encyclopedia(town, ui.game.music, facts, options);
   const pages = new Map<string, GuidePage>(), aliases = new Map<string, string>();
   const types = new Map<string, number>(Object.entries(BUILDINGS).map(([type, d]) => [d.key, Number(type)]));
   const fill = (text: string) => fillGuide(text, facts);
@@ -134,12 +135,12 @@ export function guidePages(ui: UI, options: GuideOptions) {
       case 'tool-keys': return keyRows(TOOLS.filter(t => t.key).map(t => ({ action: toolName(t), how: `[${t.key}]` })));
       case 'house-levels': return `<ul class="guide-levels">${LEVELS.map(level => {
         const { capacity, taxPerResident } = HOUSE_LEVELS[level];
-        const tax = town.mode === 'budget' ? ` <span>${h(taxText(taxPerResident))}/mo each</span>` : '';
+        const tax = town.mode === 'budget' ? ` <span>${h(taxText(scaleTax(taxPerResident, town.taxRate)))}/mo each</span>` : '';
         return `<li>${image({ level })}<b>${h(levelName(level))}</b> ` +
           `<span>${h(counted(fmtInt(capacity), capacity, NOUNS.resident))}</span>${tax}</li>`;
       }).join(' ')}</ul>`;
       case 'house-rules':
-        if (town.mode === 'budget') return `<p>${h(houseHelp())}</p>`;
+        if (town.mode === 'budget') return `<p>${h(houseHelp(town.taxRate))}</p>`;
         // The inspector's long summary includes tax rates. Use the same checklists
         // as the Encyclopedia instead in a town that doesn't collect taxes.
         return chapters.find(c => c.id === 'levels')!.entries.filter(e => 'level' in e.art)

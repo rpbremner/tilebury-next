@@ -1,6 +1,8 @@
 import { BUILDINGS } from '../core/catalog.ts';
-import { staffTarget, type MarketBuilding, type NetworkFigures } from '../core/economy.ts';
+import { staffTarget, TAX_RATES, type MarketBuilding, type NetworkFigures } from '../core/economy.ts';
 import { BASE_HAPPINESS, POINTS } from '../core/effects.ts';
+import { matchMood } from '../core/matches.ts';
+import type { Building, Town } from '../core/town.ts';
 import { fmtInt, fmtMoney } from '../core/util.js';
 
 export function taxText(amount: number) {
@@ -51,6 +53,28 @@ const FACTORS = [
   ['police', 'Police cover'], ['fire', 'Fire cover'], ['poll', 'Pollution exposure'], ['crime', 'Crime'], ['traffic', 'Traffic'],
 ] as const;
 type Factors = Record<(typeof FACTORS)[number][0], number>;
+
+// Use the difference from the ordinary reading, not the uncapped park
+// penalty. The simulation protects the riot threshold and House progress.
+export function visitChange(town: Town, home: Building) {
+  return town.squirrels ? town.sim.happiness(home) - home.happy : 0;
+}
+
+export function civicEffects(town: Town, home?: Building) {
+  const effects: { label: string; tone: string; sign: string; magnitude: string }[] = [];
+  function add(label: string, points: number) {
+    if (!points) return;
+    const magnitude = Math.round(Math.abs(points) * 10) / 10;
+    effects.push({ label, tone: points < 0 ? 'bad' : 'good', sign: points < 0 ? '\u2212' : '+',
+      magnitude: magnitude ? String(magnitude) : '<0.1' });
+  }
+  const { sim } = town, rate = TAX_RATES[town.taxRate];
+  if (town.mode === 'budget') add(`${rate.label} taxes`, rate.happiness);
+  add('Match result', matchMood(town));
+  if (town.squirrels) add('Squirrels (temporary)', home ? visitChange(town, home)
+    : (sim.stats.happy ?? 0) - (sim.usualHappy ?? 0));
+  return effects;
+}
 
 export function happinessChips(b: MarketBuilding, factors: Factors, net: NetworkFigures | null) {
   const chips: { label: string; points: number }[] = [];

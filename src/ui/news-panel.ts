@@ -23,7 +23,7 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
   const [older, newer] = dock.querySelectorAll<HTMLButtonElement>('.news-step button');
   const radios = dock.querySelectorAll<HTMLButtonElement>('.news-ch');
   const story = dock.querySelector<HTMLElement>('.news-story')!;
-  const headline = ui.$('newsHeadline')!, desk = story.querySelector('p')!, gone = story.querySelector('small')!;
+  const headline = ui.$('newsHeadline')!, desk = story.querySelector('p')!, note = story.querySelector('small')!;
   const station = ui.$('newsStation')!, unread = open.querySelector<HTMLElement>('.news-unread')!;
   const sheet = matchMedia('(max-width: 860px), (max-height: 540px)');
   const camera = newsCamera(ui, dock, sheet);
@@ -47,7 +47,6 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
   newer.setAttribute('aria-label', words.newer);
   newer.innerHTML = icon('chevr');
   jump.textContent = words.showOnMap;
-  gone.textContent = words.siteGone;
   card.querySelector('.news-empty')!.textContent = words.empty;
 
   function count() {
@@ -66,8 +65,13 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
     count();
   }
 
+  function attendance(item: NewsItem) {
+    return item.kind === 'match' ? `Attendance: ${fmtInt(item.attendance)} of ${fmtInt(item.target)}` : '';
+  }
+
   function stamp(el: HTMLElement, item: NewsItem, beat: NewsBeat) {
     el.replaceChildren(text('span', NEWS_BEATS[beat]), text('time', dateOf(item)));
+    if (stage === 'feed' && item.kind === 'match') el.append(text('span', attendance(item)));
     if (hasPlace(town.world, item)) el.append(text('span', neighborhoodAt(town.world, item.x, item.y)));
     if (item.id > readAtOpen) {
       const badge = text('span', words.newReport);
@@ -136,7 +140,12 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
     if (headline.textContent !== copy.headline) headline.textContent = copy.headline;
     if (desk.textContent !== copy.desk) desk.textContent = copy.desk;
     jump.hidden = !hasPlace(town.world, current);
-    gone.hidden = jump.hidden || current.siteId === undefined || !!reportedSite(town.world, current);
+    // The station header is hidden on short screens. Keep the attendance
+    // with the story itself, even if the venue is no longer there.
+    const gone = !jump.hidden && current.siteId !== undefined && !reportedSite(town.world, current);
+    const detail = [attendance(current), gone ? words.siteGone : ''].filter(Boolean).join(' \u00b7 ');
+    if (note.textContent !== detail) note.textContent = detail;
+    note.hidden = !detail;
     const index = log.items.indexOf(current), total = log.items.length;
     older.disabled = index <= 0;
     newer.disabled = index === total - 1;
@@ -151,7 +160,7 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
     toggle.setAttribute('aria-expanded', String(stage === 'feed'));
     if (stage !== 'feed') feed.replaceChildren();
     if (stage !== 'chyron') {
-      headline.textContent = desk.textContent = '';
+      headline.textContent = desk.textContent = note.textContent = '';
       station.querySelector('small')!.replaceChildren();
     }
     story.scrollTop = 0;

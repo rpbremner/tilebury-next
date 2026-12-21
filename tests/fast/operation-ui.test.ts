@@ -8,17 +8,37 @@ import { Town, type Building } from '../../src/core/town.ts';
 import { fmtMoney } from '../../src/core/util.js';
 import { World } from '../../src/core/world.js';
 import { buildingCard } from '../../src/ui/build-info.ts';
+import { civicEffects } from '../../src/ui/inspector.ts';
 import { inspectorOperation, operatingPay, siteName } from '../../src/ui/operation-info.ts';
 import { OPERATION_LABELS as label, OPERATION_TEXT as text } from '../../src/ui/operations-copy.ts';
 import { placementReading } from '../../src/ui/placement-effects.ts';
 import { residentsPage, statisticsMarks, type MapSpot } from '../../src/ui/resident-page.ts';
 import { financesPage } from '../../src/ui/statistics-pages.ts';
 import { HIGHLIGHT_CAP } from '../../src/view/render.js';
+import { civicTown } from './fixtures/civic.ts';
 import { assertRules, findSite, meadowbank, twoNetworkTown, use } from './lib/towns.ts';
 
 const plan = (town: Town, tool: string, x: number, y: number) =>
   town.plan({ tool, sx: x, sy: y, ex: x, ey: y }, true)!;
 const inspect = (town: Town, b: Building) => new Map(inspectorOperation(town, b)!.facts);
+
+test('a Stadium result crosses the year, fades by half and expires separately from the tax choice', () => {
+  const { town, stadium, to } = civicTown();
+  const home = town.world.buildingAt(22, 19);
+  const result = to(22 * TICKS_PER_MONTH).last!;
+  assert.equal(result.result, 'loss');
+  assert.equal(inspect(town, stadium).get('Next kickoff'), 'Apr 2033');
+  assert.ok(town.setTaxRate('low'));
+  const chips = () => civicEffects(town, home).map(c => `${c.label} ${c.sign}${c.magnitude}`);
+  assert.deepEqual(chips(), ['Low taxes +5', 'Match result \u22125']);
+  to(23 * TICKS_PER_MONTH);
+  assert.deepEqual(chips(), ['Low taxes +5', 'Match result \u22122.5']);
+  const report = observeCity(town).report();
+  assert.match(residentsPage(town, report, () => ''), /Low taxes \+5.*Match result \u22122\.5/s);
+  to(24 * TICKS_PER_MONTH);
+  assert.equal(inspect(town, stadium).get('Last match \u00b7 Oct 2032'), 'Loss');
+  assert.deepEqual(chips(), ['Low taxes +5']);
+});
 
 test('the Cannery quote follows the working farm; the Casino enters the bill only after conversion', () => {
   const { town, plot, to, ledger } = meadowbank(7);
