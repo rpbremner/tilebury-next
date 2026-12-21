@@ -1100,6 +1100,22 @@ export function drawTreeCluster(p, deco) {
   for (const t of pts) p.tree(t[0], t[1], t[2], t[3], t[4]);
 }
 
+// Tree i of a tile's tree cluster (treeCluster's order) alone, standing in the middle of its tile:
+// the sprite a Woodland Park draws each of its trees with (districts/groves.ts).
+export function drawClusterTree(p, deco, i) {
+  const t = treeCluster(deco)[i];
+  if (!t) return;
+  p.shadowDisc(0.5, 0.5, t[2] === 0 ? 0.13 * t[3] : 0.16 * t[3], 0.75 * t[3]);
+  p.tree(0.5, 0.5, t[2], t[3], t[4]);
+}
+
+// A painter on p's canvas for the one-tile cell of a model `size` tiles across whose view-local
+// corner is (ca, cb): it paints in the model's coordinates what a one-tile sprite of that cell
+// shows (a Woodland Park's pieces, districts/groves.ts).
+export function cellPainter(p, size, ca, cb) {
+  return new SpritePainter(p.g, p.B, p.ax - (ca - cb) * p.hw, p.ay - (ca + cb) * p.hq, p.night, p.lights, p.seed, p.rot, size);
+}
+
 export function drawRocks(p, deco) {
   const k = deco - DECO_ROCK_MIN;
   const sets = [

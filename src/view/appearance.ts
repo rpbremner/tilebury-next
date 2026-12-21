@@ -1,13 +1,13 @@
 import { DISTRICT_TYPES } from '../core/catalog.ts';
 import { BT, BUILDINGS, isTreeDeco } from '../core/config.js';
 import type { TownFigures } from '../core/economy.ts';
-import { LIGHT_DARK, LIGHT_LIT, buildingLook, lookFacing, lookType } from '../core/look.ts';
+import { LIGHT_DARK, LIGHT_LIT, buildingLook, lookFacing, lookType, lookVariant } from '../core/look.ts';
 import type { SiteOperation } from '../core/operations.ts';
 import type { Building } from '../core/town.ts';
 import type { World } from '../core/world.js';
 import { ordinaryArt, treatedArt, withArt, type BuildingArt, type BuildingTreatment } from './building-art.ts';
 import { DistrictDriver } from './districts/driver.ts';
-import { groveArt, makeGrove } from './districts/groves.ts';
+import { FLOOR, FLOOR_LOOK, groveFor, ownsWoodsLook, woodsArt } from './districts/groves.ts';
 import { districtBuildingArt, frontFacing, STAGE, type DistrictKey } from './districts/index.ts';
 import { catalogArt, type FarmDriver, type ViewRange } from './farms/farm-driver.ts';
 import { farmBuildingArt, ownsLook } from './farms/farm-sprites.ts';
@@ -19,12 +19,11 @@ export const districtArt = districtBuildingArt(DISTRICT_TYPES satisfies Record<D
 const DISTRICT_KEY = new Map<number, DistrictKey>((Object.keys(DISTRICT_TYPES) as DistrictKey[]).map(key => [DISTRICT_TYPES[key], key]));
 // A Park's look with its wooded art variant (sprites.js modelPark).
 const WOODED = PARK_WOODED << 9;
-// Woodland groves (districts/groves.ts) take at most this many art types, leaving the rest of the
-// free slots to treatments. A grove past them is drawn as the plain woods.
-const GROVE_CAP = 64;
 
 export function stockArt(look: number): BuildingArt {
   if (ownsHouseLook(look)) return houseArt;
+  // A Woodland on wooded land: its floor and the pieces drawn over it (districts/groves.ts).
+  if (ownsWoodsLook(look)) return woodsArt;
   if (districtArt.owns(look)) return districtArt;
   return ownsLook(look) ? farmBuildingArt : ordinaryArt;
 }
@@ -51,7 +50,6 @@ export class BuildingAppearance {
   private readonly modelIDs = new Map<BuildingTreatment, number>();
   private readonly treatments = new Map<number, Applied>();
   private readonly operated: DistrictDriver;
-  private readonly groves = new Map<string, number>();   // a woodland's kept trees and facing: its art type, or 0
   private readonly preview = { type: 0, x: 0, y: 0, variant: 0, look: 0 };
   private readonly changed = new Set<Building>();
   private buildings: Host['world']['buildings'] | null = null;
@@ -63,7 +61,12 @@ export class BuildingAppearance {
       keyOf: type => DISTRICT_KEY.get(type),
       look: (b, key) => {
         const look = this.districtLook(key, b.x, b.y, b.variant);
-        return key === 'woodland_park' ? this.groveLook(b, look) : look;
+        return key === 'woodland_park' && this.woodedLot(b) ? look + FLOOR_LOOK : look;
+      },
+      grove: (b, base, prior) => {
+        const world = this.game.world;
+        return b.type === BT.WOODLAND_PARK && lookVariant(base) >= FLOOR
+          ? groveFor(world.deco, world.n, b.x, b.y, lookFacing(base), lookVariant(base) - FLOOR, prior) : null;
       },
     }, b => this.changed.add(b));
   }
@@ -72,41 +75,23 @@ export class BuildingAppearance {
 
   // Use free slots at the high end of the look's type field. No catalog IDs are
   // reserved, and a slot is never reassigned while a cached sprite can refer to it.
-  private claim(art: BuildingArt): number {
-    let id = 255;
-    while (id && (BUILDINGS[id] || this.models.has(id))) id--;
-    if (id) this.models.set(id, art);
-    return id;
-  }
-
   private modelID(b: Building, t: BuildingTreatment): number {
     const known = this.modelIDs.get(t);
     if (known !== undefined) return known;
-    const art = this.claim(treatedArt(stockArt(buildingLook(b)), Object.freeze(t)));
+    let art = 255;
+    while (art && (BUILDINGS[art] || this.models.has(art))) art--;
     if (!art) throw new RangeError('no free building art IDs');
+    this.models.set(art, treatedArt(stockArt(buildingLook(b)), Object.freeze(t)));
     this.modelIDs.set(t, art);
     return art;
   }
 
-  // A Woodland Park over wild trees shows them where they stood (districts/groves.ts). One art
-  // type for each pattern of trees and facing, kept for the session and shared by reloads.
-  private groveLook(b: Building, look: number): number {
-    const world = this.game.world, n = world.n, s = b.size;
-    let wooded: [number, number, number][] | null = null;
-    for (let j = 0; j < s; j++) {
-      for (let i = 0; i < s; i++) {
-        const deco = world.deco[(b.y + j) * n + b.x + i];
-        if (isTreeDeco(deco)) (wooded ??= []).push([i, j, deco]);
-      }
-    }
-    if (!wooded) return look;
-    const facing = lookFacing(look), key = `${facing}:${wooded.join(';')}`;
-    let art = this.groves.get(key);
-    if (art === undefined) {
-      art = this.groves.size < GROVE_CAP ? this.claim(groveArt(makeGrove(wooded, facing, s), districtArt)) : 0;
-      this.groves.set(key, art);
-    }
-    return art ? withArt(look, art) : look;
+  // A Woodland Park over wild trees shows them where they stood, drawn over its floor with the
+  // woods' own pieces and trees from sprites every such woodland shares (districts/groves.ts).
+  private woodedLot(b: Building): boolean {
+    const world = this.game.world, n = world.n;
+    for (let j = 0; j < b.size; j++) for (let i = 0; i < b.size; i++) if (isTreeDeco(world.deco[(b.y + j) * n + b.x + i])) return true;
+    return false;
   }
 
   // Reuse one definition for every site with this treatment. Pass null to remove
@@ -141,6 +126,9 @@ export class BuildingAppearance {
       this.operated.resync();
     }
     this.version = world.version;
+    // Know every district site before a frame is drawn: the driver sorts a site's smoke and a
+    // Woodland's woods onto the diagonals before the scene walks them.
+    for (const b of world.buildings.values()) this.operated.site(b);
   }
 
   private districtLook(key: DistrictKey, x: number, y: number, variant: number): number {
@@ -260,6 +248,7 @@ export class BuildingAppearance {
   }
 
   prepare(n: number, rot: number, range: ViewRange): void {
+    this.syncSites();
     this.game.farms.prepare(n, rot, range);
     this.operated.prepare(n, rot, range, this.game.nightFactor?.() ?? 0);
   }

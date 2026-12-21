@@ -1,5 +1,6 @@
 import { BT, BUILDINGS } from './catalog.ts';
 import { hasStaff, networkOf, type TownFigures } from './economy.ts';
+import { RIOT_BELOW } from './effects.ts';
 import type { ClosingMonth } from './scheduler.ts';
 import type { Building, Town } from './town.ts';
 import { hash01 } from './util.js';
@@ -87,11 +88,10 @@ export function exposedHomes(town: Town, factory: Building): Building[] {
   return homes.sort((a, b) => distance(factory, a) - distance(factory, b) || a.y - b.y || a.x - b.x);
 }
 
-// Use exactly the HUD's rounded city reading. The market's population is sampled
-// before movement, so also require someone still living here after movement.
+// The population is sampled before movement. Require someone still living here.
 export function riotHome(town: Town): Building | null {
   const { figures, stats } = town.sim;
-  if (!(figures.pop > 0) || stats.happy === null || !(Math.round(stats.happy) < 10)) return null;
+  if (!(figures.pop > 0) || stats.happy === null || !(Math.round(stats.happy) < RIOT_BELOW)) return null;
   let site: Building | null = null;
   for (const b of town.world.buildings.values()) {
     if (!b.occ || BUILDINGS[b.type].kind !== 'res') continue;

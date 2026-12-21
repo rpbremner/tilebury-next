@@ -344,7 +344,7 @@ test('the cards agree with the influence of each building on a neighboring House
     const exposure = sim.factorsFor(home).poll;
     if (exposure > 0) {
       assert.ok(def.effects?.map === 'poll');
-      assert.equal(card.pollution, `Pollution output: ${def.effects.strength}`);
+      assert.equal(card.pollution, `Pollution output: ${def.effects.strength}${type === BT.CEMENT_WORKS ? ' while operating' : ''}`);
     } else assert.equal(card.pollution, 'Pollution output: 0', def.name);
     if (!numbers) continue;
     const factor = def.kind === 'service' ? def.cover : def.effects!.map;

@@ -311,7 +311,23 @@ function topiary(m: DistrictModel, x: number, y: number): void {
   m.mark(x + w - 0.15, y + 0.05, 0.1, 0.1, 0.6);
 }
 
-function woodlandPark(m: DistrictModel, v: number, st: Stage): void {
+// The woods' own trees for variant v: [x, y, kind, scale], seeded, clear of the trail, the pond,
+// the shelter, the trailhead, the rocks and the lamp (woodlandRoom) and of each other. Each stands
+// with salt Math.round(x * 100 + y * 7).
+export function woodlandTrees(v: number, gardener: boolean): [number, number, number, number][] {
+  const trees: [number, number, number, number][] = [];
+  for (let k = 0; trees.length < 34 && k < 900; k++) {
+    const x = 0.14 + hash01(k, 1, 77 + v) * 3.72, y = 0.14 + hash01(k, 2, 77 + v) * 3.72;
+    if (!woodlandRoom(x, y, gardener) || trees.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 0.27)) continue;
+    const kind = [0, 0, 1, 1, 1, 3, 2][hashInt(k, 3, 9 + v) % 7], s = 0.8 + hash01(k, 4, 5) * 0.32;
+    trees.push([x, y, kind, s]);
+  }
+  return trees;
+}
+
+// The Woodland Park; with `plant` false, everything but its own trees (districts/groves.ts draws
+// the trees of a Woodland on wooded land on their own).
+export function woodlandPark(m: DistrictModel, v: number, st: Stage, plant = true): void {
   lot(m, '#6fa856', (p) => {
     for (let k = 0; k < 14; k++) p.disc(0.3 + hash01(k, 1, 3 + v) * 3.4, 0.3 + hash01(k, 2, 3 + v) * 3.4, 0.004, 0.12 + hash01(k, 3, 3) * 0.16, p.col(k % 3 ? '#5f9a4c' : '#93834e'));
     trail(p, TRAIL, 0.14, 0.005, p.col('#c9ad7c'));
@@ -370,14 +386,7 @@ function woodlandPark(m: DistrictModel, v: number, st: Stage): void {
   }
   // The woods: seeded trees clear of the trail, the pond, the shelter, the trailhead and the edges.
   const gardener = st.event;
-  const trees: [number, number, number, number][] = [];
-  for (let k = 0; trees.length < 34 && k < 900; k++) {
-    const x = 0.14 + hash01(k, 1, 77 + v) * 3.72, y = 0.14 + hash01(k, 2, 77 + v) * 3.72;
-    if (!woodlandRoom(x, y, gardener) || trees.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 0.27)) continue;
-    const kind = [0, 0, 1, 1, 1, 3, 2][hashInt(k, 3, 9 + v) % 7], s = 0.8 + hash01(k, 4, 5) * 0.32;
-    trees.push([x, y, kind, s]);
-  }
-  for (const [x, y, kind, s] of trees) tree(m, x, y, kind, s, Math.round(x * 100 + y * 7));
+  if (plant) for (const [x, y, kind, s] of woodlandTrees(v, gardener)) tree(m, x, y, kind, s, Math.round(x * 100 + y * 7));
   m.mark(0.14, 0.14, 3.72, 3.72, 0.06);
   if (gardener) {
     topiary(m, 2.95, 3.25);

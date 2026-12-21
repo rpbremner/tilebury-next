@@ -12,9 +12,14 @@
      states doesn't flicker the picture. Picking, the selection outline and shadows follow the
      same stage (restingLook); a change that moves the massing is reported as a reshape, and
      reversed the same way when the state goes back.
-   - Events that are over in a moment (a test shell, a quarry blast) burst every so often while
-     the event lasts, with the busy look between; the shell's launch is drawn rising from the rack.
+   - Industry is quoted open, busy or closed, never at an event, so each industry's own event is
+     a moment (MOMENTS): a steel delivery, a test shell, a quarry blast, a ship's launch. While the
+     site works on a stage that suits it (busy, or open and busy), the event's look shows for a few
+     seconds every so often and the site's own look the rest of the time; never while it is
+     closed. Only the drawn look changes: picking, the selection and shadows keep the working
+     stage. A quoted event bursts the same way, with the busy look between.
    - Stacks and vents (DistrictArt.plumes) smoke or steam while the site isn't closed.
+   - A Woodland Park on wooded land (groves.ts) has its pieces and trees drawn over its floor.
    Puffs, launches and bursts run on game time (update's gameDt), so they pause with the town. */
 import { BUILDINGS, HEIGHT_STEP, LAND_Z } from '../../core/config.js';
 import { hasStaff, type TownFigures } from '../../core/economy.ts';
@@ -23,8 +28,9 @@ import type { SiteOperation } from '../../core/operations.ts';
 import type { Building } from '../../core/town.ts';
 import { clamp, hashInt, rotRectX, rotRectY, rotX, rotY } from '../../core/util.js';
 import type { ViewRange } from '../farms/farm-driver.ts';
-import { DUST, FLAME, GLOW, SMOKE, type FrameList } from '../frame.ts';
+import { DUST, FLAME, GLOW, LEFT_EDGE, RIGHT_EDGE, SMOKE, growth, type FrameList } from '../frame.ts';
 import { STAGE, type DistrictKey } from './art.ts';
+import { PIECE, WILD, growLift, type Grove } from './groves.ts';
 import { DISTRICT_ART, districtPlumes } from './index.ts';
 
 type Effect = Parameters<FrameList['effect']>[0];
@@ -46,13 +52,26 @@ export function operationStage(b: OperatedSite, op: SiteOperation | undefined, f
   return hasStaff(b, fill) ? STAGE.OPEN : STAGE.CLOSED;
 }
 
-// An event over in a moment: it bursts for `length` seconds every `every` while the event lasts,
-// after a launch of `launch` seconds, and shows `between` the rest of the time.
-export interface Moment { readonly every: number; readonly length: number; readonly launch: number; readonly between: number }
+// An event over in a moment: its look shows for `length` seconds every `every` seconds of game time
+// (the last `launch` seconds before it are its launch), while the site works on one of the stages
+// `on`, or during a quoted event; the site's own look shows between (the busy look in an event).
+export interface Moment { readonly every: number; readonly length: number; readonly launch: number; readonly on: readonly number[] }
+const BUSY: readonly number[] = [STAGE.BUSY], WORKING: readonly number[] = [STAGE.OPEN, STAGE.BUSY];
 export const MOMENTS: Partial<Readonly<Record<DistrictKey, Moment>>> = {
-  fireworks_plant: { every: 7, length: 1.4, launch: 0.6, between: STAGE.BUSY },
-  cement_works: { every: 13, length: 3.2, launch: 0, between: STAGE.BUSY },
+  machine_shop: { every: 26, length: 6, launch: 0, on: WORKING },        // a steel delivery
+  wrecking_yard: { every: 22, length: 6, launch: 0, on: BUSY },          // a flatbed of cubes leaves
+  cannery: { every: 24, length: 7, launch: 0, on: BUSY },                // two farm trucks in at harvest
+  fireworks_plant: { every: 7, length: 1.4, launch: 0.6, on: WORKING },  // a test shell
+  cement_works: { every: 13, length: 3.2, launch: 0, on: BUSY },         // a blast on the hillside quarry's bench
+  freight_yard: { every: 20, length: 8, launch: 0, on: BUSY },           // every door busy, a line at the gate
+  shipyard: { every: 48, length: 10, launch: 0, on: BUSY },              // a launch on the flooded dock
+  optics_plant: { every: 18, length: 3, launch: 0, on: WORKING },        // a laser test from the dome
 };
+// The stage a site working on `stage` shows t seconds into the cycle of its moment m.
+export function momentStage(m: Moment | undefined, stage: number, t: number): number {
+  if (!m || stage === STAGE.CLOSED || (stage !== STAGE.EVENT && !m.on.includes(stage))) return stage;
+  return t < m.length ? STAGE.EVENT : stage === STAGE.EVENT ? STAGE.BUSY : stage;
+}
 // Where a test shell leaves the rack and bursts, and where the quarry blast rises, at facing 0.
 const SHELL = { x0: 0.3, y0: 0.66, z0: 0.12, x1: 0.55, y1: 0.45, z1: 1.45 };
 const BLAST = { x0: 1.3, x1: 2.05, y: 0.62, z: 0.45 };
@@ -69,6 +88,7 @@ export interface DistrictSite {
   light: number;      // LIGHT_LIT or LIGHT_DARK
   phase: number;      // seconds that offset this site's puffs and bursts from its neighbors'
   plumes: Float64Array; // x, y, z (world) and 1 for steam, per stack or vent
+  grove: Grove | null;  // a Woodland's pieces and trees over its floor (groves.ts)
 }
 
 export interface DistrictHost {
@@ -80,11 +100,16 @@ export interface DistrictHost {
 export interface DistrictLooks {
   keyOf(type: number): DistrictKey | undefined;       // the district art a building type draws, if any
   look(b: Building, key: DistrictKey): number;         // a site's look at STAGE.OPEN
+  // The woods drawn over a site whose look `base` is a floor (groves.ts): `prior` while they
+  // still stand, otherwise new ones; null for any other look.
+  grove?(b: Building, base: number, prior: Grove | null): Grove | null;
 }
 
 class Row {
   sites: DistrictSite[] = [];
   n = 0;
+  groves: DistrictSite[] = [];   // Woodlands with a column of their floor on this diagonal
+  g = 0;
 }
 
 function sameMassing(a: readonly (readonly number[])[], b: readonly (readonly number[])[]): boolean {
@@ -127,6 +152,7 @@ export class DistrictDriver {
         continue;
       }
       const base = this.looks.look(b, s.key);
+      s.grove = this.looks.grove?.(b, base, s.grove) ?? null;
       if (base === s.base) continue;
       s.base = base;
       s.plumes = this.plumesOf(b, s.key, base);
@@ -145,6 +171,7 @@ export class DistrictDriver {
     s = {
       record: b, key, base, target: stage, since: this.host.clock, stage, frame: base, rest: base, light: LIGHT_DARK,
       phase: (hashInt(b.id, b.x * 31 + b.y, 0x5eed) % 1000) / 1000 * 60, plumes: this.plumesOf(b, key, base),
+      grove: this.looks.grove?.(b, base, null) ?? null,
     };
     this.sites.set(b, s);
     this.show(s);
@@ -164,8 +191,9 @@ export class DistrictDriver {
         this.show(s);
         if (!sameMassing(this.massingOf(s.key, before), this.massingOf(s.key, s.rest))) this.reshape(s.record);
       }
-      // Bursts keep their rhythm while a new state settles.
-      if (MOMENTS[s.key] && s.stage === STAGE.EVENT) s.frame = withStage(s.base, this.momentStage(s));
+      // Moments keep their rhythm while a new state settles.
+      const m = MOMENTS[s.key];
+      if (m) s.frame = withStage(s.base, momentStage(m, s.stage, this.cycle(s, m)));
     }
   }
 
@@ -176,8 +204,9 @@ export class DistrictDriver {
   }
 
   private show(s: DistrictSite): void {
+    const m = MOMENTS[s.key];
     s.rest = withStage(s.base, s.stage);
-    s.frame = MOMENTS[s.key] && s.stage === STAGE.EVENT ? withStage(s.base, this.momentStage(s)) : s.rest;
+    s.frame = m ? withStage(s.base, momentStage(m, s.stage, this.cycle(s, m))) : s.rest;
     s.light = s.stage === STAGE.CLOSED ? LIGHT_DARK : LIGHT_LIT;
   }
 
@@ -185,15 +214,10 @@ export class DistrictDriver {
     return DISTRICT_ART[key].massing(lookVariant(look), lookStage(look));
   }
 
-  // Seconds into a site's cycle of bursts.
+  // Seconds into a site's cycle of moments.
   private cycle(s: DistrictSite, m: Moment): number {
     const t = (this.time + s.phase) % m.every;
     return t < 0 ? t + m.every : t;
-  }
-
-  private momentStage(s: DistrictSite): number {
-    const m = MOMENTS[s.key]!;
-    return this.cycle(s, m) < m.length ? STAGE.EVENT : m.between;
   }
 
   private plumesOf(b: Building, key: DistrictKey, look: number): Float64Array {
@@ -208,17 +232,26 @@ export class DistrictDriver {
   // ---- Drawing ---------------------------------------------------------------------------------
 
   // Sorts this frame's puffs and bursts onto the view diagonals they're drawn on, as the farms'
-  // effects are: over a building, on its frontmost diagonal. Call once a frame, before emit.
+  // effects are: over a building, on its frontmost diagonal; and a Woodland's woods onto each
+  // diagonal its floor has columns on. Call once a frame, before emit.
   prepare(N: number, rot: number, r: ViewRange, night: number): void {
     const rows = this.rows;
     this.N = N; this.rot = rot; this.night = night;
     while (rows.length < 2 * N - 1) rows.push(new Row());
-    for (const row of rows) row.n = 0;
+    for (const row of rows) row.n = row.g = 0;
     for (const s of this.sites.values()) {
-      if (!s.plumes.length && !MOMENTS[s.key]) continue;
+      if (!s.grove && !s.plumes.length && !MOMENTS[s.key]) continue;
       const b = s.record, a = rotRectX(rot, N, b.x, b.y, b.size), bb = rotRectY(rot, N, b.x, b.y, b.size);
       if (a + b.size <= r.a0 || a > r.a1 || bb + b.size <= r.b0 || bb > r.b1) continue;
-      const row = rows[a + bb + 2 * (b.size - 1)];
+      const front = a + bb + 2 * (b.size - 1);
+      if (s.grove) {
+        for (let d = front - b.size + 1; d <= front; d++) {
+          const row = rows[d];
+          if (row) row.groves[row.g++] = s;
+        }
+      }
+      if (!s.plumes.length && !MOMENTS[s.key]) continue;
+      const row = rows[front];
       if (row) row.sites[row.n++] = s;
     }
   }
@@ -226,12 +259,32 @@ export class DistrictDriver {
   emit(list: FrameList, d: number): void {
     const row = this.rows[d];
     if (!row) return;
+    for (let i = 0; i < row.g; i++) this.emitWoods(list, row.groves[i], d);
     for (let i = 0; i < row.n; i++) {
       const s = row.sites[i], fade = clamp((this.host.clock - s.record.born - 0.3) / 1.2, 0, 1);
       if (fade <= 0) continue;
       if (s.stage !== STAGE.CLOSED) this.emitPlumes(list, s, d, fade);
       const m = MOMENTS[s.key];
-      if (m && s.stage === STAGE.EVENT) this.emitMoment(list, s, m, d, fade);
+      if (m && s.stage !== STAGE.CLOSED && (s.stage === STAGE.EVENT || m.on.includes(s.stage))) this.emitMoment(list, s, m, d, fade);
+    }
+  }
+
+  // A Woodland's pieces and trees in the columns of its floor drawn on diagonal d (as scene.ts
+  // cuts the building): the two outermost on its first diagonal and so inward, to the middle two
+  // on its frontmost. Each sprite goes in every column it reaches, in the woods' painter's order.
+  private emitWoods(list: FrameList, s: DistrictSite, d: number): void {
+    const b = s.record, size = b.size, rot = this.rot, N = this.N;
+    const A = rotRectX(rot, N, b.x, b.y, size), B = rotRectY(rot, N, b.x, b.y, size), back = A + B + 2 * (size - 1) - d;
+    if (back < 0 || back >= size) return;
+    const plan = s.grove!.plan((lookFacing(s.base) + rot) & 3, lookStage(s.frame));
+    const grow = growth(this.host.clock - b.born), z0 = LAND_Z + b.base * HEIGHT_STEP, center = A - B;
+    for (let side = 0; side < 2; side++) {
+      const c = side === 0 ? (back === 0 ? -1 : -1 - back) : back, edges = c === -size ? LEFT_EDGE : c === size - 1 ? RIGHT_EDGE : 0;
+      for (let j = plan.start[c + size], end = plan.start[c + size + 1]; j < end; j++) {
+        const i = plan.order[j], a = plan.a[i], bb = plan.b[i], kind = plan.kinds[i];
+        list.slice(plan.keys[i], kind === PIECE ? s.light : LIGHT_DARK, A + a, B + bb, z0 + growLift(a, bb, grow), d,
+          kind === WILD ? 1 : grow, center + c, center + c, edges);
+      }
     }
   }
 

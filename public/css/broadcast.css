@@ -380,6 +380,9 @@
 }
 /* ...and the inspector stops short of the pill's row: its own limits, less --news-row. */
 body:has(> .news-dock:not([hidden])) { --news-row: 50px; }
+/* A demand bar's tooltip opens just under the bars, where the dock can be when the HUD runs long or
+   the screen is narrow: the dock steps aside while the tooltip shows, so the two never overlap. */
+body:has(> #tooltip.demand-tip:not(.hidden)) > .news-dock { visibility: hidden; opacity: 0; transition: none; }
 @media (pointer: coarse) {
   body:has(> .news-dock:not([hidden])) { --news-row: 64px; }
 }
@@ -466,7 +469,7 @@ body:has(> .news-dock:not([hidden])) { --news-row: 50px; }
 /* ---- Motion: the card opens from the corner, the feed grows down, Previous view slides in ---- */
 
 @media (prefers-reduced-motion: no-preference) {
-  .news-dock { transition: right 0.24s ease; }
+  .news-dock { transition: right 0.24s ease, opacity 0.15s ease, visibility 0.15s; }
   .news-dock:not([data-stage="pill"]) .news-card { animation: news-open 0.18s ease-out; }
   .news-dock[data-stage="feed"] .news-feed { animation: news-grow 0.2s ease-out; }
   .news-return:not([hidden]) { animation: news-return 0.24s ease-out; }

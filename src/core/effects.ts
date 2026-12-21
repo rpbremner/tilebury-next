@@ -3,6 +3,7 @@ import type { BuildingDef } from './catalog.ts';
 // Factors are fractions of these point values. The tests compare both the
 // distances and the resulting points with real homes in Sim.step.
 export const BASE_HAPPINESS = 50;
+export const RIOT_BELOW = 10;
 export const POINTS = {
   park: 20, shop: 12, civic: 14, nature: 10, police: 5, fire: 4,
   poll: -48, crime: -24, traffic: -12, jobless: -25, noRoad: -35, onFire: -40,

@@ -1,5 +1,5 @@
 import { BT, HOUSE_LEVELS, type HouseLevel } from './catalog.ts';
-import { LABOR_SHARE, networkOf, type NetworkFigures } from './economy.ts';
+import { LABOR_SHARE, networkOf, scaleTax, type NetworkFigures } from './economy.ts';
 import type { ClosingMonth } from './scheduler.ts';
 import type { Sim } from './sim.js';
 import type { Building, Town } from './town.ts';
@@ -99,7 +99,11 @@ export function houseProgress(town: Town, b: Readonly<Building>): HouseProgress 
   if (!isHouse(b)) return null;
   const { sim, world } = town;
   const nearby = sim.houseCoverage(world.buildings.values(), sim.figures, b);
-  return assessHouse(b, nearby(b), networkOf(sim.figures, b));
+  const p = assessHouse(b, nearby(b), networkOf(sim.figures, b));
+  const rate = town.taxRate;
+  if (rate === 'normal') return p;
+  return { ...p, taxPerResident: scaleTax(p.taxPerResident, rate),
+    next: p.next && { ...p.next, taxPerResident: scaleTax(p.next.taxPerResident, rate) } };
 }
 
 export function planHouses(close: ClosingMonth, sim: Sim) {

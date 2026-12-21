@@ -22,6 +22,13 @@ export function channelReport(item: NewsItem, city: string, channel: ChannelId) 
     case 'debt': case 'complaints': case 'lofts': case 'riot':
       subject = item;
       break;
+    case 'match':
+      subject = { kind: item.result === 'win' ? 'matchWin' : 'matchLoss' };
+      break;
+    case 'squirrels': case 'squirrelsGone':
+      // Don't say traffic resumed on a road that may no longer exist.
+      if (item.kind === 'squirrels' || item.reason !== 'removed') subject = item;
+      break;
     case 'trade': {
       const { partnerType, itemId } = item.receipt;
       const partner = BUILDINGS[partnerType], good = tradeItem(itemId);

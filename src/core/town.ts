@@ -18,6 +18,9 @@ import { Fires } from './fire.js';
 import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
 import { headline, NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
+import { withTaxRate, type TaxRate } from './economy.ts';
+import { planMatches, saveMatches, type MatchDay } from './matches.ts';
+import { endVisit, planOddEvents, visitIntact, type SquirrelVisit } from './squirrels.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
 import { planHouses, type HouseState } from './houses.ts';
 import { newStreet, planStreet, saveStreet, updateRiot, type StreetState } from './street.ts';
@@ -51,6 +54,7 @@ export interface TownSettings {
   fires: boolean;     // buildings catch fire now and then
   dayNight: boolean;  // the time of day moves on, and traffic follows it
   allBuildingsUnlocked?: boolean;
+  oddEvents?: boolean; // on unless disabled, independent of fires
 }
 
 export type Mode = 'sandbox' | 'budget';
@@ -162,17 +166,19 @@ export class Town {
   variantSalt = 0;        // changes with each building placed, so that neighbours look different
   news: NewsLog = { next: 1, readThrough: 0, items: [] };
   street: StreetState = newStreet();
+  matches = new Map<number, MatchDay>();
+  squirrels: SquirrelVisit | null = null;
   culture = 0;
   readonly schedule = new Scheduler();
   private readonly history: ReturnType<typeof observeCity>;
   private closedThrough = 0;
-  private closingEvents: TownEvent[] | null = null;
+  private pendingEvents: TownEvent[] | null = null;
   readonly undoStack: Edit[] = [];
   readonly redoStack: Edit[] = [];
   private readonly listeners: Array<(e: TownEvent) => void> = [];
 
   constructor(opts: { settings?: TownSettings } = {}) {
-    this.settings = opts.settings ?? { fires: true, dayNight: true };
+    this.settings = opts.settings ?? { fires: true, dayNight: true, oddEvents: true };
     this.sim = new Sim(this);
     this.cars = new Cars(this);
     this.fires = new Fires(this);
@@ -188,6 +194,7 @@ export class Town {
       };
     });
     this.schedule.every(1, close => planStreet(this, close));
+    this.schedule.every(1, close => planMatches(this, close));
     this.schedule.every(6, close => {
       if (this.sim.hasSpaceCenter) return planLaunches(close);
     });
@@ -200,6 +207,8 @@ export class Town {
     });
     // Register once, after the rules it observes and before any listener can save.
     this.history = observeCity(this);
+    // A visit starting or ending now changes the next month, not the one just observed.
+    this.schedule.every(1, close => planOddEvents(this, close));
   }
 
   // Calls listener with every event from now on. Returns a function that stops it.
@@ -212,8 +221,18 @@ export class Town {
   }
 
   emit(e: TownEvent): void {
-    if (this.closingEvents) { this.closingEvents.push(e); return; }
+    if (this.pendingEvents) { this.pendingEvents.push(e); return; }
     for (const listener of this.listeners) listener(e);
+  }
+
+  // A listener can save at the first burst, trade or report. By then the bill,
+  // calendar, operating sites and any loss of access must all agree.
+  private publishAfter(apply: () => void): void {
+    if (this.pendingEvents) return apply();
+    const events: TownEvent[] = [];
+    this.pendingEvents = events;
+    try { apply(); } finally { this.pendingEvents = null; }
+    for (const e of events) this.emit(e);
   }
 
   // ---- City lifecycle ---------------------------------------------------
@@ -226,6 +245,8 @@ export class Town {
     this.simAcc = 0;
     this.news = { next: 1, readThrough: 0, items: [] };
     this.street = newStreet();
+    this.matches.clear();
+    this.squirrels = null;
     this.culture = 0;
     this.closedThrough = 0;
     this.sim.reset();
@@ -263,6 +284,13 @@ export class Town {
       news: { ...this.news, items: this.news.items.map(item =>
         item.kind === 'trade' ? { ...item, receipt: { ...item.receipt } } : { ...item }) },
     };
+    const rate = this.taxRate;
+    if (rate !== 'normal') saved.taxRate = rate;
+    if (this.matches.size) {
+      const days = saveMatches(this);
+      if (days.length) saved.matches = days;
+    }
+    if (this.squirrels && this.settings.oddEvents !== false) saved.squirrels = structuredClone(this.squirrels);
     if (this.history.hasRecords) saved.cityHistory = this.history.snapshot();
     return saved;
   }
@@ -288,11 +316,14 @@ export class Town {
     this.variantSalt = saved.variantSalt;
     this.news = saved.news;
     this.street = saved.street;
+    if (saved.matches) for (const day of structuredClone(saved.matches)) this.matches.set(day.siteId, day);
+    if (saved.squirrels && this.settings.oddEvents !== false) this.squirrels = structuredClone(saved.squirrels);
     this.culture = saved.culture;
     this.fires.restore(saved.fires);
     // Fires go out before the maps are built, so that a station that was burning covers its area.
     if (!this.settings.fires) this.fires.extinguishAll();
     this.sim.recompute();
+    if (saved.taxRate) this.applyRate(saved.taxRate);
     // The crime map from the buildings' own crime, which a tick rebuilds every four ticks.
     this.sim.computeCrimeMap();
     this.history.restore(saved.cityHistory);
@@ -304,6 +335,7 @@ export class Town {
   // ticks every SIM_STEP game seconds, at most 8 times a call; then traffic and fires move on.
   update(dt: number, speed: number): void {
     this.clock += dt;
+    if (this.squirrels && this.settings.oddEvents === false) endVisit(this, 'disabled');
     const gameDt = dt * speed;
     if (speed > 0) {
       this.simAcc += gameDt;
@@ -347,18 +379,11 @@ export class Town {
     this.month++;
     if (this.month >= 12) { this.month = 0; this.year++; }
     if (this.mode === 'budget') this.funds += net;
-    // A listener can save at the first trade, promotion or street report. Publish
-    // in order, but only once every scheduled result belongs to the closed month.
-    const events: TownEvent[] = [];
-    this.closingEvents = events;
-    try {
+    this.publishAfter(() => {
       for (const apply of actions) apply(this);
       updateRiot(this, date); // House changes can refresh the HUD at the close.
-    } finally {
-      this.closingEvents = null;
-    }
-    for (const e of events) this.emit(e);
-    this.emit({ type: 'month', month: this.month, year: this.year, net });
+      this.emit({ type: 'month', month: this.month, year: this.year, net });
+    });
   }
 
   // Save the fact even when the alert is throttled. A place can be a building or just a tile.
@@ -366,6 +391,14 @@ export class Town {
     if (story.kind === 'complaints' || story.kind === 'lofts' || story.kind === 'riot') {
       const site = at?.id && this.world.buildings.get(at.id);
       if (!at || !site || !streetSite(story.kind, at.x, at.y, site)) throw new Error('Invalid street news site');
+    }
+    if (story.kind === 'match' || story.kind === 'squirrels' || story.kind === 'squirrelsGone') {
+      const site = at?.id && this.world.buildings.get(at.id);
+      const cleared = story.kind === 'squirrelsGone' && story.reason === 'removed' && at?.id === undefined;
+      if (!at || !cleared && (!site || site.x !== at.x || site.y !== at.y ||
+        (story.kind === 'match' ? BUILDINGS[site.type].key !== 'stadium' : BUILDINGS[site.type].kind !== 'park'))) {
+        throw new Error('Invalid civic news site');
+      }
     }
     const item: NewsItem = { ...story, id: this.news.next, month: date.month, year: date.year };
     if (at) {
@@ -386,6 +419,29 @@ export class Town {
   }
 
   // ---- Tools ---------------------------------------------------------------
+
+  setOddEvents(enabled: boolean): void {
+    this.settings.oddEvents = enabled;
+    if (!enabled) endVisit(this, 'disabled');
+  }
+
+  // The rate lives on the working bill. A lost last Hall discards the choice;
+  // restoring a road or a demolished Hall doesn't silently reimpose it.
+  get taxRate(): TaxRate { return this.sim.figures.tax?.rate ?? 'normal'; }
+
+  private applyRate(rate: TaxRate): boolean {
+    const next = withTaxRate(this.sim.figures, rate);
+    if (next === this.sim.figures) return false;
+    this.sim.figures = next;
+    this.sim.stats.income = next.income;
+    return true;
+  }
+
+  setTaxRate(rate: TaxRate): boolean {
+    if (!this.applyRate(rate)) return false;
+    this.emit({ type: 'changed' });
+    return true;
+  }
 
   get reached(): number { return POP_MILESTONES[this.milestone - 1] ?? 0; }
   get title() { return TOWN_TITLES.findLast(t => t.residents <= this.reached)!; }
@@ -554,6 +610,11 @@ export class Town {
       return false;
     }
     const paid = this.mode === 'budget' ? p.cost : 0;
+    this.publishAfter(() => this.commitPlan(p, paid));
+    return true;
+  }
+
+  private commitPlan(p: Plan, paid: number): void {
     const edit = recordEdit(this.world, paid, p.removeIds, () => this.applyPlan(p));
     this.redoStack.length = 0;
     // Removing a live fire is a boundary, even when it was only part of a larger drag.
@@ -567,7 +628,6 @@ export class Town {
     this.funds -= paid;
     this.emit({ type: 'commit', tool: p.tool, cost: p.cost });
     this.afterChange();
-    return true;
   }
 
   private applyPlan(p: Plan): void {
@@ -648,6 +708,7 @@ export class Town {
     this.sim.rebuildTrips();
     this.cars.update(0);
     this.history.refreshHomes();
+    if (this.squirrels && !visitIntact(this.world, this.squirrels)) endVisit(this, 'removed');
     this.emit({ type: 'changed' });
   }
 
@@ -698,8 +759,10 @@ export class Town {
     target.push(edit);
     const change = undo ? edit.paid : 0 - edit.paid;
     this.funds += change;
-    this.emit({ type, change });
-    this.afterChange();
+    this.publishAfter(() => {
+      this.emit({ type, change });
+      this.afterChange();
+    });
     this.emit({ type: 'sound', name: 'click' });
     return true;
   }

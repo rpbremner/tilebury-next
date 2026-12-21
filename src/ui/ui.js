@@ -1,12 +1,11 @@
 /* DOM interface: HUD, toolbar with category flyouts, data views and their legend, menu,
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
-import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TAX_PER_WORKER, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
+import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
 import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES, titleRequirement } from '../core/catalog.ts';
-import { farmCapacity, farmFood, hasStaff, networkOf, residentCapacity, residentTaxRate } from '../core/economy.ts';
+import { farmCapacity, farmFood, networkOf, residentCapacity } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { observeCity } from '../core/city-history.ts';
-import { placementImpact } from '../core/local-effects.ts';
 import { HIGH_CRIME } from '../core/residents.ts';
 import { houseProgress } from '../core/houses.ts';
 import { tradeItem } from '../core/trade-items.ts';
@@ -16,8 +15,10 @@ import { farmIcon } from '../view/farms/farm-sprites.ts';
 import { itemArtFor, itemIcon } from '../view/farms/items.ts';
 import { barn, dateOf, tradeNotice } from './farm-reports.ts';
 import { GRASS_COLORS, OVERLAY_PALETTES, SAND_COLORS, WATER_COLORS } from '../view/render.js';
-import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, placementHint, upkeepSuffix } from './build-info.ts';
-import { impactHint } from './placement-effects.ts';
+import { activeNetworks, buildingCard, demandInfo, landscapeHint, menuChoice, upkeepSuffix } from './build-info.ts';
+import { placementReading } from './placement-effects.ts';
+import { inspectorOperation, siteTaxes } from './operation-info.ts';
+import { OPERATION_TEXT } from './operations-copy.ts';
 import { happinessChips, jobShortfall, localNote, networkText, taxText } from './inspector.ts';
 import { houseView } from './house-inspector.ts';
 import { housePicture, houseStyle } from './house-pictures.ts';
@@ -27,6 +28,7 @@ import { addGuideMenu, openHelp } from './guide.ts';
 import { streetReactions } from './guide-catalog.ts';
 import { CITY_STATISTICS, HELP_TOPICS, WELCOME, fillGuide, keyParts } from './guide-copy.ts';
 import { openCityStatistics } from './city-statistics.ts';
+import { statisticsMarks } from './resident-page.ts';
 import { happinessTone } from './statistics-markup.ts';
 import { mountNews } from './news-panel.ts';
 import { buildSongList, buildSongPicker, updateSongControls } from './song-list.ts';
@@ -94,13 +96,14 @@ function toolCostText(t) {
   return '';
 }
 
-function toolCardHtml(t) {
-  const card = t.building && buildingCard(BUILDINGS[t.building]);
+function toolCardHtml(t, mode) {
+  const card = t.building && buildingCard(BUILDINGS[t.building], mode);
   const cost = card ? `${card.size} \u00b7 ${card.price} \u00b7 ${card.upkeep} \u00b7 ${card.pollution}` : toolCostText(t);
   const text = card ? `${card.does} ${card.build}` : landscapeHint(t.id, t.hint);
   return `<div class="card-title"><strong>${escapeHtml(toolName(t))}</strong><span>${escapeHtml(card?.facts || '')}</span></div>` +
     `<div class="card-cost">${escapeHtml(cost)}</div>` +
-    `<p>${escapeHtml(text)}</p>`;
+    `<p>${escapeHtml(text)}</p>` + (card?.operations.length
+      ? `<div class="card-cost" data-operation>${escapeHtml(card.operations.map(([k, v]) => `${k}: ${v}`).join(' \u00b7 '))}</div>` : '');
 }
 
 function demandHtml(group, info, tooltip) {
@@ -183,6 +186,7 @@ export class UI {
     const layout = () => {
       const bottom = Math.max(this.$('hud').getBoundingClientRect().bottom, this.$('controls').getBoundingClientRect().bottom);
       document.body.style.setProperty('--panel-top', `${Math.ceil(bottom) + 6}px`);
+      this.cursorBottom = this.$('toolbar').getBoundingClientRect().top - 8;
       this.news.camera.layout();
       if (this.flyout) this.positionFlyout();
     };
@@ -359,7 +363,9 @@ export class UI {
     this.statLabel('stHappy', CITY_STATISTICS.residents.happiness, happy === null ? CITY_STATISTICS.states.noData : this.shown.happy);
     this.statLabel('stFunds', CITY_STATISTICS.finances.funds,
       game.mode === 'sandbox' ? 'Unlimited' : `${this.shown.funds}, ${this.shown.net}`);
-    if (this.placementEffect && s !== this.lastFigures) this.updateCursor(game.currentPlan(), game.hoverScreen);
+    if (this.placement && (s !== this.placement.figures || game.settings.fires !== this.placement.fires)) {
+      this.updateCursor(game.currentPlan(), game.hoverScreen);
+    }
     this.updateDemand(s);
     this.$('btnUndo').disabled = !game.undoStack.length;
     this.$('btnRedo').disabled = !game.redoStack.length || !!game.town.redoLock;
@@ -651,7 +657,7 @@ export class UI {
       const card = document.createElement('div');
       card.id = `card-${t.id}`;
       card.className = 'tool-card';
-      card.innerHTML = toolCardHtml(t);
+      card.innerHTML = toolCardHtml(t, game.mode);
       if (t.building && BUILDINGS[t.building].unlock) {
         btn.insertAdjacentHTML('beforeend', '<span class="lock" aria-hidden="true">&#128274;</span>');
         card.insertAdjacentHTML('afterbegin', '<div class="lock-line"></div>');
@@ -865,20 +871,19 @@ export class UI {
   // Floating label next to the pointer while placing.
   updateCursor(plan, screen) {
     const el = this.$('cursorLabel');
-    this.placementEffect = plan && screen ? placementImpact(this.game.town, plan) : null;
+    this.placement = plan && screen ? placementReading(this.game.town, plan, this.placement) : null;
+    this.placementEffect = this.placement?.effect ?? null;
     if (!plan || !screen) { el.classList.add('hidden'); return; }
-    const forecast = plan.type && BUILDINGS[plan.type].kind === 'farm'
-      ? placementHint(plan, this.game.world, this.game.sim.figures) : '';
-    const nearby = [impactHint(this.placementEffect), forecast].filter(Boolean).join('\n');
+    const nearby = this.placement?.hint ?? '';
     if (!plan.label && !nearby) { el.classList.add('hidden'); return; }
     const upkeep = this.game.mode === 'budget' && plan.type && plan.count ? upkeepSuffix(BUILDINGS[plan.type], plan.count) : '';
     const price = plan.bad && upkeep ? `${fmtMoney(plan.cost)}${upkeep}: not enough money` : plan.label + upkeep;
-    el.textContent = [price, nearby].filter(Boolean).join('\n');
+    this.setText('cursor', el, [price, nearby].filter(Boolean).join('\n'));
     el.dataset.bad = plan.bad ? '1' : '';
     el.classList.remove('hidden');
     const left = screen.x > innerWidth / 2;
     el.style.left = (screen.x + (left ? -18 : 18)) + 'px';
-    el.style.top = Math.max(8, Math.min(screen.y + 14, innerHeight - el.offsetHeight - 8)) + 'px';
+    el.style.top = Math.max(8, Math.min(screen.y + 14, this.cursorBottom - el.offsetHeight)) + 'px';
     el.style.transform = left ? 'translateX(-100%)' : '';
   }
 
@@ -1179,6 +1184,7 @@ export class UI {
     const def = BUILDINGS[b.type], figures = game.sim.figures, net = networkOf(figures, b);
     const split = activeNetworks(figures) > 1;
     if (def.kind === 'farm' || def.kind === 'outcome') this.updateFarmDetails(b, def);
+    const operation = inspectorOperation(game.town, b);
     const rows = [];
     let factors = [], house = null;
     const bar = (v, max, cls) => `<div class="meter${cls ? ' ' + cls : ''}"><i style="width:${max ? Math.round(100 * clamp(v / max, 0, 1)) : 0}%"></i></div>`;
@@ -1189,6 +1195,7 @@ export class UI {
     } else if (def.jobs) {
       rows.push(['Workers', `${b.occ} / ${def.jobs}`, bar(b.occ, def.jobs)]);
     }
+    if (operation) for (const [name, reading] of operation.facts) rows.push([name, reading, '']);
     if (def.kind === 'farm') {
       const current = farmFood(b, net?.fill ?? 0), capacity = farmCapacity(def);
       rows.push(['Residents fed', `${current} / ${capacity}`, bar(current, capacity)]);
@@ -1208,11 +1215,8 @@ export class UI {
       const ruin = game.fires.ruinAt(b);
       rows.push(['Fire damage', `${Math.round(100 * Math.min(1, b.burn / ruin))}%`, bar(b.burn, ruin, 'bad')]);
     }
-    if (game.mode === 'budget' && (def.residents || def.jobs)) {
-      const rate = def.kind === 'res' ? residentTaxRate(b) : TAX_PER_WORKER;
-      rows.push(['Taxes', `${taxText(b.occ * rate)}/mo`, '']);
-      if (def.income) rows.push(['Operating income', `${fmtMoney(hasStaff(b, net?.fill ?? 0) ? def.income : 0)}/mo`, '']);
-    }
+    const taxes = siteTaxes(game.town, b);
+    if (taxes !== undefined) rows.push(['Taxes', `${taxText(taxes)}/mo`, '']);
     if (def.upkeep) rows.push(['Upkeep', `${fmtMoney(def.upkeep)}/mo`, '']);
     if (net && (def.residents || def.jobs)) rows.push(['On its roads', networkText(net), '']);
     if (def.kind === 'res') {
@@ -1230,11 +1234,12 @@ export class UI {
       }
     } else if (def.needsRoad) factors.push(b.road ? ['good', 'Road access'] : ['bad', 'No road access']);
     // A House's growth advice already covers a missing road or jobs.
-    const note = game.fires.status(b) || (house?.coversNote ? '' : localNote(b, net, split));
+    const advice = game.fires.status(b) || (house?.coversNote || operation?.skipHiring ? '' : localNote(b, net, split));
+    const note = [advice, operation?.forecast ? OPERATION_TEXT.forecast : ''].filter(Boolean).join(' ');
     const html = JSON.stringify([rows, factors, note]);
     if (this.shown.insp === html) return;
     this.shown.insp = html;
-    this.$('inspRows').innerHTML = rows.map(([k, v, m]) => `<div class="insp-row"><span>${k}</span><b>${escapeHtml(v)}</b></div>${m}`).join('');
+    this.$('inspRows').innerHTML = rows.map(([k, v, m]) => `<div class="insp-row"><span>${escapeHtml(k)}</span><b>${escapeHtml(v)}</b></div>${m}`).join('');
     this.$('inspFactors').innerHTML = factors.map(([cls, t]) => `<span class="chip ${cls}">${escapeHtml(t)}</span>`).join('');
     const noteEl = this.$('inspNote');
     noteEl.textContent = note;
@@ -1342,7 +1347,7 @@ export class UI {
     this.closeModal();
     this.game.setOverlay(OVERLAYS.some(o => o.id === spot.overlay) ? spot.overlay : 'none');
     this.game.jumpToNews(spot);
-    this.statisticsMap = { world: this.game.world, version: this.game.world.version, homeIds: new Set(spot.ids) };
+    this.statisticsMap = statisticsMarks(this.game.world, spot, this.game.selectedId);
   }
 
   openModal(kind) {

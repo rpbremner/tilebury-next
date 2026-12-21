@@ -16,7 +16,7 @@ import type { Building, Town } from '../core/town.ts';
 import { TRADE_ITEMS, offers } from '../core/trade-items.ts';
 import { fmtInt, fmtMoney } from '../core/util.js';
 import { MUSIC_TRACKS, type Music } from './audio.js';
-import { buildingCard, landscapeHint } from './build-info.ts';
+import { buildingCard, landscapeHint, smokeSources } from './build-info.ts';
 import {
   CITY_STATISTICS, DATA_VIEW_TEXT, EFFECTS, ENCYCLOPEDIA_CATEGORIES, ENCYCLOPEDIA_GROUPS as groups,
   ENCYCLOPEDIA_LABELS as label, ENCYCLOPEDIA_STATUS as status, FARM_STAGES, HOUSE_LEVEL_TEXT,
@@ -27,6 +27,7 @@ import {
 import { LEVELS, levelName } from './house-inspector.ts';
 import { taxText } from './inspector.ts';
 import { toolName } from './markup.ts';
+import { quotesIncome } from './operation-info.ts';
 
 export type Picture = GuideArt | { icon: string } | { item: string } | { level: HouseLevel }
   | { farm: BuildingDef; stage: number };
@@ -149,7 +150,7 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
   for (const types of families.values()) {
     types.sort((a, b) => BUILDINGS[a].size - BUILDINGS[b].size);
     const type = types.find(t => t === BUILDINGS[t].art) ?? types[0];
-    const def = BUILDINGS[type], card = buildingCard(def), tool = def.group && tools.get(type);
+    const def = BUILDINGS[type], card = buildingCard(def, town.mode), tool = def.group && tools.get(type);
     const sizes: Fact[] = [];
     for (const t of types) {
       const d = BUILDINGS[t];
@@ -187,8 +188,12 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
     else if (!ruins) info.push([label.size, card.size]);
     if (tool && !farm) info.push([label.price, card.price]);
     if (tool) info.push([label.upkeep, card.upkeep]);
+    info.push(...card.operations);
     const links: GuideLink[] = [];
     if (def.unlock) links.push({ stats: 'population' });
+    if (def.kind === 'ind') links.push({ topic: 'industry' }, { stats: 'jobs' });
+    else if (card.operations.length) links.push({ topic: 'services' }, { stats: 'residents' });
+    if (town.mode === 'budget' && quotesIncome(type)) links.push({ stats: 'finances' });
     if (def.kind === 'art') links.push({ topic: 'happiness' });
     if (type === BT.HOUSE) links.push({ topic: 'homes' }, { category: 'levels' });
     if (farm) links.push({ topic: 'farms' }, { category: 'levels' });
@@ -231,6 +236,7 @@ function toolPages(facts: GuideFacts, options: CatalogOptions) {
     const info: Fact[] = [[label.menu, groups.tools.views], [label.key, 'V', 'key']];
     const ends = options.overlayEnds?.[id];
     if (ends) info.push([label.colors, ends.join(' \u2192 ')]);
+    if (id === 'smoke') info.push([label.comesFrom, list.format(smokeSources)]);
     entries.push({
       id, name, group: groups.tools.views, art: { icon: 'layers' }, facts: info, status: status.unlocked,
       text: descriptions[id] ?? `Shows ${name.toLowerCase()} on the map.`, links: [{ topic: 'views' }],

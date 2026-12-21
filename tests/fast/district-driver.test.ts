@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BT, BUILDINGS, DISTRICT_TYPES } from '../../src/core/catalog.ts';
-import { LIGHT_DARK, LIGHT_LIT, lookFacing, lookStage, lookType, lookVariant } from '../../src/core/look.ts';
+import { LIGHT_DARK, LIGHT_LIT, lookFacing, lookStage, lookType, lookVariant, viewKey } from '../../src/core/look.ts';
 import type { SiteOperation } from '../../src/core/operations.ts';
 import { Town, type Building } from '../../src/core/town.ts';
 import { BuildingAppearance } from '../../src/view/appearance.ts';
@@ -92,19 +92,23 @@ test('each district site shows its operation: closed, open, busy and event are t
       const rest = appearance.restingLook(b), frame = appearance.frameLook(b);
       assert.equal(lookStage(rest), OPERATION_STAGE[state], `${key} ${state}`);
       assert.equal(appearance.frameLight(b), state === 'closed' ? LIGHT_DARK : LIGHT_LIT, `${key} ${state} light`);
-      // A momentary event bursts now and then; between bursts its site shows the busy look.
-      const moment = MOMENTS[key];
-      if (state === 'event' && moment) assert.ok([STAGE.EVENT, moment.between].includes(lookStage(frame)), key);
-      else assert.equal(frame, rest, key);
+      // An industry's own event shows for a moment now and then while it works on a stage that
+      // suits it, its own look between; a quoted event bursts with the busy look between.
+      const moment = MOMENTS[key], stage: number = OPERATION_STAGE[state];
+      if (moment && (state === 'event' || moment.on.includes(stage))) {
+        assert.ok([STAGE.EVENT, state === 'event' ? STAGE.BUSY : stage].includes(lookStage(frame)), key);
+      } else assert.equal(frame, rest, key);
       assert.deepEqual([lookType(rest), lookVariant(rest), lookFacing(rest)], [b.type, 0, lookFacing(appearance.ghostLook(b.type, b.x, b.y, 0))], key);
       assert.deepEqual(appearance.viewBoxes(b, 1).length, DISTRICT_ART[key].massing(0, OPERATION_STAGE[state]).length, `${key} picks the shown stage`);
     }
   }
-  // The shared example: a Cannery busy beside its farm, and closed once the road is cut.
+  // The shared example: a Cannery busy beside its farm (with two farm trucks in now and then), and
+  // closed once the road is cut.
   const cannery = sites.get('cannery')!;
   town.sim.operations.set(cannery.id, canning.connected);
   settle();
-  assert.deepEqual([lookStage(appearance.frameLook(cannery)), appearance.frameLight(cannery)], [STAGE.BUSY, LIGHT_LIT]);
+  assert.deepEqual([lookStage(appearance.restingLook(cannery)), appearance.frameLight(cannery)], [STAGE.BUSY, LIGHT_LIT]);
+  assert.ok(([STAGE.BUSY, STAGE.EVENT] as number[]).includes(lookStage(appearance.frameLook(cannery))));
   town.sim.operations.set(cannery.id, canning.isolated);
   settle();
   assert.deepEqual([lookStage(appearance.frameLook(cannery)), appearance.frameLight(cannery)], [STAGE.CLOSED, LIGHT_DARK]);
@@ -121,7 +125,8 @@ test('without a quote, a staffed site opens with staff at work and never looks b
   assert.ok(shop.occ > 0, 'the shop has hired');
   town.sim.operations.clear(); // Specifically exercise the unquoted fallback.
   settle();
-  assert.equal(lookStage(appearance.frameLook(shop)), STAGE.OPEN);
+  assert.equal(lookStage(appearance.restingLook(shop)), STAGE.OPEN);
+  assert.notEqual(lookStage(appearance.frameLook(shop)), STAGE.BUSY, 'a delivery now and then, never busy');
   assert.equal(appearance.frameLight(shop), LIGHT_LIT);
   assert.equal(lookStage(appearance.frameLook(plaza)), STAGE.OPEN);
   shop.fire = 1;
@@ -205,6 +210,54 @@ test('test shells and quarry blasts burst now and then during an event; stacks a
   let low = Infinity;
   for (let i = 0; i < list.count; i++) if (list.kind[i] === SMOKE) low = Math.min(low, list.z[i]);
   assert.ok(low >= stack.z + 0.12 + cement.base * 0.3 - 1e-9, `smoke from the stack top, lowest ${low}`);
+  time.night = 0;
+});
+
+test('industry shows its own event now and then while it works on a stage that suits it, never while closed or paused', () => {
+  const { town, sites } = districtTown(), { appearance, settle, effects, time } = view(town);
+  const industry = [...sites].filter(([key]) => MOMENTS[key]), fireworks = sites.get('fireworks_plant')!;
+  assert.deepEqual(industry.map(([key]) => key).sort(),
+    ['cannery', 'cement_works', 'fireworks_plant', 'freight_yard', 'machine_shop', 'optics_plant', 'shipyard', 'wrecking_yard']);
+  const { wtile, vh, bva, bvb } = Renderer.prototype, w = town.world;
+  for (const state of ['closed', 'open', 'busy'] as const) {
+    for (const [, b] of industry) quote(town, b, state);
+    settle();
+    time.clock += 2;   // past the fade in of a newly drawn site
+    time.night = 1;
+    const stage = OPERATION_STAGE[state], seen = new Map<DistrictKey, Set<number>>(), boxes = new Map<DistrictKey, unknown>();
+    let launches = 0, drawn = 0;
+    for (const [key, b] of industry) boxes.set(key, appearance.viewBoxes(b, 1));
+    for (let k = 0; k < 600; k++) {   // a minute of game time: every moment comes round
+      appearance.update(0.1);
+      for (const [key, b] of industry) {
+        if (!seen.has(key)) seen.set(key, new Set());
+        seen.get(key)!.add(lookStage(appearance.frameLook(b)));
+        assert.equal(lookStage(appearance.restingLook(b)), stage, `${key} ${state}: picking and shadows keep the stage`);
+        assert.equal(appearance.viewBoxes(b, 1), boxes.get(key), `${key} ${state}: the same boxes`);
+      }
+      launches += effects().kinds.filter(x => x === FLAME).length;
+      if (!drawn && lookStage(appearance.frameLook(fireworks)) === STAGE.EVENT) {
+        // Both renderers draw the scene's records: the shown moment is the record's look.
+        const list = new FrameList(), key = viewKey(appearance.frameLook(fireworks), 0);
+        new Scene().emit({
+          game: { world: w, clock: time.clock, cars: { list: [] }, particles: { list: [] }, appearance },
+          N: w.n, rot: 0, v: { T: 40, zk: 24.5 }, wtile, vh, bva, bvb, onScreen: () => true,
+        }, { a0: 0, b0: 0, a1: w.n - 1, b1: w.n - 1 }, list);
+        for (let i = 0; i < list.count; i++) if (list.key[i] === key) drawn++;
+      }
+    }
+    for (const [key] of industry) {
+      const on = state !== 'closed' && MOMENTS[key]!.on.includes(stage);
+      assert.deepEqual([...seen.get(key)!].sort(), on ? [stage, STAGE.EVENT].sort() : [stage], `${key} ${state}`);
+    }
+    if (state === 'closed') assert.equal(launches, 0, 'no shells over a closed plant');
+    else assert.ok(launches > 0, `shells rise from a plant that is ${state}`);
+    if (state !== 'closed') assert.ok(drawn > 0, `the scene draws the shell's burst while ${state}`);
+  }
+  // Paused (no game time passes), the moments hold still.
+  const held = industry.map(([, b]) => appearance.frameLook(b));
+  for (let k = 0; k < 20; k++) appearance.update(0);
+  assert.deepEqual(industry.map(([, b]) => appearance.frameLook(b)), held);
   time.night = 0;
 });
 
