@@ -1637,8 +1637,9 @@ export class Renderer {
   }
 
   // Marks the homes under the city, as the data views tint it: an outline round each footprint
-  // and a wash inside it, kept in image tiles that are drawn again only when the marks or the map
-  // change. Picking and the selection are untouched, and the dusk tint goes over the marks.
+  // and a wash inside it, kept in image tiles of their own that are drawn again only when the
+  // marks or the map change. Picking, the selection and the ground's day and night images (and
+  // their blend at dusk) are untouched; the marks stay as bright at night as a data view's tint.
   drawHighlights(gpu) {
     const m = this.marks, world = this.game.world;
     let c = this.highlightTiles;

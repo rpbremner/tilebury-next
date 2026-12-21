@@ -163,9 +163,9 @@ export class DistrictDriver {
         s.stage = s.target;
         this.show(s);
         if (!sameMassing(this.massingOf(s.key, before), this.massingOf(s.key, s.rest))) this.reshape(s.record);
-      } else if (MOMENTS[s.key] && s.stage === STAGE.EVENT) {
-        s.frame = withStage(s.base, this.momentStage(s));
       }
+      // Bursts keep their rhythm while a new state settles.
+      if (MOMENTS[s.key] && s.stage === STAGE.EVENT) s.frame = withStage(s.base, this.momentStage(s));
     }
   }
 
