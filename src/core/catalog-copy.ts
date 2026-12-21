@@ -7,9 +7,13 @@
    shortlist (with the existing Factory), the Services handoff and Culture with Public Art.
    - No prices, jobs, sizes, radii, income, unlock titles or happiness effects. The catalog
      supplies numbers, and a card adds them; effects that aren't approved stay out of the words.
+     A card also prints its pollution output, so a does line never claims smoke the catalog lacks.
    - Each build line is the siting that defines the role, so it holds whatever the final numbers.
-   - Public Art's menu, unlocks and any benefit near finished art are still open, so its entries
-     say what each work is and where people will see it.
+     The Shipyard's doubles as the reason a shore is refused (World.canPlace), so it spells out
+     the whole side its 4x4 plot needs.
+   - Public Art sits on its own Services shelf and is unlocked by Culture from occupied lofts, even
+     in Sandbox. Any benefit near finished art is still open, so its entries say what each work is
+     and where people will see it.
    - Concise American English, no em dashes, typographic apostrophes, fictional names only.
    Labels fit a toolbar button: ten characters or fewer, like Office and Police. */
 
@@ -25,7 +29,7 @@ export type ExpansionKey =
   // Public Art (working name).
   | 'street_sculpture' | 'sculpture_garden' | 'monument' | 'fountain';
 
-// The family each belongs to in the plans, not a menu: the menus aren't settled.
+// The family each belongs to in the plans. The catalog sets the menu and the Services shelf.
 export type ExpansionFamily = 'industry' | 'parks' | 'services' | 'art';
 
 export interface CatalogCopy {
@@ -50,16 +54,16 @@ export const CATALOG_COPY: Readonly<Record<ExpansionKey, CatalogCopy>> = {
   cannery: {
     family: 'industry', name: 'Cannery', label: 'Cannery',
     does: 'Cans produce, and does best near a working farm.',
-    build: 'Place it near a Crop or Livestock Farm on the same roads.',
+    build: 'Place it near a working Crop or Livestock Farm on the same roads.',
   },
   fireworks_plant: {
     family: 'industry', name: 'Fireworks Plant', label: 'Fireworks',
     does: 'Makes fireworks, with an extreme fire risk.',
-    build: 'Keep it apart from other buildings and trees, inside fire cover.',
+    build: 'Place one at a time, apart from other buildings and trees, inside fire cover.',
   },
   cement_works: {
     family: 'industry', name: 'Cement Works', label: 'Cement',
-    does: 'Bakes cement in a kiln that smokes like a factory.',
+    does: 'Quarries rock and bakes it into cement in a kiln.',
     build: 'Back it against rising ground, away from homes.',
   },
   freight_yard: {
@@ -70,7 +74,7 @@ export const CATALOG_COPY: Readonly<Record<ExpansionKey, CatalogCopy>> = {
   shipyard: {
     family: 'industry', name: 'Shipyard', label: 'Shipyard',
     does: 'Builds boats and launches them into open water.',
-    build: 'Place it on the shore, with open water along one side.',
+    build: 'Place it on the shore with one entire side, all four tiles, on open water. Bridges don\u2019t count.',
   },
   optics_plant: {
     family: 'industry', name: 'Optics Plant', label: 'Optics',
@@ -122,7 +126,7 @@ export const CATALOG_COPY: Readonly<Record<ExpansionKey, CatalogCopy>> = {
   amphitheater: {
     family: 'services', name: 'Amphitheater', label: 'Theater',
     does: 'An open-air stage for evening concerts.',
-    build: 'Place it beside shops, with the stage facing away from homes.',
+    build: 'Place it beside shops.',
   },
   farmers_market: {
     family: 'services', name: 'Farmers Market', label: 'Market',
