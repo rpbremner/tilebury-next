@@ -74,13 +74,13 @@ export const earlier = [
 ];
 
 const receipts: readonly Receipt[] = [
-  { month: 3, year: 2026, partnerType: BT.SHOP, itemId: 'secondhand-fiddle' },
-  { month: 5, year: 2026, partnerType: BT.SHOP, itemId: 'back-room-deck' },
-  { month: 7, year: 2026, partnerType: BT.HOUSE, itemId: 'backyard-telescope' },
+  { month: 2, year: 2027, partnerType: BT.SHOP, itemId: 'secondhand-fiddle' },
+  { month: 8, year: 2027, partnerType: BT.SHOP, itemId: 'back-room-deck' },
+  { month: 1, year: 2028, partnerType: BT.HOUSE, itemId: 'backyard-telescope' },
 ];
 const id = 1;
 const trades = receipts.map(receipt => tradeNotice({ type: 'news', item: { kind: 'trade', receipt, siteId: id } }, itemText)!);
-const mill = change(7, 2026, 'mill', 'Wool Mill', 'On the former Sheep Farm plot',
+const mill = change(1, 2028, 'mill', 'Wool Mill', 'On the former Sheep Farm plot',
   'Permit office stamp: "Change of use approved. Sheep reassigned to inventory."', id);
 
 export type Scene = Dated & {
@@ -92,10 +92,10 @@ export type Scene = Dated & {
   | { farm?: never; tradeHistory: readonly Receipt[]; result: Report }
 );
 
-// Playback time only. The calendar has turned to May when April's receipt arrives.
+// Playback time only. The calendar has turned to April when March's receipt arrives.
 export const tripMs = 4200;
 const growing: Scene[] = ([0, 1, 2] as const).map(stage => ({
-  id, farm: { stage, receipts: [] }, month: stage, year: 2026, news: [], duration: 2600,
+  id, farm: { stage, receipts: [] }, month: stage * 4, year: 2026, news: [], duration: 2600,
 }));
 const sheep: Scene[] = [
   ...growing,

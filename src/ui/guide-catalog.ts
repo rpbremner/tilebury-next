@@ -10,6 +10,7 @@ import {
 } from '../core/config.js';
 import { LABOR_SHARE, TAX_RATES, scaleTax, type TaxRate } from '../core/economy.ts';
 import { BASE_HAPPINESS, POINTS, VIEW_REACH } from '../core/effects.ts';
+import { GROWTH_MONTHS, MATURE_MONTHS, MIN_TRADE_WAIT, MAX_TRADE_WAIT } from '../core/farms.ts';
 import { assessHouse, type HouseCheck, type HouseProgress } from '../core/houses.ts';
 import { stadiumUse, type MatchResult } from '../core/matches.ts';
 import { NEWS_LIMIT, headline, type StreetStory } from '../core/news.ts';
@@ -123,6 +124,8 @@ export function guideFacts(rate: TaxRate = 'normal'): GuideFacts {
     homesMenu: menuName('homes'), commerceMenu: menuName('commerce'), industryMenu: menuName('industry'),
     farmsMenu, servicesMenu: menuName('services'), landscapeMenu: menuName('land'),
     gameTitle: GAME_TITLE, farmSizes: `${fmtInt(sizes.length)} sizes: ${list.format(sizes)}`,
+    firstHarvest: fmtInt(GROWTH_MONTHS), fullHarvest: fmtInt(MATURE_MONTHS),
+    tradeWindow: `${fmtInt(MIN_TRADE_WAIT)} to ${fmtInt(MAX_TRADE_WAIT)}`,
     sheepSource: direct ? fillGuide(SHEEP_SOURCE.build, { farmsMenu }) : SHEEP_SOURCE.livestock,
     baseHappiness: fmtInt(BASE_HAPPINESS), viewReach: fmtInt(VIEW_REACH), laborShare: percent(LABOR_SHARE),
     dataViews: list.format(dataViews().map(o => o.name.toLowerCase())), newsLimit: fmtInt(NEWS_LIMIT),

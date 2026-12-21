@@ -17,7 +17,7 @@ test('every trade item has its own art', () => {
 });
 
 test('the farm driver shows the flock trading, the change of use and launches in the seeded towns', () => {
-  for (const [seed, result, trades] of meadowbankChanges) {
+  for (const [seed, result, trades, close] of meadowbankChanges) {
     const type = BT[`${result}_3`], art = ART[result];
     const { town, plot } = meadowbank(seed);
     const driver = new FarmDriver({ town, particles: { add() { return null; } }, nightFactor: () => 1 });
@@ -32,7 +32,7 @@ test('the farm driver shows the flock trading, the change of use and launches in
       if (plot().type === type) kept = lookType(look) === ART.SHEEP_FARM && lookStage(look) === STAGE.GROWN;
       else if (lookStage(look) === STAGE.FLOCK_AWAY) away++;
     });
-    const end = (2 + 2 * trades + (art === ART.SPACE_CENTER ? 8 : 2)) * TICKS_PER_MONTH;
+    const end = (close + (art === ART.SPACE_CENTER ? 8 : 2)) * TICKS_PER_MONTH;
     while (town.sim.tick < end) {
       town.update(SIM_STEP / 2, 1);
       driver.update(SIM_STEP / 2);

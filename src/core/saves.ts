@@ -17,7 +17,7 @@ import { b64ToBytes } from './util.js';
 import { World } from './world.js';
 import { FIRE_TICK } from './fire.js';
 import { residentCapacity, type TaxRate } from './economy.ts';
-import type { FarmState, TradeReceipt } from './farms.ts';
+import { GROWTH_MONTHS, MATURE_MONTHS, MAX_TRADE_WAIT, type FarmState, type TradeReceipt } from './farms.ts';
 import type { HouseState } from './houses.ts';
 import { ARRIVAL_TICKS, MATCH_INTERVAL, MAX_FANS, gate, homeResult, nextKickoff, type MatchDay, type MatchResult } from './matches.ts';
 import { LEANS, TRADE_ITEMS } from './trade-items.ts';
@@ -28,7 +28,7 @@ import { inFootprint, newStreet, type District, type StreetState, type Tenant } 
 import { KEEP_MONTHS, type CityHistoryData } from './city-history.ts';
 import type { Mode } from './town.ts';
 
-export const SAVE_VERSION = 6; // v3: typed news. v4: farms. v5: Houses. v6: street history, Culture and City Statistics.
+export const SAVE_VERSION = 7; // v3: typed news. v4: farms. v5: Houses. v6: street history, Culture and City Statistics. v7: farm growth months and expanded map sizes.
 
 // A building as saved. fire and burn appear only while it burns.
 export interface SavedBuilding {
@@ -120,6 +120,9 @@ const OUTCOME_KEYS = [...BUILDING_KEYS, 'tradeHistory'];
 const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', 'partnerType', 'partnerTile', 'itemId', 'lean'];
 // Bounds on disk, not the current balance rules. Widen with a version upgrade.
 const V4_BARN = { maxWait: 2, firstResult: 3, lastResult: 6 } as const;
+const V6_FARM_FIELDS = ['stage', 'tradeIn', 'receipts', 'legacyHerd'];
+const V7_FARM_FIELDS = ['stage', 'grownMonths', 'tradeIn', 'receipts', 'legacyHerd'];
+const V6_MAP_WIDTHS = [48, 64, 96];
 const V5_HOUSE = { earliest: { 1: 0, 2: 6, 3: 18 }, decline: 12, styles: 6 } as const;
 const V6_STREET = { complaints: 7, duration: 10, lofts: 13 } as const;
 const V6_MAX_HOME = 360; // Capacity of the largest home in this format, the High-Rise.
@@ -194,8 +197,8 @@ export function checkSave(d: unknown): CheckedSave {
     culture <= world.n * world.n * Math.max(0, now.closed - V6_STREET.lofts), 'Culture');
   const street = d.v >= 6 ? readStreet(d.street, world, now.closed, d.tick) : newStreet();
   if (Object.hasOwn(d, 'cityHistory')) checkCityHistory(d.cityHistory, world, now, d.tick, d.mode);
-  // Include both the level-1 House upgrade and the pre-Agriculture mixed herd guarantee.
-  const savedWorld = d.v < 6 ? world.serialize() : d.world;
+  // Include House, legacy-herd and farm-growth upgrades for older saves.
+  const savedWorld = d.v < SAVE_VERSION ? world.serialize() : d.world;
   return { saved: { ...d, v: SAVE_VERSION, news, culture, street, world: savedWorld } as SavedTown, world, rng };
 }
 
@@ -447,7 +450,7 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
   need(isFields(o), 'map');
   only(o, WORLD_KEYS, 'the map');
   const n = o.n;
-  need(int(n) && Object.values(MAP_SIZES).includes(n), 'map size');
+  need(int(n) && Object.values(MAP_SIZES).includes(n) && (version >= 7 || V6_MAP_WIDTHS.includes(n)), 'map size');
   need(int(o.seed) && o.seed >= 0 && o.seed <= 0xffffffff, 'map seed');
   need(typeof o.style === 'string' && Object.hasOwn(LANDSCAPES, o.style), 'landscape');
   need(typeof o.relief === 'string' && Object.hasOwn(RELIEF, o.relief), 'terrain relief');
@@ -490,8 +493,9 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
     need(burned && burned.kind !== 'ruins' &&
       (r.type !== BT.RUINS || knownBuilding(r.variant, version)), `building ${r.id}'s variant`);
     need(int(r.x) && int(r.y) && w.canPlace(r.type, r.x, r.y, burned.size) === null, `building ${r.id}'s site`);
-    if (def.kind === 'farm') checkFarm(r.farm, def.focus === 'sheep', r.id, r.y * n + r.x, w, now,
-      version >= 6 && def.focus === 'livestock');
+    const farm = def.kind === 'farm'
+      ? checkFarm(r.farm, def.focus === 'sheep', r.id, r.y * n + r.x, w, now, version, def.focus === 'livestock')
+      : undefined;
     if (def.kind === 'outcome') {
       need(Array.isArray(r.tradeHistory) && r.tradeHistory.length >= V4_BARN.firstResult &&
         r.tradeHistory.length <= V4_BARN.lastResult, 'outcome history');
@@ -507,13 +511,10 @@ function checkWorld(o: unknown, version: number, now: Calendar): World {
       need(finite(r.fire) && r.fire > 0 && r.fire <= 1 && def.fireRisk > 0, `building ${r.id}'s fire`);
       need(finite(r.burn) && r.burn >= 0, `building ${r.id}'s fire damage`);
     }
-    w.restoreBuilding(r, burned.size);
+    w.restoreBuilding(farm ? { ...r, farm } : r, burned.size);
     const restored = w.buildings.get(r.id);
     // Older Houses used this draw modulo six. Keep the actual style, not a new roll out of twelve.
     if (version < 6 && r.type === BT.HOUSE) restored.variant %= V5_HOUSE.styles;
-    if (version < 6 && def.kind === 'farm' && def.focus === 'livestock') {
-      if (restored.farm.stage < 2) restored.farm = { ...restored.farm, legacyHerd: true };
-    }
   }
   return w;
 }
@@ -550,15 +551,39 @@ function checkReceipt(r: unknown, world: World, now: Calendar): asserts r is Tra
     r.partnerTile % n + size <= n && Math.floor(r.partnerTile / n) + size <= n, 'trade partner tile');
 }
 
-function checkFarm(f: unknown, sheep: boolean, id: number, tile: number, world: World, now: Calendar, canBeLegacy: boolean): void {
+function checkFarm(
+  f: unknown, sheep: boolean, id: number, tile: number, world: World, now: Calendar, version: number, livestock: boolean,
+): FarmState {
   need(isFields(f), 'farm');
-  only(f, ['stage', 'tradeIn', 'receipts', 'legacyHerd'], 'a farm');
+  only(f, version >= 7 ? V7_FARM_FIELDS : V6_FARM_FIELDS, 'a farm');
   need(int(f.stage) && f.stage >= 0 && f.stage <= 2 && f.stage <= now.closed, 'growth stage');
+  let grownMonths: number;
+  if (version >= 7) {
+    need(int(f.grownMonths), 'farm growth');
+    if (f.stage === 0) need(f.grownMonths >= 0 && f.grownMonths < GROWTH_MONTHS && f.grownMonths <= now.closed, 'farm growth');
+    else if (f.stage === 1) {
+      need(f.grownMonths >= GROWTH_MONTHS && f.grownMonths < MATURE_MONTHS &&
+        1 + f.grownMonths - GROWTH_MONTHS <= now.closed, 'farm growth');
+    } else need(f.grownMonths === MATURE_MONTHS, 'farm growth');
+    grownMonths = f.grownMonths;
+  } else {
+    grownMonths = f.stage === 0 ? 0 : f.stage === 1 ? GROWTH_MONTHS : MATURE_MONTHS;
+  }
+  const canBeLegacy = version >= 6 && livestock;
   if ('legacyHerd' in f) need(canBeLegacy && f.stage < 2 && f.legacyHerd === true, 'pre-Agriculture herd');
-  need(int(f.tradeIn) && f.tradeIn >= 0 && f.tradeIn <= V4_BARN.maxWait, 'months to next trade');
+  const maxWait = version >= 7 ? MAX_TRADE_WAIT : V4_BARN.maxWait;
+  need(int(f.tradeIn) && f.tradeIn >= 0 && f.tradeIn <= maxWait, 'months to next trade');
   need(Array.isArray(f.receipts) && f.receipts.length < V4_BARN.lastResult, 'barn');
   if (!sheep || f.stage < 2) need(!f.receipts.length && !f.tradeIn, 'inactive barn');
   checkHistory(f.receipts, id, tile, world, now);
+  const legacy = (version < 6 && livestock && f.stage < 2) || !!f.legacyHerd;
+  return {
+    stage: f.stage as 0 | 1 | 2,
+    grownMonths,
+    ...(legacy ? { legacyHerd: true } : {}),
+    tradeIn: f.tradeIn,
+    receipts: f.receipts,
+  };
 }
 
 function checkHistory(receipts: unknown[], id: number, tile: number, world: World, now: Calendar): void {

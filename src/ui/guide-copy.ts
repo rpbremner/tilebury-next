@@ -45,6 +45,7 @@ export type GuideToken =
   | 'dataViews'       // OVERLAYS names except Off, in lower case: "traffic, crime, ... and happiness"
   | 'earnedSongs'     // MUSIC_TRACKS with an unlock rule
   | 'farmSizes'       // FARM_SIZES as a phrase: "three sizes: Small 2x2, Medium 3x3 and Large 4x4" (with the times sign)
+  | 'firstHarvest' | 'fullHarvest' | 'tradeWindow'
   | 'freeSongs'       // MUSIC_TRACKS without an unlock rule
   | 'gameTitle'       // GAME_TITLE
   | 'laborShare'      // LABOR_SHARE in src/core/economy.ts, as a percentage
@@ -346,11 +347,11 @@ export const HELP_GROUPS: readonly GuideGroup[] = [
         summary: 'Farms, food, traveling flocks and what they bring back.',
         keywords: ['farm', 'farms', 'agriculture', 'crop', 'livestock', 'sheep', 'flock', 'barn', 'trade', 'trades', 'food', 'imports', 'surplus'],
         sections: [
-          { kind: 'text', heading: 'Growing', text: 'Build Crop and Livestock Farms from the {farmsMenu} menu. They grow on their own once they have a road and workers, and come in {farmSizes}.' },
+          { kind: 'text', heading: 'Growing', text: 'Build Crop and Livestock Farms in {farmSizes} from the {farmsMenu} menu. They start producing after {firstHarvest} working months and reach full output after {fullHarvest}. They need a road and workers. When work stops, progress holds.' },
           { kind: 'text', heading: 'Food', text: 'The {farmsMenu} bar compares food from working farms with what residents eat. Crop and Livestock Farms of the same size feed the same number of people.' },
           { kind: 'text', heading: 'Imports', text: 'Grocers cover any shortfall automatically, at no cost, and any surplus leaves town. Neither one changes your funds, happiness or growth.' },
           { kind: 'text', heading: 'Sheep Farms', text: '{sheepSource} Grown Sheep Farms still grow food.' },
-          { kind: 'text', heading: 'Finds', text: 'A staffed Sheep Farm trades on its roads with occupied homes, Parks and staffed Shops, Office Towers, Shopping Malls, Factories, Town Halls, stations and Stadiums. Each trade brings home a find, with more kinds as the town grows.' },
+          { kind: 'text', heading: 'Finds', text: 'A grown Sheep Farm is ready to trade every {tradeWindow} working months. The flock waits for a partner on its roads: an occupied home, a park or a staffed business, station, Town Hall or Stadium. Each trade brings home a find.' },
           { kind: 'text', heading: 'A new use', text: 'After a few trades, a Sheep Farm becomes something else and stops growing food. What\u2019s in its barn can tip the result but never decides it.' },
         ],
         links: [{ category: 'goods' }, { category: 'outcomes' }, { category: 'levels' }],

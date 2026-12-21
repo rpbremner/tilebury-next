@@ -70,8 +70,8 @@ try {
   assert.equal(await growth.textContent(), 'Grown');
   await page.locator('#step').click();
   await shot(page, 'first-trade');
-  assert.equal(await page.locator('#date').innerText(), 'May 2026');
-  assert.match(await page.locator('#inventory').innerText(), /Shop.*Apr 2026.*Secondhand Fiddle.*Pawn tag/s);
+  assert.equal(await page.locator('#date').innerText(), 'Apr 2027');
+  assert.match(await page.locator('#inventory').innerText(), /Shop.*Mar 2027.*Secondhand Fiddle.*Pawn tag/s);
   assert.match(await page.locator('#notice').innerText(), /Secondhand Fiddle/);
   await page.locator('#news').click();
   await shot(page, 'news');

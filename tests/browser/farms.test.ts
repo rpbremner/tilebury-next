@@ -75,7 +75,7 @@ test('the real barn keeps the final trade and the notice follows the flock or tr
   const site = await serveGame(), browser = await launch();
   try {
     const example = meadowbank();
-    example.to(4 * TICKS_PER_MONTH - 1);
+    example.to(15 * TICKS_PER_MONTH - 1);
     for (const query of ['', '?renderer=canvas']) {
       const context = await browser.newContext();
       await context.addInitScript(([key, save]) => {
@@ -100,12 +100,13 @@ test('the real barn keeps the final trade and the notice follows the flock or tr
       assert.equal(gpu, query === '');
       const panel = page.locator('#inspector'), notice = page.locator('#farmNotice');
       assert.equal(await panel.locator('[aria-current="step"]').innerText(), 'Grown');
+      assert.match(await panel.innerText(), /Next trade\s*At month-end/);
       await advance(1);
       assert.equal(await notice.textContent(), '');
       assert.match(await panel.innerText(), /Barn.*Secondhand Fiddle/s);
       await advance(2 * TICKS_PER_MONTH - 1);
       assert.match(await notice.innerText(), /Shop.*Secondhand Fiddle/s);
-      await advance(2 * TICKS_PER_MONTH);
+      await advance(9 * TICKS_PER_MONTH);
       await page.locator('.news-open').dispatchEvent('click');
       await page.locator('.news-foot .news-jump').dispatchEvent('click');
       await advance(1);
@@ -137,8 +138,8 @@ test('the game reopens with the Fiddle but no trip; replaying the same Studio ca
   const site = await serveGame(), browser = await launch();
   try {
     const example = meadowbank(), studio = meadowbank(studioSeed);
-    example.to(4 * TICKS_PER_MONTH - 1);
-    studio.to(14 * TICKS_PER_MONTH - 1);
+    example.to(15 * TICKS_PER_MONTH - 1);
+    studio.to(45 * TICKS_PER_MONTH - 1);
     const context = await browser.newContext();
     await context.addInitScript(([key, save]) => {
       if (!localStorage.getItem(key)) localStorage.setItem(key, save);
@@ -156,14 +157,14 @@ test('the game reopens with the Fiddle but no trip; replaying the same Studio ca
     await first.page.clock.runFor(32);
     await first.page.close();
     const second = await openGame(context, site.url, 17);
-    const songs = second.page.locator('#songList');
+    const songs = second.page.locator('.menu-song');
     const [firstRelease, nextRelease] = MUSIC_TRACKS.filter(song => song.unlock);
     assert.equal(await second.page.locator('#farmNotice').textContent(), '', 'no trip on reopening');
     assert.equal(await second.page.evaluate(id => (window as GameWindow).tilebury.farms.awaitingReveal(id), farm.id), false);
     const checkSongs = async (count: number, next: typeof firstRelease) => {
-      assert.equal(await songs.locator('button').count(), count);
-      assert.equal(await songs.locator('summary').textContent(), 'Songs');
-      assert.equal(await songs.locator('#songHint').count(), 0);
+      assert.equal(await second.page.locator('#songList, #songHint').count(), 0);
+      assert.equal(await songs.locator('button').count(), 2);
+      assert.equal(await second.page.evaluate(() => (window as GameWindow).tilebury.music.playlist.length), count);
       assert.doesNotMatch(await songs.textContent() ?? '', /locked|Music Production Studio/);
       assert.ok(!(await songs.textContent())?.includes(next.name));
       await second.page.locator('#btnMenu').dispatchEvent('click');
@@ -206,17 +207,18 @@ test('the game reopens with the Fiddle but no trip; replaying the same Studio ca
     assert.equal(result.loaded, -1);
     await checkSongs(4, nextRelease);
     await second.page.locator('#btnMenu').dispatchEvent('click');
-    await songs.locator('summary').dispatchEvent('click');
     assert.equal(await songs.locator('button:enabled').count(), 0, 'browsing does not turn music on');
     await second.page.locator('input[data-setting="music"]').dispatchEvent('click');
-    assert.equal(await songs.locator('button:enabled').count(), 4);
+    assert.equal(await songs.locator('button:enabled').count(), 2);
     assert.equal(await songs.getByRole('button', { name: nextRelease.name }).count(), 0);
     assert.equal(await second.page.evaluate(id => {
       const m = (window as GameWindow).tilebury.music;
       return m.playlist.includes(id) || !m.lock(id);
     }, MUSIC_TRACKS.indexOf(nextRelease)), false, 'the next song is still locked, not just hidden from the picker');
-    await songs.getByRole('button', { name: `${firstRelease.name}, ${firstRelease.genre}`, exact: true }).dispatchEvent('click');
+    await songs.getByRole('button', { name: 'Previous song' }).dispatchEvent('click');
     assert.equal(await second.page.locator('.song-name').textContent(), firstRelease.name);
+    await songs.getByRole('button', { name: 'Next song' }).dispatchEvent('click');
+    assert.equal(await second.page.locator('.song-name').textContent(), MUSIC_TRACKS[0].name);
     assert.deepEqual([...first.errors, ...second.errors], []);
   } finally {
     await browser.close();

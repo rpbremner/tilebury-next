@@ -41,7 +41,7 @@ test('a Stadium result crosses the year, fades by half and expires separately fr
 });
 
 test('the Cannery quote follows the working farm; the Casino enters the bill only after conversion', () => {
-  const { town, plot, to, ledger } = meadowbank(7);
+  const { town, plot, to, ledger } = meadowbank(119);
   to(TICKS_PER_MONTH);
   const before = town.toSave(), lot = plan(town, 'cannery', 8, 8);
   const preview = placementReading(town, lot)!;
@@ -53,25 +53,25 @@ test('the Cannery quote follows the working farm; the Casino enters the bill onl
   const line = () => inspect(town, plant);
   assert.equal(line().get(label.partnerId), text.noPartner, 'no claim before hiring');
   assert.equal(line().get(label.income), '$0/mo');
-  to(2 * TICKS_PER_MONTH - 1);
+  to(8 * TICKS_PER_MONTH - 1);
   assert.equal(line().get(label.partnerId), siteName(town, plot().id));
   const paired = town.sim.operations.get(plant.id)!;
   assert.ok(paired.income > 0 && paired.income < paired.potential);
   assert.equal(line().get(label.income), `${fmtMoney(paired.income)}/mo`);
   assert.equal(line().get(label.potential), `${fmtMoney(paired.potential)}/mo`);
-  to(2 * TICKS_PER_MONTH);
+  to(8 * TICKS_PER_MONTH);
   assert.equal(plot().type, BT.SHEEP_FARM_3);
   assert.equal(line().get(label.partnerId), text.noPartner);
   assert.ok(town.sim.operations.get(plant.id)!.potential < paired.potential);
   assert.ok(use(town, 'crop_farm_2', 11, 8));
-  to(12 * TICKS_PER_MONTH);
+  to(32 * TICKS_PER_MONTH);
   assert.equal(plot().type, BT.CASINO_3);
   const casino = operatingPay(town, plot())!;
   assert.equal(casino.income, BUILDINGS[BT.CASINO_3].income);
   assert.equal(inspect(town, plot()).get(label.income), `${fmtMoney(casino.income)}/mo`);
   assert.equal(inspect(town, plot()).has(label.potential), false);
   const funds = town.funds;
-  to(13 * TICKS_PER_MONTH);
+  to(33 * TICKS_PER_MONTH);
   const f = town.sim.figures;
   assert.equal(f.operatingIncome, town.sim.operations.get(plant.id)!.income + casino.income);
   assert.equal(town.funds - funds, f.income - f.upkeep);

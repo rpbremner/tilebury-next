@@ -98,7 +98,7 @@ export interface Drag {
 
 export interface CityOptions {
   name: string;
-  size: string;     // small, medium or large (MAP_SIZES)
+  size: string;     // a key in MAP_SIZES
   style: string;    // landscape (LANDSCAPES)
   relief: string;   // flat, rolling or hilly (RELIEF)
   mode: string;     // sandbox or budget

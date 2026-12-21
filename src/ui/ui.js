@@ -5,6 +5,7 @@ import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NA
 import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES, nextArtwork, titleRequirement } from '../core/catalog.ts';
 import { farmCapacity, farmFood, networkOf, residentCapacity } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
+import { farmProgress } from '../core/farms.ts';
 import { observeCity } from '../core/city-history.ts';
 import { HIGH_CRIME } from '../core/residents.ts';
 import { houseProgress } from '../core/houses.ts';
@@ -1219,6 +1220,19 @@ export class UI {
     if (def.kind === 'farm') {
       const current = farmFood(b, net?.fill ?? 0), capacity = farmCapacity(def);
       rows.push(['Residents fed', `${current} / ${capacity}`, bar(current, capacity)]);
+      const progress = farmProgress(game.town, b);
+      if (progress.monthsToMature) {
+        const left = progress.monthsToNextStage;
+        rows.push(['Working months', `${progress.grownMonths} / ${progress.matureMonths}`,
+          bar(progress.grownMonths, progress.matureMonths)]);
+        rows.push([progress.stage ? 'Full harvest' : 'First harvest',
+          progress.working ? `In ${left} ${left === 1 ? 'month' : 'months'}` : 'Growth on hold', '']);
+      } else if (progress.trade) {
+        const { working, due, tradeIn, hasPartner } = progress.trade;
+        const next = !working ? 'Trading on hold' : !hasPartner && due ? 'Waiting for a partner'
+          : due ? 'At month-end' : `In ${tradeIn} working months`;
+        rows.push(['Next trade', next, '']);
+      }
       if (def.focus === 'livestock' && (b.farm.stage === 2 || b.farm.legacyHerd)) this.$('inspDoes').textContent = 'A mixed herd. The land stays a farm.';
     }
     if (def.kind === 'service') {

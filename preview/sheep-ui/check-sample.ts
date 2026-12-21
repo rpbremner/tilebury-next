@@ -56,10 +56,10 @@ if (outcomeType) {
   const { meadowbank } = await load('tests/fast/lib/towns.ts');
   const example = meadowbank();
   assert.equal(example.plot().type, BT.LIVESTOCK_FARM_3);
-  example.to(4 * TICKS_PER_MONTH);
+  example.to(15 * TICKS_PER_MONTH);
   assert.equal(example.plot().type, BT.SHEEP_FARM_3);
   assert.deepEqual(barn(example.plot(), tradeItem), first.news);
-  example.to(8 * TICKS_PER_MONTH);
+  example.to(26 * TICKS_PER_MONTH);
   const [closingTrade, transformation] = example.town.news.items.slice(-2);
   const history = barn(example.plot(), tradeItem);
   assert.equal(closingTrade.kind, 'trade');
@@ -70,5 +70,5 @@ if (outcomeType) {
   assert.equal(history.length, 3);
   assert.deepEqual(history[0], tradeNotice({ type: 'news', item: closingTrade }, tradeItem));
   assert.deepEqual(history.at(-1), row);
-  console.log('Meadowbank: nine farm types, six tools, April barn, August trade and change, retained history and all six notices agree.');
+  console.log('Meadowbank: nine farm types, six tools, March barn, February trade and change, retained history and all six notices agree.');
 }

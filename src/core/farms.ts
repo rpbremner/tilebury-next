@@ -1,9 +1,14 @@
 import { BT, BUILDINGS, outcomeType, type BuildingType, type FarmOutcome } from './catalog.ts';
-import { hasStaff } from './economy.ts';
-import type { TownRng } from './rng.ts';
+import { hasStaff, type TownFigures } from './economy.ts';
+import { MAX_TRADE_WAIT, MIN_TRADE_WAIT, tradeWait, type TownRng } from './rng.ts';
 import type { ClosingMonth } from './scheduler.ts';
 import type { Building, Town } from './town.ts';
 import { offers, type Lean } from './trade-items.ts';
+
+export { MIN_TRADE_WAIT, MAX_TRADE_WAIT, tradeWait };
+export const GROWTH_MONTHS = 4;
+export const MATURE_MONTHS = 8;
+export const FIRST_CHANGE = 3, LAST_CHANGE = 6;
 
 // The barn is this list of receipts. A tile is y * world.n + x at the plot's origin.
 // Trade numbers start at 1. The date is the closing month (January = 0), not the new one.
@@ -21,9 +26,38 @@ export interface TradeReceipt {
 
 export interface FarmState {
   readonly stage: 0 | 1 | 2; // new, growing, grown; flock-away is a view, not a growth stage
+  readonly grownMonths: number; // completed working months toward maturity, 0..MATURE_MONTHS
   readonly legacyHerd?: true; // A still-growing Livestock Farm bought before Sheep emergence.
   readonly tradeIn: number; // working months left for grown sheep farms; zero when due
   readonly receipts: readonly TradeReceipt[];
+}
+
+export const NEW_FARM: FarmState = Object.freeze({
+  stage: 0, grownMonths: 0, tradeIn: 0, receipts: Object.freeze([]),
+});
+
+export interface FarmGrowth {
+  readonly stage: 0 | 1 | 2;
+  readonly grownMonths: number;
+  readonly growthMonths: typeof GROWTH_MONTHS;
+  readonly matureMonths: typeof MATURE_MONTHS;
+  readonly monthsToNextStage: number;
+  readonly monthsToMature: number;
+}
+
+export interface FarmTradeStatus {
+  readonly working: boolean;
+  readonly tradeIn: number;
+  readonly due: boolean;
+  readonly hasPartner: boolean;
+  readonly completedTrades: number;
+  readonly minWait: typeof MIN_TRADE_WAIT;
+  readonly maxWait: typeof MAX_TRADE_WAIT;
+}
+
+export interface FarmProgress extends FarmGrowth {
+  readonly working: boolean;
+  readonly trade: FarmTradeStatus | null;
 }
 
 // One disposable cue after settlement. The renderer can look up the endpoints, choose
@@ -37,18 +71,94 @@ export interface FlockTrip {
 
 const SHEEP_CHANCE = 0.4;
 const SHEEP_BY_SIZE = { 2: BT.SHEEP_FARM_2, 3: BT.SHEEP_FARM_3, 4: BT.SHEEP_FARM_4 } as const;
-const TRADE_INTERVAL = 2;
-const FIRST_CHANGE = 3, LAST_CHANGE = 6;
+const CHANGE_CHANCES = [1 / 6, 1 / 4, 1 / 3, 1] as const;
+const ORDINARY_CHANCE = 0.86;
+const SPECIALS = [
+  ['music', 'studio', 4],
+  ['money', 'casino', 2],
+  ['space', 'space_center', 1],
+  ['weird', 'lab', 2],
+] as const satisfies readonly (readonly [Lean, FarmOutcome, number])[];
 
-export function copyFarm(farm: FarmState): FarmState {
-  return { ...farm, receipts: farm.receipts.map(r => ({ ...r })) };
+export function stageForGrowth(grownMonths: number): 0 | 1 | 2 {
+  return grownMonths >= MATURE_MONTHS ? 2 : grownMonths >= GROWTH_MONTHS ? 1 : 0;
 }
 
-function operating(b: Readonly<Building>, close: ClosingMonth): boolean {
+export function copyFarm(farm: FarmState): FarmState {
+  return {
+    stage: farm.stage,
+    grownMonths: farm.grownMonths,
+    ...(farm.legacyHerd ? { legacyHerd: true } : {}),
+    tradeIn: farm.tradeIn,
+    receipts: farm.receipts.map(r => ({ ...r })),
+  };
+}
+
+export function farmGrowth(farm: Pick<FarmState, 'stage' | 'grownMonths'>): FarmGrowth {
+  const monthsToMature = Math.max(0, MATURE_MONTHS - farm.grownMonths);
+  const monthsToNextStage = farm.stage === 0 ? Math.max(0, GROWTH_MONTHS - farm.grownMonths)
+    : farm.stage === 1 ? monthsToMature : 0;
+  return {
+    stage: farm.stage,
+    grownMonths: farm.grownMonths,
+    growthMonths: GROWTH_MONTHS,
+    matureMonths: MATURE_MONTHS,
+    monthsToNextStage,
+    monthsToMature,
+  };
+}
+
+function operatingIn(b: Readonly<Building>, figures: Pick<TownFigures, 'networks'>): boolean {
   if (!b.road || b.comp < 0 || b.fire > 0) return false;
   const def = BUILDINGS[b.type];
   if (def.kind === 'park') return true;
-  return def.kind === 'res' ? b.occ > 0 : hasStaff(b, close.figures.networks[b.comp].fill);
+  return def.kind === 'res' ? b.occ > 0 : hasStaff(b, figures.networks[b.comp]?.fill ?? 0);
+}
+
+function operating(b: Readonly<Building>, close: ClosingMonth): boolean {
+  return operatingIn(b, close.figures);
+}
+
+export function farmTradeStatus(
+  town: Pick<Town, 'sim' | 'world' | 'reached'>,
+  b: Readonly<Building>,
+): FarmTradeStatus | null {
+  const def = BUILDINGS[b.type];
+  if (!b.farm || b.farm.stage < 2 || def?.kind !== 'farm' || def.focus !== 'sheep') return null;
+  const figures = town.sim.figures;
+  const working = operatingIn(b, figures);
+  const items = offers(town.reached);
+  let hasPartner = false;
+  if (b.comp >= 0) {
+    for (const site of town.world.buildings.values() as Iterable<Building>) {
+      if (site.comp === b.comp && items.has(site.type) && operatingIn(site, figures)) {
+        hasPartner = true;
+        break;
+      }
+    }
+  }
+  return {
+    working,
+    tradeIn: b.farm.tradeIn,
+    due: b.farm.tradeIn <= 1,
+    hasPartner,
+    completedTrades: b.farm.receipts.length,
+    minWait: MIN_TRADE_WAIT,
+    maxWait: MAX_TRADE_WAIT,
+  };
+}
+
+export function farmProgress(
+  town: Pick<Town, 'sim' | 'world' | 'reached'>,
+  b: Readonly<Building>,
+): FarmProgress | null {
+  const def = BUILDINGS[b.type];
+  if (!b.farm || def?.kind !== 'farm') return null;
+  return {
+    ...farmGrowth(b.farm),
+    working: operatingIn(b, town.sim.figures),
+    trade: farmTradeStatus(town, b),
+  };
 }
 
 function partners(close: ClosingMonth) {
@@ -70,14 +180,21 @@ interface FarmChange {
   outcome?: FarmOutcome;
 }
 
-const specials = { music: 'studio', money: 'casino', space: 'space_center', weird: 'lab' } as const;
-
 function changeOfUse(barn: readonly TradeReceipt[], draw: () => number): FarmOutcome | undefined {
-  if (barn.length < FIRST_CHANGE || (barn.length < LAST_CHANGE && draw() >= 1 / 3)) return;
-  if (draw() < 0.8) return draw() < 0.5 ? 'wool_mill' : 'petting_farm';
-  // Every special has a chance. Each matching item, including today's, adds one more entry.
-  const choices = [...Object.values(specials), ...barn.map(r => specials[r.lean])];
-  return choices[Math.floor(draw() * choices.length)];
+  if (barn.length < FIRST_CHANGE) return;
+  const chance = CHANGE_CHANCES[Math.min(barn.length, LAST_CHANGE) - FIRST_CHANGE];
+  if (chance < 1 && draw() >= chance) return;
+  if (draw() < ORDINARY_CHANCE) return draw() < 0.5 ? 'wool_mill' : 'petting_farm';
+  // Every special stays reachable; matching finds raise its share while Space stays rarest.
+  let total = 0;
+  const weights = SPECIALS.map(([lean, outcome, weight]) => {
+    let count = 1;
+    for (const r of barn) if (r.lean === lean) count++;
+    total += count * weight;
+    return [outcome, total] as const;
+  });
+  const pick = draw() * total;
+  return weights.find(([, end]) => pick < end)?.[0] ?? weights.at(-1)![0];
 }
 
 // The scheduler supplies one closing snapshot in tile order. Pick a building, not
@@ -92,14 +209,26 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
     if (def.kind !== 'farm') continue;
     const sheep = def.focus === 'sheep';
     if ((!sheep && farm.stage === 2) || !operating(b, close)) continue;
+    const farmTile = b.y * width + b.x;
     if (farm.stage < 2) {
-      const stage = farm.stage === 0 ? 1 : 2;
+      const grownMonths = farm.grownMonths + 1;
+      const stage = stageForGrowth(grownMonths);
       // The saved type and stage already record the result. Never revisit a grown herd
       // or make an existing Sheep Farm pass a new test, even if it is still growing.
-      const reveal = stage === 2 && def.focus === 'livestock' && !farm.legacyHerd && rng.livestock(b.y * width + b.x, width) < SHEEP_CHANCE
+      const reveal = stage === 2 && def.focus === 'livestock' && !farm.legacyHerd && rng.livestock(farmTile, width) < SHEEP_CHANCE
         ? SHEEP_BY_SIZE[def.size] : undefined;
-      const tradeIn = stage === 2 && (sheep || reveal) ? TRADE_INTERVAL : 0;
-      changes.push({ id, reveal, farm: stage === 2 ? { stage, tradeIn, receipts: farm.receipts } : { ...farm, stage, tradeIn } });
+      const tradeIn = stage === 2 && (sheep || reveal) ? rng.sheepWait(farmTile, 0) : 0;
+      changes.push({
+        id,
+        reveal,
+        farm: {
+          stage,
+          grownMonths,
+          ...(stage < 2 && farm.legacyHerd ? { legacyHerd: true } : {}),
+          tradeIn,
+          receipts: farm.receipts,
+        },
+      });
       continue;
     }
     if (farm.tradeIn > 1) {
@@ -112,7 +241,7 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
       if (farm.tradeIn) changes.push({ id, farm: { ...farm, tradeIn: 0 } });
       continue;
     }
-    const farmTile = b.y * width + b.x, tradeNumber = farm.receipts.length + 1;
+    const tradeNumber = farm.receipts.length + 1;
     const draw = rng.sheepTrade(farmTile, tradeNumber);
     const partner = group[Math.floor(draw() * group.length)];
     const pool = offers(close.reached).get(partner.type)!;
@@ -122,7 +251,12 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
       partnerType: partner.type, partnerTile: partner.y * width + partner.x, itemId: item.id, lean: item.lean,
     });
     const receipts = [...farm.receipts, receipt];
-    changes.push({ id, receipt, farm: { ...farm, receipts, tradeIn: TRADE_INTERVAL }, outcome: changeOfUse(receipts, draw) });
+    changes.push({
+      id,
+      receipt,
+      farm: { ...farm, receipts, tradeIn: rng.sheepWait(farmTile, receipts.length) },
+      outcome: changeOfUse(receipts, draw),
+    });
   }
   if (!changes.length) return;
 
