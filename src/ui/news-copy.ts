@@ -1,7 +1,7 @@
 /* The words for News: Channel 3 and Channel 6, two partisan stations that report the same town
-   events, and the controls of the News dock. It imports nothing at run time, so the interface,
-   tests and previews can all read it, and it draws nothing: public/css/broadcast.css styles the
-   dock.
+   events, and the controls of the News dock, with its notifications bell. It imports nothing at
+   run time, so the interface, tests and previews can all read it, and it draws nothing:
+   public/css/broadcast.css styles the dock.
 
    How the channels work (Rob's approved prototype and editorial approach, December 19 and 20):
    - Channel 3 is hard right and Channel 6 hard left. Both report the same fact from the news log
@@ -108,7 +108,8 @@ export const CHANNELS: Readonly<Record<ChannelId, { readonly name: string; reado
 };
 
 export const NEWS_UI = {
-  dock: 'News',                     // the pill's label and the dock's accessible name
+  dock: 'News',                     // the pill's label
+  region: 'News and notifications', // the corner's accessible name
   unread: '{count} new',            // beside News while reports are unread
   channels: 'Channel',              // the channel switch's accessible name
   open: 'Open News',                // the pill while closed
@@ -123,6 +124,13 @@ export const NEWS_UI = {
   newReport: 'New',
   empty: 'No news yet. Milestones, fires and sheep trades will show up here.',
   siteGone: 'The building in this report is gone.',
+  // Notifications: the game's other messages, kept for this visit to this city and never saved.
+  notifications: 'Notifications',  // the bell's label and the list's heading
+  notificationsUnread: 'Notifications, {count} new', // the bell's accessible name while some are unseen
+  openNotifications: 'Open notifications',
+  closeNotifications: 'Close notifications',
+  noNotifications: 'No notifications yet. Building warnings, saves and farm trades will show up here.',
+  repeated: '\u00d7{count}',       // a message that came again, such as ×3
 } as const;
 
 export const NEWS_BEATS: Readonly<Record<NewsBeat, string>> = {

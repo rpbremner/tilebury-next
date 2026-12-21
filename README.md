@@ -36,7 +36,8 @@ JavaScript and TypeScript modules drawn on a `<canvas>`, bundled by esbuild, wit
 - **Traffic**: residents drive by the quickest route to work, shops, parks and public buildings, most of all in the morning and evening rush. Cars queue, give way at junctions and back up on busy roads, alongside buses, ambulances and freight trucks.
 - **Crime and police**: crime rises with crowding, joblessness and unhappiness. Police stations cut it nearby and send patrol cars where it is worst.
 - **Fires**: buildings now and then catch fire, much less often near a staffed fire station. Fire engines drive out from the nearest station on the same roads; an unattended fire can spread to neighboring buildings and trees and leaves ruins behind. Fires can be switched off in the menu.
-- **News**: the News dock at the top right keeps the last 32 reports, from milestones, fires and sheep trades to matches and riots. Channel 3 and Channel 6 report the same events from opposite sides; switch between them at any time. Choose **Show on map** to visit a reported place, even if the building is gone, and **Previous view** to go back.
+- **News**: a new headline briefly appears at the top right without marking the story read. Stories with their own alarm or fanfare don't play a second sound. Channel 3 and Channel 6 cover the same events from opposite sides. Open News to read the last 32 reports. Choose **Show on map** to visit a reported place and **Previous view** to go back.
+- **Notifications**: the bell beside News keeps recent notices for the current visit. Repeated messages share one entry. A returning flock's illustrated slip announces its trade and any new song when it arrives.
 - **City Statistics**: select population, jobs, happiness, Culture or funds at the top, or a demand bar, for pages on Population, Jobs, Residents, Finances and Demand.
 - **How to play and the Encyclopedia**: short help topics in groups, and an Encyclopedia of buildings, tools, levels, trade goods, transformations, songs and happiness effects that says what each does, whether it's unlocked and how to get it. Both are searchable.
 - **Data views**: color the map by traffic, crime, police cover, fire cover, happiness or smoke. Happiness colors the homes themselves, from red to blue, in both renderers.
@@ -159,7 +160,9 @@ src/view/particles.js  Dust, factory smoke, and the flames and soot of fires
 src/ui/ui.js           HUD, toolbar and tool menus, data views, inspector, minimap and dialogs
 src/ui/guide.ts        How to play and the Encyclopedia
 src/ui/city-statistics.ts  Population, Jobs, Residents, Finances and Demand
-src/ui/news-panel.ts   Two interpretations of one town log
+src/ui/news-panel.ts   Two interpretations of one town log and timed headlines
+src/ui/news-notices.ts Recent messages for the current session
+src/ui/song-picker.ts  Previous and next controls for playable tracks
 src/ui/build-info.ts   Building cards, placement hints and demand bar explanations
 src/ui/inspector.ts    Local job advice and happiness factors
 src/ui/house-inspector.ts  A House's level, next-level checklist, advice and decline warning

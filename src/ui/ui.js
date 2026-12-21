@@ -1039,6 +1039,7 @@ export class UI {
   }
 
   toast(msg, kind) {
+    this.news.notify(msg, kind);
     const box = this.$('toasts');
     const el = document.createElement('div');
     el.className = 'toast' + (kind ? ' ' + kind : '');
@@ -1096,6 +1097,8 @@ export class UI {
         ${song ? `<b>Unlocked: ${escapeHtml(song.name)} \u00b7 ${escapeHtml(song.genre)}</b>` : ''}
         ${changed ? `<b>Last trade: ${escapeHtml(report.title)}</b>` : ''}</div></div>`;
       if (changed && def.outcome === 'lab') game.sfx.play('lab');
+      this.news.notify([changed ? def.name : report.title, changed ? `Last trade: ${report.title}` : report.source,
+        song && `Unlocked: ${song.name} \u00b7 ${song.genre}`].filter(Boolean).join(' \u00b7 '), 'trade', report);
       this.showingRelease = !!song;
       this.noticeTimer = setTimeout(() => {
         box.replaceChildren();
