@@ -1,7 +1,7 @@
 import { SaveSlot, SETTINGS_KEY } from '../../src/storage.ts';
 
 export const openings = JSON.parse(document.getElementById('openings').textContent);
-const first = openings.find(item => `#${item.id}` === location.hash) ?? openings[0];
+export const first = openings.find(item => `#${item.id}` === location.hash) ?? openings[0];
 const data = new Map([[SETTINGS_KEY, JSON.stringify({ fires: false })]]);
 const memory = {
   getItem: key => data.get(key) ?? null,
