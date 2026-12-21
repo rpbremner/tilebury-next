@@ -102,10 +102,12 @@ test('only populated groups appear and a fully locked group still has a thumbnai
   assert.equal(menuChoice(farms, 'livestock_farm_3', false).id, 'livestock_farm_3');
   const homes = TOOL_GROUPS.find(g => g.id === 'homes')!.tools;
   const industry = TOOL_GROUPS.find(g => g.id === 'industry')!.tools;
+  const original = [BT.HOUSE, ...industry.map(t => t.building!)].map(type => BUILDINGS[type]);
+  const locks = original.map(def => def.unlock);
   try {
     // Exercise future locks on real tools without introducing progression to the game.
     Object.assign(BUILDINGS[BT.HOUSE], { unlock: 'Try another home.' });
-    Object.assign(BUILDINGS[BT.FACTORY], { unlock: 'Build a road.' });
+    for (const tool of industry) Object.assign(BUILDINGS[tool.building!], { unlock: 'Build a road.' });
     assert.equal(menuChoice(homes, 'house', false).id, 'apartment');
     assert.equal(menuChoice(homes, 'tower', false).id, 'tower');
     const picture = menuChoice(industry, undefined, false);
@@ -125,6 +127,6 @@ test('only populated groups appear and a fully locked group still has a thumbnai
     town.settings.allBuildingsUnlocked = true;
     assert.ok(town.redo());
   } finally {
-    for (const type of [BT.HOUSE, BT.FACTORY]) Object.assign(BUILDINGS[type], { unlock: null });
+    original.forEach((def, i) => Object.assign(def, { unlock: locks[i] }));
   }
 });

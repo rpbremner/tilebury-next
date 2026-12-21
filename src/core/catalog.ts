@@ -1,3 +1,5 @@
+import { CATALOG_COPY, type ExpansionKey } from './catalog-copy.ts';
+
 // Never renumber: saves store these IDs, including the original type of a building in ruins.
 export const BT = {
   HOUSE: 1, APARTMENT: 2, SHOP: 3, OFFICE: 4, FACTORY: 5, PARK: 6, TOWNHALL: 7,
@@ -8,9 +10,22 @@ export const BT = {
   WOOL_MILL_2: 26, PETTING_FARM_2: 27, CASINO_2: 28, STUDIO_2: 29, SPACE_CENTER_2: 30, LAB_2: 31,
   CROP_FARM_4: 32, LIVESTOCK_FARM_4: 33, SHEEP_FARM_4: 34,
   WOOL_MILL_4: 35, PETTING_FARM_4: 36, CASINO_4: 37, STUDIO_4: 38, SPACE_CENTER_4: 39, LAB_4: 40,
+  MACHINE_SHOP: 41, WRECKING_YARD: 42, CANNERY: 43, FIREWORKS_PLANT: 44,
+  CEMENT_WORKS: 45, FREIGHT_YARD: 46, SHIPYARD: 47, OPTICS_PLANT: 48,
+  TOWN_PLAZA: 49, SPORTS_FIELD: 50, WOODLAND_PARK: 51,
+  CLINIC: 52, PUBLIC_POOL: 53, BUS_DEPOT: 54, ART_SCHOOL: 55, CITY_MUSEUM: 56,
+  AMPHITHEATER: 57, FARMERS_MARKET: 58, LIBRARY: 59, SCHOOL: 60,
+  STREET_SCULPTURE: 61, SCULPTURE_GARDEN: 62, MONUMENT: 63, FOUNTAIN: 64,
 } as const;
 
 export type BuildingType = (typeof BT)[keyof typeof BT];
+
+// The same stable IDs for tools, saved types and district models. Never use presentation order.
+type DistrictTypes = { readonly [K in ExpansionKey]: (typeof BT)[Uppercase<K>] };
+export type DistrictType = DistrictTypes[ExpansionKey];
+export const DISTRICT_TYPES = Object.freeze(Object.fromEntries(
+  (Object.keys(CATALOG_COPY) as ExpansionKey[]).map(key => [key, BT[key.toUpperCase() as Uppercase<ExpansionKey>]]),
+)) as DistrictTypes;
 
 export const HOUSE_LEVELS = {
   1: { capacity: 6, taxPerResident: 2 },
@@ -20,17 +35,30 @@ export const HOUSE_LEVELS = {
 export type HouseLevel = keyof typeof HOUSE_LEVELS;
 export const HOUSE_LEVEL_NAMES: Readonly<Record<HouseLevel, string>> = { 1: 'Cottage', 2: 'Family Home', 3: 'Townhouses' };
 
+export const SERVICE_SHELVES = [
+  { id: 'safety', name: 'Safety & Care' },
+  { id: 'transit', name: 'Transit' },
+  { id: 'parks', name: 'Parks & Recreation' },
+  { id: 'culture', name: 'Culture & Shows' },
+  { id: 'civic', name: 'Civic & Learning' },
+  { id: 'public_art', name: 'Public Art' },
+] as const;
+export type ServiceShelf = (typeof SERVICE_SHELVES)[number]['id'];
+
 export const CATEGORIES = [
   { id: 'homes', name: 'Homes', bar: 'r', color: '#6fd08c', header: 'Residents need road access to jobs.' },
   { id: 'farms', name: 'Agriculture', bar: 'a', color: '#cacf6c', header: 'Farms grow on their own.' },
   { id: 'commerce', name: 'Commerce', bar: 'c', color: '#5aa9f0', header: 'Local jobs and a happiness boost for nearby homes.' },
   { id: 'industry', name: 'Industry', bar: 'i', color: '#f0c94a', header: 'Industrial jobs and local pollution.' },
-  { id: 'services', name: 'Services', header: 'Happiness and public safety' },
+  { id: 'services', name: 'Services', header: 'Happiness and public safety', shelves: SERVICE_SHELVES },
   { id: 'land', name: 'Landscape', header: 'Terrain, water and trees' },
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number];
-type BuildingGroup = Exclude<Category['id'], 'land'>;
+// A null group never generates a tool, including in unlocked Sandbox.
+type BuildingMenu =
+  | { group: 'services'; shelf: ServiceShelf }
+  | { group: Exclude<Category['id'], 'land' | 'services'> | null; shelf?: never };
 type Influence = Readonly<{ map: 'park' | 'shop' | 'civic' | 'poll'; radius: number; strength: number }>;
 type FarmFocus = 'crop' | 'livestock' | 'sheep';
 type PlotSize = 2 | 3 | 4;
@@ -42,6 +70,7 @@ type KindFields =
   | { kind: 'outcome'; outcome: FarmOutcome; notice: string; income: number; jobs: number; residents?: never; upkeep?: never; radius?: never }
   | { kind: 'com' | 'ind'; residents?: never; jobs: number; upkeep?: never; radius?: never }
   | { kind: 'park'; residents?: never; jobs?: never; upkeep: number; radius?: never }
+  | { kind: 'art'; residents?: never; jobs?: never; upkeep?: never; radius?: never }
   | { kind: 'civic'; residents?: never; jobs: number; upkeep: number; radius?: never }
   | { kind: 'service'; residents?: never; jobs: number; upkeep: number; cover: 'police' | 'fire'; radius: number; vehicles: number }
   | { kind: 'ruins'; residents?: never; jobs?: never; upkeep?: never; radius?: never };
@@ -49,9 +78,9 @@ type KindFields =
 export type BuildingDef = Readonly<{
   key: Lowercase<keyof typeof BT>;
   name: string;
-  group: BuildingGroup | null; // No tool for ruins or other buildings the player can't build.
   label: string;
   shortcut: string;
+  placement?: 'single'; // Opt a 1x1 lot out of the rectangle brush.
   levels: 1 | 2 | 3 | 4;
   unlock: string | null;
   size: 1 | 2 | 3 | 4;  // Footprint in tiles. Ruins take the size of the building that burned down.
@@ -65,7 +94,7 @@ export type BuildingDef = Readonly<{
   effects: Influence | null;
   does: string;
   build: string;
-} & KindFields>;
+} & BuildingMenu & KindFields>;
 
 const base = {
   levels: 1, unlock: null, shortcut: '', needsRoad: true, needsStaff: false, effects: null,
@@ -133,6 +162,19 @@ function result(outcome: FarmOutcome, size: PlotSize) {
   } as const;
 }
 
+function district<K extends ExpansionKey>(key: K) {
+  const { name, label, does, build } = CATALOG_COPY[key];
+  return { ...base, key, art: DISTRICT_TYPES[key], name, label, does, build } as const;
+}
+
+// Provisional construction and staffing figures. Leave effects null until the
+// simulation can supply the corresponding placement stamp (including kiln smoke).
+// Only police and fire stations have the dispatch contract (kind 'service').
+const industry = { group: 'industry', kind: 'ind', needsStaff: true } as const;
+const park = { group: 'services', shelf: 'parks', kind: 'park', needsRoad: false, fireRisk: 0 } as const;
+const civic = { group: 'services', kind: 'civic', needsStaff: true, fireRisk: 0.5 } as const;
+const publicArt = { group: 'services', shelf: 'public_art', kind: 'art', needsRoad: false, fireRisk: 0 } as const;
+
 const catalog = {
   [BT.HOUSE]: {
     ...base, group: 'homes', label: 'House', shortcut: '1', art: BT.HOUSE, levels: 3,
@@ -181,35 +223,35 @@ const catalog = {
     build: 'Choose an outlying site with fire cover.',
   },
   [BT.PARK]: {
-    ...base, group: 'services', label: 'Park', shortcut: '6', art: BT.PARK, needsRoad: false,
-    key: 'park', name: 'Park', size: 1, cost: 150, kind: 'park', upkeep: 10, variants: 4, height: 1.0, fireRisk: 0,
+    ...base, ...park, label: 'Park', shortcut: '6', art: BT.PARK,
+    key: 'park', name: 'Park', size: 1, cost: 150, upkeep: 10, variants: 4, height: 1.0,
     effects: { map: 'park', radius: 5, strength: 1 },
     does: 'Homes within {reach} tiles gain up to {closest} happiness points, or {cap} with multiple parks.',
     build: 'Place near unhappy homes.',
   },
   [BT.POLICE]: {
-    ...base, group: 'services', label: 'Police', shortcut: '8', art: BT.POLICE, needsStaff: true,
+    ...base, group: 'services', shelf: 'safety', label: 'Police', shortcut: '8', art: BT.POLICE, needsStaff: true,
     key: 'police', name: 'Police Station', size: 2, cost: 2500, kind: 'service', jobs: 20, upkeep: 80, variants: 1, height: 1.7, fireRisk: 0.5,
     cover: 'police', radius: 14, vehicles: 2,
     does: 'Cuts crime within {reach} tiles, strongest within {fullReach}. Up to {vehicles} patrol cars halve crime at each stop. Nearby homes gain up to {closest} happiness points.',
     build: 'Target red areas in the Crime view.',
   },
   [BT.FIRE]: {
-    ...base, group: 'services', label: 'Fire', shortcut: '9', art: BT.FIRE, needsStaff: true,
+    ...base, group: 'services', shelf: 'safety', label: 'Fire', shortcut: '9', art: BT.FIRE, needsStaff: true,
     key: 'fire', name: 'Fire Station', size: 2, cost: 2500, kind: 'service', jobs: 20, upkeep: 80, variants: 1, height: 1.7, fireRisk: 0,
     cover: 'fire', radius: 14, vehicles: 2,
     does: 'Reduces fire risk within {reach} tiles, especially within {fullReach}. Up to {vehicles} engines serve all connected streets. Nearby homes gain up to {closest} happiness points.',
     build: 'Prioritize areas with high fire risk.',
   },
   [BT.TOWNHALL]: {
-    ...base, group: 'services', label: 'Town Hall', shortcut: '7', art: BT.TOWNHALL,
+    ...base, group: 'services', shelf: 'civic', label: 'Town Hall', shortcut: '7', art: BT.TOWNHALL,
     key: 'townhall', name: 'Town Hall', size: 2, cost: 5000, kind: 'civic', jobs: 20, upkeep: 50, variants: 1, height: 1.8, fireRisk: 0.5,
     effects: { map: 'civic', radius: 10, strength: 1 },
     does: happiness,
     build: 'Build where civic pride is low.',
   },
   [BT.STADIUM]: {
-    ...base, group: 'services', label: 'Stadium', art: BT.STADIUM,
+    ...base, group: 'services', shelf: 'culture', label: 'Stadium', art: BT.STADIUM,
     key: 'stadium', name: 'Stadium', size: 4, cost: 20000, kind: 'civic', jobs: 60, upkeep: 200, variants: 1, height: 2.0, fireRisk: 0.5,
     effects: { map: 'civic', radius: 16, strength: 1.2 },
     does: happiness,
@@ -248,6 +290,78 @@ const catalog = {
   [BT.LAB_2]: result('lab', 2),
   [BT.LAB_3]: result('lab', 3),
   [BT.LAB_4]: result('lab', 4),
+  [BT.MACHINE_SHOP]: {
+    ...district('machine_shop'), ...industry, size: 1, height: 0.8, variants: 3, cost: 350, jobs: 12, fireRisk: 2.2,
+  },
+  [BT.WRECKING_YARD]: {
+    ...district('wrecking_yard'), ...industry, size: 3, height: 1.7, variants: 2, cost: 600, jobs: 12, fireRisk: 3,
+  },
+  [BT.CANNERY]: {
+    ...district('cannery'), ...industry, size: 2, height: 1.4, variants: 3, cost: 1150, jobs: 36, fireRisk: 2.5,
+  },
+  [BT.FIREWORKS_PLANT]: {
+    ...district('fireworks_plant'), ...industry, size: 1, placement: 'single', height: 1.85, variants: 2, cost: 900, jobs: 12, fireRisk: 40,
+  },
+  [BT.CEMENT_WORKS]: {
+    ...district('cement_works'), ...industry, size: 3, height: 2.65, variants: 2, cost: 2600, jobs: 90, fireRisk: 3,
+  },
+  [BT.FREIGHT_YARD]: {
+    ...district('freight_yard'), ...industry, size: 3, height: 1.2, variants: 2, cost: 3200, jobs: 54, fireRisk: 2.5,
+  },
+  [BT.SHIPYARD]: {
+    ...district('shipyard'), ...industry, size: 4, height: 2.4, variants: 2, cost: 8800, jobs: 200, fireRisk: 4.5,
+  },
+  [BT.OPTICS_PLANT]: {
+    ...district('optics_plant'), ...industry, size: 2, height: 1.95, variants: 1, cost: 6200, jobs: 20, fireRisk: 1.2,
+  },
+  [BT.TOWN_PLAZA]: {
+    ...district('town_plaza'), ...park, size: 2, height: 1, variants: 2, cost: 700, upkeep: 25,
+  },
+  [BT.SPORTS_FIELD]: {
+    ...district('sports_field'), ...park, size: 3, height: 1.45, variants: 2, cost: 1800, upkeep: 55,
+  },
+  [BT.WOODLAND_PARK]: {
+    ...district('woodland_park'), ...park, size: 4, height: 1, variants: 2, cost: 2600, upkeep: 60,
+  },
+  [BT.CLINIC]: {
+    ...district('clinic'), ...civic, shelf: 'safety', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 65,
+  },
+  [BT.PUBLIC_POOL]: {
+    ...district('public_pool'), ...civic, shelf: 'parks', size: 3, height: 0.7, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+  },
+  [BT.BUS_DEPOT]: {
+    ...district('bus_depot'), ...civic, shelf: 'transit', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+  },
+  [BT.ART_SCHOOL]: {
+    ...district('art_school'), ...civic, shelf: 'culture', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+  },
+  [BT.CITY_MUSEUM]: {
+    ...district('city_museum'), ...civic, shelf: 'culture', size: 3, height: 1.4, variants: 2, cost: 3800, jobs: 18, upkeep: 55,
+  },
+  [BT.AMPHITHEATER]: {
+    ...district('amphitheater'), ...civic, shelf: 'culture', size: 3, height: 2, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+  },
+  [BT.FARMERS_MARKET]: {
+    ...district('farmers_market'), ...civic, shelf: 'civic', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+  },
+  [BT.LIBRARY]: {
+    ...district('library'), ...civic, shelf: 'civic', size: 2, height: 1, variants: 2, cost: 3000, jobs: 18, upkeep: 55,
+  },
+  [BT.SCHOOL]: {
+    ...district('school'), ...civic, shelf: 'civic', size: 2, height: 0.85, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+  },
+  [BT.STREET_SCULPTURE]: {
+    ...district('street_sculpture'), ...publicArt, size: 1, height: 1, variants: 4, cost: 150,
+  },
+  [BT.SCULPTURE_GARDEN]: {
+    ...district('sculpture_garden'), ...publicArt, size: 2, height: 1.1, variants: 2, cost: 700,
+  },
+  [BT.MONUMENT]: {
+    ...district('monument'), ...publicArt, size: 3, height: 2.7, variants: 2, cost: 1800,
+  },
+  [BT.FOUNTAIN]: {
+    ...district('fountain'), ...publicArt, size: 4, height: 1.6, variants: 2, cost: 2600,
+  },
 } as const satisfies Record<BuildingType, BuildingDef>;
 
 // Keep the exact definition for BT constants while allowing placed buildings' numeric type.

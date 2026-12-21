@@ -28,7 +28,7 @@ export const DECO_ROCK_MIN = 40, DECO_ROCK_MAX = 43;
 export function isTreeDeco(d) { return d >= DECO_TREE_MIN && d <= DECO_TREE_MAX; }
 export function isRockDeco(d) { return d >= DECO_ROCK_MIN && d <= DECO_ROCK_MAX; }
 
-// Within a menu, put safety services after amenities, then sort by footprint and price.
+// Within a menu, put staffed services after amenities, then sort by footprint and price.
 const buildingTools = Object.values(BT).filter(type => BUILDINGS[type].group)
   .sort((a, b) => {
     const left = BUILDINGS[a], right = BUILDINGS[b];
@@ -36,13 +36,14 @@ const buildingTools = Object.values(BT).filter(type => BUILDINGS[type].group)
   })
   .map(building => {
     const def = BUILDINGS[building];
-    return { id: def.key, building, group: def.group, mode: def.size === 1 ? 'rect' : 'single', key: def.shortcut };
+    const mode = def.placement ?? (def.size === 1 ? 'rect' : 'single');
+    return { id: def.key, building, group: def.group, shelf: def.shelf, mode, key: def.shortcut };
   });
 
 // mode: pan = drag moves the camera, line = drag an L-shaped path,
-// rect = drag a rectangle, single = click to place one building larger than 1x1.
+// rect = drag a rectangle, single = place one building at the end of the drag.
 // group: tools are shown directly; the others open from a toolbar category.
-/** @typedef {{id: string, name?: string, icon?: string, group: string, mode: string, key: string, hint?: string, cost?: number, building?: number}} Tool */
+/** @typedef {{id: string, name?: string, icon?: string, group: string, shelf?: import('./catalog.ts').ServiceShelf, mode: string, key: string, hint?: string, cost?: number, building?: number}} Tool */
 /** @type {Tool[]} */
 export const TOOLS = [
   { id: 'inspect', name: 'Select', icon: 'cursor', group: 'tools', mode: 'pan', key: 'Esc',
@@ -69,7 +70,13 @@ export const TOOLS = [
 ];
 export const TOOL_BY_ID = Object.fromEntries(TOOLS.map(t => [t.id, t]));
 export const TOOL_GROUPS = CATEGORIES
-  .map(g => ({ ...g, tools: TOOLS.filter(t => t.group === g.id) }))
+  .map(g => {
+    const tools = TOOLS.filter(t => t.group === g.id);
+    if (g.id === 'industry') tools.sort((a, b) => a.building - b.building); // Factory, then the shortlist.
+    if (g.id !== 'services') return { ...g, tools };
+    const shelves = g.shelves.map(s => ({ ...s, tools: tools.filter(t => t.shelf === s.id) }));
+    return { ...g, tools, shelves };
+  })
   .filter(g => g.tools.length);
 
 // Economy and pacing.
