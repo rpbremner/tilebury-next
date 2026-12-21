@@ -129,7 +129,7 @@ test('the lab keeps the scheduled closing sample even if applying a rule refresh
   const setup = new Ledger(town);
   place(town, setup, [drag('road', 0, 1, 4, 1), drag('apartment', 0, 0, 1, 0)]);
   setup.stop();
-  const saved = town.toSave();
+  const { street, culture, ...saved } = town.toSave();
   for (const b of saved.world.buildings) b.occ = 60;
   const old = { ...saved, v: 2, tick: 12 * TICKS_PER_MONTH - 1, month: 11,
     news: { next: 2, items: [{ id: 1, year: saved.year, month: 10, text: 'Earlier report', x, y }] } };

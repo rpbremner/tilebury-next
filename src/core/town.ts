@@ -3,8 +3,8 @@
    touches the page, storage or sound, and reads the clock on the wall only for the year a new
    city starts in when none is given. So tests run it in Node.
 
-   It reports what happens as events (see TownEvent), and listeners hear each one at once, where it
-   happens. The shell (src/main.js) turns them into toasts, sounds and particles without drawing
+   It reports what happens as events (see TownEvent), synchronously after each action or complete
+   month close. The shell (src/main.js) turns them into toasts, sounds and particles without drawing
    from the town's random streams. */
 import { clamp, fmtMoney, hashInt } from './util.js';
 import { TownRng } from './rng.ts';
@@ -16,10 +16,11 @@ import { Sim } from './sim.js';
 import { Cars } from './traffic.js';
 import { Fires } from './fire.js';
 import { SAVE_VERSION, checkSave, type SavedFires, type SavedTown, type SavedWorld } from './saves.ts';
-import { headline, NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
+import { headline, NEWS_LIMIT, streetSite, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { Scheduler } from './scheduler.ts';
 import { planFarms, planLaunches, type FarmState, type FlockTrip, type TradeReceipt } from './farms.ts';
 import { planHouses, type HouseState } from './houses.ts';
+import { newStreet, planStreet, saveStreet, updateRiot, type StreetState } from './street.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
@@ -159,8 +160,11 @@ export class Town {
   simAcc = 0;             // game seconds toward the next simulation tick
   variantSalt = 0;        // changes with each building placed, so that neighbours look different
   news: NewsLog = { next: 1, readThrough: 0, items: [] };
+  street: StreetState = newStreet();
+  culture = 0;
   readonly schedule = new Scheduler();
   private closedThrough = 0;
+  private closingEvents: TownEvent[] | null = null;
   readonly undoStack: Edit[] = [];
   readonly redoStack: Edit[] = [];
   private readonly listeners: Array<(e: TownEvent) => void> = [];
@@ -174,8 +178,6 @@ export class Town {
       const houses = this.sim.hasHouses ? planHouses(close, this.sim) : undefined;
       const farms = this.sim.hasFarms ? planFarms(close, this.world.n, this.rng) : undefined;
       if (!houses) return farms;
-      // Houses apply silently before farms publish the first event. A listener saving
-      // from either feature must see both outcomes, never half of a settled month.
       return town => {
         const changed = houses(town);
         const version = town.world.version;
@@ -183,6 +185,7 @@ export class Town {
         if (changed && town.world.version === version) town.emit({ type: 'changed' });
       };
     });
+    this.schedule.every(1, close => planStreet(this, close));
     this.schedule.every(6, close => {
       if (this.sim.hasSpaceCenter) return planLaunches(close);
     });
@@ -205,6 +208,7 @@ export class Town {
   }
 
   emit(e: TownEvent): void {
+    if (this.closingEvents) { this.closingEvents.push(e); return; }
     for (const listener of this.listeners) listener(e);
   }
 
@@ -217,6 +221,8 @@ export class Town {
     this.variantSalt = 0;
     this.simAcc = 0;
     this.news = { next: 1, readThrough: 0, items: [] };
+    this.street = newStreet();
+    this.culture = 0;
     this.closedThrough = 0;
     this.sim.reset();
     this.cars.clear();
@@ -248,6 +254,7 @@ export class Town {
       timeOfDay: this.timeOfDay, milestone: this.milestone, tick: this.sim.tick, simAcc: this.simAcc,
       variantSalt: this.variantSalt, rng: this.rng.toSave(), world: this.world.serialize() as SavedWorld,
       fires: this.fires.toSave() as SavedFires,
+      culture: this.culture, street: saveStreet(this.street, this.world),
       news: { ...this.news, items: this.news.items.map(item =>
         item.kind === 'trade' ? { ...item, receipt: { ...item.receipt } } : { ...item }) },
     };
@@ -273,6 +280,8 @@ export class Town {
     this.simAcc = saved.simAcc;
     this.variantSalt = saved.variantSalt;
     this.news = saved.news;
+    this.street = saved.street;
+    this.culture = saved.culture;
     this.fires.restore(saved.fires);
     // Fires go out before the maps are built, so that a station that was burning covers its area.
     if (!this.settings.fires) this.fires.extinguishAll();
@@ -309,6 +318,7 @@ export class Town {
     const { month, year, milestone } = this;
     while (this.milestone < POP_MILESTONES.length && pop >= POP_MILESTONES[this.milestone]) this.milestone++;
     if (this.sim.tick % TICKS_PER_MONTH === 0) this.endMonth(income - upkeep);
+    else updateRiot(this, this);
     if (this.milestone !== milestone) {
       const residents = POP_MILESTONES[this.milestone - 1];
       const text = this.recordNews({ kind: 'milestone', residents }, undefined, { month, year });
@@ -322,17 +332,32 @@ export class Town {
     const number = this.sim.tick / TICKS_PER_MONTH;
     if (!Number.isInteger(number) || number <= this.closedThrough) return;
     if (number !== this.closedThrough + 1) throw new Error('Skipped a month close');
+    const date = { month: this.month, year: this.year };
     const actions = this.schedule.plan(this, number, net);
     this.closedThrough = number;
     this.month++;
     if (this.month >= 12) { this.month = 0; this.year++; }
     if (this.mode === 'budget') this.funds += net;
-    for (const apply of actions) apply(this);
+    // A listener can save at the first trade, promotion or street report. Publish
+    // in order, but only once every scheduled result belongs to the closed month.
+    const events: TownEvent[] = [];
+    this.closingEvents = events;
+    try {
+      for (const apply of actions) apply(this);
+      updateRiot(this, date); // House changes can refresh the HUD at the close.
+    } finally {
+      this.closingEvents = null;
+    }
+    for (const e of events) this.emit(e);
     this.emit({ type: 'month', month: this.month, year: this.year, net });
   }
 
   // Save the fact even when the alert is throttled. A place can be a building or just a tile.
   recordNews(story: Story, at?: { x: number; y: number; id?: number }, date: { month: number; year: number } = this): string {
+    if (story.kind === 'complaints' || story.kind === 'lofts' || story.kind === 'riot') {
+      const site = at?.id && this.world.buildings.get(at.id);
+      if (!at || !site || !streetSite(story.kind, at.x, at.y, site)) throw new Error('Invalid street news site');
+    }
     const item: NewsItem = { ...story, id: this.news.next, month: date.month, year: date.year };
     if (at) {
       if (!Number.isInteger(at.x) || !Number.isInteger(at.y) || !this.world.inside(at.x, at.y)) throw new RangeError('Invalid news tile');

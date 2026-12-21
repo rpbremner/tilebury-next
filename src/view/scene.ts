@@ -6,6 +6,7 @@ import { rotRectX, rotRectY, rotX, rotY } from '../core/util.js';
 import type { BuildingAppearance } from './appearance.ts';
 import { MAX_BUILDING_HEIGHT } from './building-geometry.ts';
 import { DUST, FLAME, LEFT_EDGE, RIGHT_EDGE, SMOKE, SOOT, growth, type FrameList } from './frame.ts';
+import type { StreetArt } from './street/street-art.ts';
 
 const PARTICLES = { dust: DUST, soot: SOOT, smoke: SMOKE, flame: FLAME } as const;
 interface Car {
@@ -24,6 +25,7 @@ interface SceneView {
     cars: { list: readonly Car[] };
     particles: { list: readonly Particle[] };
     appearance?: BuildingAppearance;
+    street?: Pick<StreetArt, 'prepare' | 'emit'> & { covers?(x: number, y: number): boolean };
   };
   N: number;
   rot: number;
@@ -78,6 +80,7 @@ export class Scene {
     while (rows.length < 2 * N - 1) rows.push(new Diagonal());
     for (const row of rows) row.nBuildings = row.nCars = row.nParticles = 0;
     appearance?.prepare(N, rot, r);
+    game.street?.prepare(N, rot, r);
 
     let dMin = r.a0 + r.b0, dMax = r.a1 + r.b1;
     for (const bl of world.buildings.values()) {
@@ -101,6 +104,9 @@ export class Scene {
     }
     for (let j = 0; j < parts.length; j++) {
       const p = parts[j];
+      // The drifting plume replaces this stack's stock puff, not particles from
+      // fires, farms or other factories. Leave the particle system untouched.
+      if (p.kind === 'smoke' && p.bs && game.street?.covers?.(p.bx, p.by)) continue;
       // Smoke and fire belonging to a building stay in front of it even as they drift.
       const d = p.bs
         ? rotRectX(rot, N, p.bx, p.by, p.bs) + rotRectY(rot, N, p.bx, p.by, p.bs) + 2 * (p.bs - 1)
@@ -129,6 +135,7 @@ export class Scene {
         building(list, bl, view.bva(bl), view.bvb(bl), d, rot, clock, appearance);
       }
       appearance?.emit(list, d);
+      game.street?.emit(list, d);
       for (let j = 0; j < row.nCars; j++) {
         const c = cars[row.cars[j]], a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
         const look = vehicleLook(c.kind || 'car', c.color, !!c.siren && blink, c.dir);

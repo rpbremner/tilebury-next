@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { BT, SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
 import type { FarmState } from '../../src/core/farms.ts';
 import { TownRng } from '../../src/core/rng.ts';
-import type { SavedTown } from '../../src/core/saves.ts';
+import { checkSave, type SavedTown } from '../../src/core/saves.ts';
 import { Town, type Building } from '../../src/core/town.ts';
 import { apartment, farm, newsEvent, savedFarm } from './fixtures/sheep-trade.ts';
 import { Ledger, assertRules, run } from './lib/towns.ts';
@@ -26,7 +26,7 @@ test('v5 Meadowbank keeps the April receipt and settles its pending June trade e
   assert.deepEqual(plot().farm, { ...savedFarm, tradeIn: 1 });
   assert.deepEqual(town.news.items, [newsEvent.item]);
   assert.deepEqual(town.rng.toSave(), save.rng);
-  assert.deepEqual(town.toSave(), save);
+  assert.deepEqual(town.toSave(), checkSave(save).saved);
   assert.deepEqual(town.sim.figures.food, { local: 180, imports: 0, surplus: 140 });
   assert.deepEqual([town.month, town.sim.tick, town.simAcc], [5, 95, SIM_STEP / 2]);
   assertRules(town, ledger, 'reopened in June');
@@ -93,7 +93,7 @@ test('v5 young Sheep and already mature Livestock keep their identity without a 
     const town = new Town({ settings: { fires: false, dayNight: true } });
     town.fromSave(save);
     const ledger = new Ledger(town), b: Building = town.world.buildings.get(farm.id);
-    assert.deepEqual(town.toSave(), save);
+    assert.deepEqual(town.toSave(), checkSave(save).saved);
     assert.equal(town.sim.figures.food.local, save === young ? 90 : 180);
     run(town, ledger, SIM_STEP, 1, () => town.sim.tick === 4 * TICKS_PER_MONTH);
     assert.equal(b.type, save.world.buildings[0].type);
@@ -101,5 +101,17 @@ test('v5 young Sheep and already mature Livestock keep their identity without a 
     assert.deepEqual(town.news.items, save === young ? [newsEvent.item] : []);
     assert.equal(town.sim.figures.food.local, 180);
   }
+  const mixed = structuredClone(young);
+  mixed.world.buildings[0].type = BT.LIVESTOCK_FARM_3;
+  const town = new Town({ settings: { fires: false, dayNight: true } });
+  town.fromSave(mixed);
+  const growing = town.toSave();
+  assert.equal(growing.world.buildings[0].farm?.legacyHerd, true);
+  assert.equal(mixed.world.buildings[0].farm?.legacyHerd, undefined);
+  town.fromSave(growing);
+  for (let i = 0; i < 3 * TICKS_PER_MONTH; i++) town.update(SIM_STEP, 1);
+  const original = town.world.buildings.get(farm.id);
+  assert.equal(original.type, BT.LIVESTOCK_FARM_3);
+  assert.deepEqual(original.farm, { stage: 2, tradeIn: 0, receipts: [] });
   assert.equal(herd.mock.callCount(), 0);
 });

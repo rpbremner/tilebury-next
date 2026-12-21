@@ -1,6 +1,6 @@
 import { isTreeDeco } from '../core/config.js';
 import {
-  LIGHT_DAY, LOOK_ANIMAL, LOOK_BUILDING, LOOK_DECO, LOOK_PROP, LOOK_VEHICLE, VEHICLE_KINDS, lookFacing,
+  LIGHT_DAY, LOOK_ANIMAL, LOOK_BUILDING, LOOK_DECO, LOOK_PROP, LOOK_STREET, LOOK_VEHICLE, VEHICLE_KINDS, lookFacing,
   lookFamily, lookSize, lookStage, lookType, lookVariant, spriteLight, spriteLook,
 } from '../core/look.ts';
 import { stockArt } from './appearance.ts';
@@ -8,6 +8,7 @@ import { paintBuildingSprite } from './building-art.ts';
 import type { Sprite, SpriteSource } from './frame.ts';
 import { drawRocks, drawTreeCluster, drawVehicle, renderSprite, spriteLayout } from './sprites.js';
 import { farmHeight, paintFarmSprite } from './farms/farm-sprites.ts';
+import { paintStreetSprite, streetSpriteHeight } from './street/street-sprites.ts';
 
 const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
 type PaintedSprite = ReturnType<typeof renderSprite>;
@@ -47,6 +48,7 @@ export class SpriteCache implements SpriteSource {
 function spriteHeight(look: number, artFor: typeof stockArt): number {
   switch (lookFamily(look)) {
     case LOOK_BUILDING: return artFor(look).height(look);
+    case LOOK_STREET: return streetSpriteHeight(look);
     case LOOK_ANIMAL:
     case LOOK_PROP: return farmHeight(look);
     case LOOK_DECO: return 1.05;
@@ -67,6 +69,7 @@ export function paintSprite(key: number, B: number, artFor = stockArt): PaintedS
   const type = lookType(look), vc = lookVariant(look), size = lookSize(look), view = lookFacing(look);
   switch (lookFamily(look)) {
     case LOOK_BUILDING: return paintBuildingSprite(key, B, artFor(look));
+    case LOOK_STREET: return paintStreetSprite(key, B);
     case LOOK_ANIMAL:
     case LOOK_PROP: return paintFarmSprite(key, B);
     case LOOK_DECO:

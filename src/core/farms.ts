@@ -21,6 +21,7 @@ export interface TradeReceipt {
 
 export interface FarmState {
   readonly stage: 0 | 1 | 2; // new, growing, grown; flock-away is a view, not a growth stage
+  readonly legacyHerd?: true; // A still-growing Livestock Farm bought before Sheep emergence.
   readonly tradeIn: number; // working months left for grown sheep farms; zero when due
   readonly receipts: readonly TradeReceipt[];
 }
@@ -95,10 +96,10 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
       const stage = farm.stage === 0 ? 1 : 2;
       // The saved type and stage already record the result. Never revisit a grown herd
       // or make an existing Sheep Farm pass a new test, even if it is still growing.
-      const reveal = stage === 2 && def.focus === 'livestock' && rng.livestock(b.y * width + b.x, width) < SHEEP_CHANCE
+      const reveal = stage === 2 && def.focus === 'livestock' && !farm.legacyHerd && rng.livestock(b.y * width + b.x, width) < SHEEP_CHANCE
         ? SHEEP_BY_SIZE[def.size] : undefined;
       const tradeIn = stage === 2 && (sheep || reveal) ? TRADE_INTERVAL : 0;
-      changes.push({ id, reveal, farm: { ...farm, stage, tradeIn } });
+      changes.push({ id, reveal, farm: stage === 2 ? { stage, tradeIn, receipts: farm.receipts } : { ...farm, stage, tradeIn } });
       continue;
     }
     if (farm.tradeIn > 1) {

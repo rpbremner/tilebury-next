@@ -1089,7 +1089,7 @@ export class UI {
     if (def.kind === 'farm') {
       const current = farmFood(b, net?.fill ?? 0), capacity = farmCapacity(def);
       rows.push(['Residents fed', `${current} / ${capacity}`, bar(current, capacity)]);
-      if (def.focus === 'livestock' && b.farm.stage === 2) this.$('inspDoes').textContent = 'A mixed herd. The land stays a farm.';
+      if (def.focus === 'livestock' && (b.farm.stage === 2 || b.farm.legacyHerd)) this.$('inspDoes').textContent = 'A mixed herd. The land stays a farm.';
     }
     if (def.kind === 'service') {
       const name = b.type === BT.FIRE ? 'Fire engines out' : 'Patrol cars out';

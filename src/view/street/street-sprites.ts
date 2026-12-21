@@ -1,6 +1,5 @@
 /* The street art's interface for the sprite cache, mirroring farm-sprites.ts: whether a look is
-   street art, the height its sprite needs, and the sprite of a key. Coordination adds one branch
-   to each switch in src/view/sprite-cache.ts (see index.ts), and both renderers then draw street
+   street art, the height its sprite needs, and the sprite of a key. Both renderers draw street
    records like any other sprite, by day, at dusk and at night, in every rotation. */
 import { ZK } from '../../core/config.js';
 import { LIGHT_DAY, LIGHT_LIT, lookFamily, lookStage, lookType, spriteLight, spriteLook } from '../../core/look.ts';

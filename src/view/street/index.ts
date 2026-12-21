@@ -18,20 +18,10 @@
      a gathered crowd or a march, with fists, torches, pitchforks, placards, tomatoes and a
      burning trash can).
 
-   HOW TO ATTACH IT (three small edits outside this folder, all owned by Coordination)
-   1. src/view/sprite-cache.ts: import { LOOK_STREET, paintStreetSprite, streetSpriteHeight }
-      from './street/index.ts', then add
-        case LOOK_STREET: return streetSpriteHeight(look);   to the switch in spriteHeight
-        case LOOK_STREET: return paintStreetSprite(key, B);   to the switch in paintSprite
-      Both renderers (and the WebGL2 atlas, through spriteBounds) then draw street sprites.
-      look.ts reserves no family for this yet: LOOK_STREET is 6, free per docs/status.md. If
-      Coordination adds the constant to look.ts, import it into looks.ts instead.
-   2. src/view/scene.ts: give SceneView.game an optional
-        street?: { prepare(N: number, rot: number, r: Range): void; emit(list: FrameList, d: number): void }
-      and call game.street?.prepare(N, rot, r) right after appearance?.prepare(N, rot, r), and
-      game.street?.emit(list, d) right after appearance?.emit(list, d). (Or make the same two
-      calls from BuildingAppearance.prepare and emit, as example.ts's ExampleAppearance does.)
-   3. The game shell (src/main.js), next to its appearance:
+   HOW IT FITS
+   The scene calls game.street.prepare and emit on the same diagonals as the farms. Both the
+   sprite cache and the WebGL2 atlas use the street family from look.ts. A host can attach it
+   next to the building appearance:
         game.street = new StreetArt({
           get time() { return town.sim.tick * SIM_STEP + town.simAcc; },   // the playtest's town time
           nightFactor: () => game.nightFactor(),
