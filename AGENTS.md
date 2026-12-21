@@ -33,7 +33,7 @@ never touch the original's city.
 - **Town figures (F8):** read `game.sim.figures` at `changed` or later. Use the town totals for
   demand bars and `networkOf` and `staffTarget` from `src/core/economy.ts` for local job advice.
   Do not recalculate these figures in the interface.
-- **Saves:** `src/core/saves.ts` validates the whole town and upgrades versions 2 through 5 to 6.
+- **Saves:** `src/core/saves.ts` validates the whole town and upgrades versions 2 through 6 to 7.
   `src/storage.ts` owns `SaveSlot`. Keep the `tilebury-next.save.v2` key across upgrades; the
   version is inside the save. Set v1 aside as `tilebury-next.save.v1.backup`, not converted.
   Refresh without a tick. Leave `tilebury-next.settings.v1` separate.
