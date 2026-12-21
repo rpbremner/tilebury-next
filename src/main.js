@@ -12,7 +12,7 @@ import { Particles } from './view/particles.js';
 import { BuildingAppearance } from './view/appearance.ts';
 import { FarmDriver } from './view/farms/farm-driver.ts';
 import { StreetDriver } from './view/street/driver.ts';
-import { HOUSE_ROLLOUT_3_4, HouseDriver } from './view/houses/house-sprites.ts';
+import { HOUSE_ROLLOUT_3_7, HouseDriver } from './view/houses/house-sprites.ts';
 import { MUSIC_TRACKS, Music, Sfx, volumeGain } from './ui/audio.js';
 import { Input } from './ui/input.js';
 import { hasPlace, reportedSite } from './ui/news-report.ts';
@@ -59,7 +59,7 @@ class Game {
 
     this.particles = new Particles(this);
     this.farms = new FarmDriver(this);
-    this.houses = new HouseDriver(this, HOUSE_ROLLOUT_3_4);
+    this.houses = new HouseDriver(this, HOUSE_ROLLOUT_3_7);
     this.appearance = new BuildingAppearance(this);
     this.street = new StreetDriver(this);
     this.sfx = new Sfx();

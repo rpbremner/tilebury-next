@@ -3,16 +3,17 @@
    lower right and +b toward the lower left. Under the isometric canvas transform a point at
    height z is drawn at view position (a - K2 z, b - K2 z).
 
-   Ground is drawn first in batches (map sides, water, banks, sloped land, roads, shadows,
-   foundations); slopes never hide what is behind them (see HEIGHT_STEP). Then sprites go in
-   depth order, diagonal by diagonal: buildings wider than one tile are cut into half-tile
-   columns, each drawn at the depth of the front-most footprint tile in that column, so any
-   footprint size sorts correctly against its neighbours. Overlays and previews go last. */
+   Ground is drawn first in batches (map sides, water, banks, what lies under bridges, sloped land,
+   roads, shadows, foundations); slopes never hide what is behind them (see HEIGHT_STEP). Then
+   sprites go in depth order, diagonal by diagonal: buildings wider than one tile are cut into
+   half-tile columns, each drawn at the depth of the front-most footprint tile in that column, so
+   any footprint size sorts correctly against its neighbours. Bridge railings are sprites too, on
+   either side of the cars (bridges.ts). Overlays and previews go last. */
 import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgbCss, rotRectX, rotRectY, rotX, rotY, scaleRgb, unrotX, unrotY } from '../core/util.js';
 import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from '../core/config.js';
 import { DIRS } from '../core/world.js';
 import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
-import { FACE_LEFT, FACE_RIGHT, NIGHT_MIX, NIGHT_RGB, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
+import { FACE_LEFT, FACE_RIGHT, FACE_TOP, NIGHT_MIX, NIGHT_RGB, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
 import { SpriteCache, pickBucket } from './sprite-cache.ts';
 import { MAX_BUILDING_HEIGHT } from './building-geometry.ts';
 import { CanvasBackend, FrameList, GLOW } from './frame.ts';
@@ -20,6 +21,7 @@ import { WebGLScene } from './webgl-sprites.ts';
 import { GROUND_TILE } from './webgl-layers.ts';
 import { Scene } from './scene.ts';
 import { LIGHT_DAY, spriteKey } from '../core/look.ts';
+import { ABUTMENT, BridgeRails, DECK, FASCIA, PIER_STONE, SHADE, addBridgeTile, bridgeArms } from './bridges.ts';
 
 const K2 = 2 * ZK;
 export const GRASS_COLORS = ['#9dd068', '#95cb62', '#8dc55d', '#86bf58', '#7eb853', '#77b14f'];
@@ -74,6 +76,8 @@ export class Renderer {
     this.game = game;
     this.sprites = new SpriteCache(game.appearance.artFor);
     this.scene = new Scene();
+    this.bridges = new BridgeRails();
+    this.wtileOf = (a, b) => this.wtile(a, b);
     this.frameList = new FrameList();
     const glow = makeGlowSprite(), flame = makeFlameSprite();
     this.backend = new CanvasBackend(glow, flame);
@@ -438,11 +442,12 @@ export class Renderer {
   // The ground changes only with the map, the view rotation and the zoom, yet filling its outlines
   // takes most of a frame on the GPU. So it is drawn into image tiles of GROUND_TILE device pixels,
   // which are copied to the screen: a lower layer (the sides of the map block and the water) and
-  // an upper one (shore banks, land, grid lines, roads, shadows and foundations), with the ripples
-  // and foam drawn live between them. A tile is drawn by day and, once needed, at night (tinted,
-  // without shadows), and the two are blended at dawn and dusk. After a map change only the tiles
-  // around the change are drawn again, in all required lights before either is shown. During a
-  // zoom, unchanged tiles of the zoom before stand in while the new ones are drawn a few a frame.
+  // an upper one (shore banks, bridge piers and decks, land, grid lines, roads, shadows and
+  // foundations), with the ripples and foam drawn live between them. A tile is drawn by day and,
+  // once needed, at night (tinted, without shadows), and the two are blended at dawn and dusk.
+  // After a map change only the tiles around the change are drawn again, in all required lights
+  // before either is shown. During a zoom, unchanged tiles of the zoom before stand in while the
+  // new ones are drawn a few a frame.
   drawGround(r, gpu) {
     const g = this.groundTiles(), prev = g.temp ? null : this.groundPrev, ctx = this.ctx, v = this.v;
     const look = Math.min(1, this.nightMix / NIGHT_FULL), want = [look < 1, look > 0];
@@ -703,6 +708,7 @@ export class Renderer {
       out[1] = this.tileCanvas();
       this.ctx = out[1].getContext('2d');
       this.drawShore(r, 'banks');
+      this.drawBridgeWorks();
       this.drawLand(land);
       if (c.grid) this.drawGrid(r);
       this.drawRoads();
@@ -1150,16 +1156,8 @@ export class Renderer {
       g.roads = true;
       if (list[k + 3]) {
         g.bridges = true;
-        this.roadShape(P(c, 'deckShadow'), k, 0.43, WATER_Z - LAND_Z, 0.14, -0.1);
-        this.roadShape(P(c, 'deck'), k, 0.43, -0.08, 0, 0);
-        const p = P(c, 'rails'), s = K2 * (LAND_Z + 0.07), ra = a - s, rb = b - s, ca = ra + 0.5, cb = rb + 0.5;
-        if (m === 5 || m === 1 || m === 4) {
-          p.moveTo(ca - 0.41, rb); p.lineTo(ca - 0.41, rb + 1);
-          p.moveTo(ca + 0.41, rb); p.lineTo(ca + 0.41, rb + 1);
-        } else if (m === 10 || m === 2 || m === 8) {
-          p.moveTo(ra, cb - 0.41); p.lineTo(ra + 1, cb - 0.41);
-          p.moveTo(ra, cb + 0.41); p.lineTo(ra + 1, cb + 0.41);
-        }
+        const land = bridgeArms(world, rot, N, a, b, this.wtileOf, DIRS)[1];
+        addBridgeTile((name) => P(c, name), a, b, m, land);
       }
       this.roadShape(P(c, 'kerb'), k, 0.42, 0, 0, 0);
       this.roadShape(P(c, 'asphalt'), k, 0.32, 0.001, 0, 0);
@@ -1373,17 +1371,38 @@ export class Renderer {
       ctx.strokeStyle = style;
       for (const c of g.chunks) if (c.vis && c[name]) ctx.stroke(c[name]);
     };
-    if (g.bridges) {
-      this.fillUnion(g, 'deckShadow', `rgba(10,45,70,${(0.25 * (1 - this.nightMix)).toFixed(3)})`);
-      fill('deck', this.tint('#6f6a63', 1));
-    }
+    if (g.bridges) fill('deck', this.tint(DECK, 1));
     fill('kerb', this.tint('#d4cfc5', 1));
     fill('asphalt', this.tint('#596069', 1));
     ctx.lineCap = 'butt';
     stroke('dashes', 0.035, this.tint('#f3e7bf', 1));
     stroke('zebra', 0.045, this.tint('#eeeeea', 1));
-    if (g.bridges) stroke('rails', 0.04, this.tint('#efe9dd', 1));
     ctx.lineCap = 'round';
+  }
+
+  // What lies under a bridge's road (bridges.ts), before the land, so that a bank in front covers
+  // it: the deck's shadow and the shade under its edges on the water, the piers, the deck's
+  // visible sides and the stone abutments at the banks.
+  drawBridgeWorks() {
+    const g = this.staticCacheFor(), ctx = this.ctx;
+    if (!g.bridges) return;
+    this.cullChunks(g);
+    this.setIso(0);
+    const fill = (name, style) => {
+      ctx.fillStyle = style;
+      for (const c of g.chunks) if (c.vis && c[name]) ctx.fill(c[name]);
+    };
+    this.fillUnion(g, 'deckShadow', `rgba(10,45,70,${(0.25 * (1 - this.nightMix)).toFixed(3)})`);
+    this.fillUnion(g, 'bridgeShade', SHADE);
+    this.fillUnion(g, 'pierFoam', `rgba(255,255,255,${(0.4 * (1 - this.nightMix)).toFixed(3)})`);
+    fill('pierRight', this.tint(PIER_STONE, FACE_RIGHT));
+    fill('pierLeft', this.tint(PIER_STONE, FACE_LEFT));
+    fill('pierTop', this.tint(PIER_STONE, FACE_TOP));
+    fill('fasciaRight', this.tint(FASCIA, FACE_RIGHT));
+    fill('fasciaLeft', this.tint(FASCIA, FACE_LEFT));
+    fill('abutmentRight', this.tint(ABUTMENT, FACE_RIGHT));
+    fill('abutmentLeft', this.tint(ABUTMENT, FACE_LEFT));
+    fill('abutmentTop', this.tint(ABUTMENT, FACE_TOP));
   }
 
   // ---- Shadows, foundations, lights ---------------------------------------------
@@ -1527,7 +1546,10 @@ export class Renderer {
 
   drawObjects(r, night) {
     const v = this.v, bucket = pickBucket(this.rasterZoom * this.dpr);
-    if (r) this.scene.emit(this, r, this.frameList);
+    if (r) {
+      this.bridges.sync(this.game.world, this.rot, this.wtileOf, DIRS);
+      this.scene.emit(this, r, this.frameList);
+    }
     this.backend.begin(this.ctx, this.sprites, v, this.w, this.h, bucket, v.T / bucket, night, this.dpr);
   }
 

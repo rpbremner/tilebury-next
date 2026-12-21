@@ -35,8 +35,15 @@ interface SceneView {
   onScreen(a: number, b: number, below: number): boolean;
   bva(b: Building): number;
   bvb(b: Building): number;
+  bridges?: Railings;
 }
 interface Range { a0: number; a1: number; b0: number; b1: number }
+// Bridge railings (bridges.ts): a tile's back railings before the cars on its diagonal, its
+// front railings after them.
+interface Railings {
+  prepare(view: SceneView, r: Range): void;
+  emit(list: FrameList, d: number, front: boolean): void;
+}
 
 // Reuse the storage even when the next town is smaller, without keeping old objects alive.
 class Diagonal {
@@ -81,6 +88,8 @@ export class Scene {
     for (const row of rows) row.nBuildings = row.nCars = row.nParticles = 0;
     appearance?.prepare(N, rot, r);
     game.street?.prepare(N, rot, r);
+    const rails = view.bridges;
+    rails?.prepare(view, r);
 
     let dMin = r.a0 + r.b0, dMax = r.a1 + r.b1;
     for (const bl of world.buildings.values()) {
@@ -136,11 +145,13 @@ export class Scene {
       }
       appearance?.emit(list, d);
       game.street?.emit(list, d);
+      rails?.emit(list, d, false);
       for (let j = 0; j < row.nCars; j++) {
         const c = cars[row.cars[j]], a = rotX(rot, N, c.x, c.y), b = rotY(rot, N, c.x, c.y);
         const look = vehicleLook(c.kind || 'car', c.color, !!c.siren && blink, c.dir);
         list.sprite(viewKey(look, rot), LIGHT_DARK, a - 0.5, b - 0.5, c.z, d, c.alpha);
       }
+      rails?.emit(list, d, true);
       for (let j = 0; j < row.nParticles; j++) {
         const p = parts[row.particles[j]];
         list.effect(PARTICLES[p.kind], rotX(rot, N, p.x, p.y), rotY(rot, N, p.x, p.y), p.z, d, p.a, p.r);

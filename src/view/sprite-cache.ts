@@ -5,6 +5,7 @@ import {
 } from '../core/look.ts';
 import { stockArt } from './appearance.ts';
 import { paintBuildingSprite } from './building-art.ts';
+import { BRIDGE_SPRITE_HEIGHT, ownsBridgeLook, paintBridgeSprite } from './bridges.ts';
 import type { Sprite, SpriteSource } from './frame.ts';
 import { drawRocks, drawTreeCluster, drawVehicle, renderSprite, spriteLayout } from './sprites.js';
 import { farmHeight, paintFarmSprite } from './farms/farm-sprites.ts';
@@ -49,8 +50,8 @@ function spriteHeight(look: number, artFor: typeof stockArt): number {
   switch (lookFamily(look)) {
     case LOOK_BUILDING: return artFor(look).height(look);
     case LOOK_STREET: return streetSpriteHeight(look);
-    case LOOK_ANIMAL:
-    case LOOK_PROP: return farmHeight(look);
+    case LOOK_ANIMAL: return farmHeight(look);
+    case LOOK_PROP: return ownsBridgeLook(look) ? BRIDGE_SPRITE_HEIGHT : farmHeight(look);
     case LOOK_DECO: return 1.05;
     case LOOK_VEHICLE: return 0.4;
     default: throw new RangeError(`no sprite has the look ${look}`);
@@ -70,8 +71,8 @@ export function paintSprite(key: number, B: number, artFor = stockArt): PaintedS
   switch (lookFamily(look)) {
     case LOOK_BUILDING: return paintBuildingSprite(key, B, artFor(look));
     case LOOK_STREET: return paintStreetSprite(key, B);
-    case LOOK_ANIMAL:
-    case LOOK_PROP: return paintFarmSprite(key, B);
+    case LOOK_ANIMAL: return paintFarmSprite(key, B);
+    case LOOK_PROP: return ownsBridgeLook(look) ? paintBridgeSprite(key, B) : paintFarmSprite(key, B);
     case LOOK_DECO:
       return renderSprite(B, size, spriteHeight(look, artFor), isTreeDeco(type) ? (p) => drawTreeCluster(p, type) : (p) => drawRocks(p, type), night, false, type, 0);
     case LOOK_VEHICLE: {
