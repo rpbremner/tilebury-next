@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { assess, outcomes, score, type Option } from '../../bench/balance/choices.ts';
 import { checkpoint, city, decision, month, newsSince, observeCloses, place, type Month } from '../../bench/balance/replay.ts';
-import { at, BUILDABLE, projectsAt } from '../../bench/balance/sites.ts';
+import { at, BUILDABLE, projectName, projectsAt } from '../../bench/balance/sites.ts';
 import { roles, pacing, tradeoffs } from '../../bench/balance/diagnostics.ts';
 import { pathways } from '../../bench/balance/mayors.ts';
 import { board, COLUMNS, exposedHomes, openingBudget, siteMenu } from '../../bench/balance/siting.ts';
@@ -191,6 +191,11 @@ test('the catalog menu offers every buildable type, using the current names and 
   const { x, y } = findSite(t, 4, 4);
   const entries = projectsAt(x, y, 'catalog').filter(p => p.id !== 'wait');
   assert.deepEqual(entries.map(p => p.id), BUILDABLE.map(def => def.key));
+  for (const type of [BT.SHEEP_FARM_2, BT.SHEEP_FARM_3, BT.SHEEP_FARM_4]) {
+    const { key, name } = BUILDINGS[type];
+    assert.equal(projectName(key), name, 'archived projects keep their names');
+    assert.ok(!entries.some(p => p.id === key), 'new runs cannot place Sheep directly');
+  }
   assert.equal(entries.find(p => p.id === 'tower')!.name, BUILDINGS[BT.TOWER].name);
   for (const [i, item] of entries.entries()) {
     const p = t.plan(item.actions[0]);
