@@ -1,4 +1,4 @@
-import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, buildingLock, type BuildingDef } from '../core/catalog.ts';
+import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, SERVICE_SHELVES, buildingLock, type BuildingDef, type BuildProgress } from '../core/catalog.ts';
 import type { Tool } from '../core/config.js';
 import { POINTS, VIEW_REACH, effectNumbers } from '../core/effects.ts';
 import { farmCapacity, foodBalance, jobGap, type Demand, type TownFigures } from '../core/economy.ts';
@@ -26,6 +26,7 @@ function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'foo
 
 export function buildingCard(def: BuildingDef) {
   const group = CATEGORIES.find(g => g.id === (def.kind === 'farm' ? 'farms' : def.group));
+  const shelf = def.shelf && SERVICE_SHELVES.find(s => s.id === def.shelf);
   const capacity = capacityText(def);
   const requirement = def.needsStaff ? 'Needs a road and staff' : group && !def.needsRoad ? 'No road needed' : '';
   const price = fmtMoney(def.cost);
@@ -41,7 +42,8 @@ export function buildingCard(def: BuildingDef) {
     return typeof value === 'number' ? fmtInt(value) : value;
   });
   return {
-    name: def.name, category: group?.name, facts: [capacity, requirement].filter(Boolean).join(' \u00b7 '),
+    name: def.name, category: group?.name, menu: shelf ? `${group!.name} \u203a ${shelf.name}` : group?.name,
+    facts: [capacity, requirement].filter(Boolean).join(' \u00b7 '),
     size: `${def.size}\u00d7${def.size}`,
     pollution: group ? `Pollution output: ${output}` : '',
     does: def.kind === 'farm' ? `${fill(def.does)} ${farmForecast(def)}` : fill(def.does),
@@ -87,8 +89,8 @@ export function placementHint(plan: Plan, world: World, figures?: Pick<TownFigur
 }
 
 // If nothing can be picked, the first tool still supplies the thumbnail and card.
-export function menuChoice(tools: readonly Tool[], last: string | undefined, allUnlocked: boolean) {
-  const available = (t: Tool) => !buildingLock(t.building, allUnlocked);
+export function menuChoice(tools: readonly Tool[], last: string | undefined, town: BuildProgress) {
+  const available = (t: Tool) => !buildingLock(t.building, town);
   return tools.find(t => t.id === last && available(t)) ?? tools.find(available) ?? tools[0];
 }
 

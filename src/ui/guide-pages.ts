@@ -158,9 +158,10 @@ export function guidePages(ui: UI, options: GuideOptions) {
   function chapterHtml(c: Chapter) {
     const grid = grouped(c.entries, e => e.group ?? '', e => {
       const key = keyOf({ category: c.id, entry: e.id });
+      const caption = e.name === e.status ? e.how : e.status ?? e.sub;
       return `<button type="button" class="guide-card" data-go="${h(key)}"${state(e)}>${art(e.art)}` +
         `<span class="guide-card-name">${h(e.name)}</span>` +
-        `<span class="guide-card-sub">${h(e.status ?? e.sub ?? '')}</span></button>`;
+        `<span class="guide-card-sub">${h(caption ?? '')}</span></button>`;
     }, 'guide-grid');
     const next = c.id === 'songs' && c.entries.find(e => e.state === 'next');
     const progress = ['goods', 'songs', 'outcomes'].includes(c.id) ? `<b>${h(c.count)}.</b> ` : '';
@@ -173,7 +174,7 @@ export function guidePages(ui: UI, options: GuideOptions) {
 
   function entryHtml(e: Entry) {
     const tone = e.state === 'next' ? 'accent' : e.state === 'locked' ? 'ok' : e.state ? '' : 'good';
-    const badge = e.status ? `<div class="guide-badges"><span class="guide-badge" data-tone="${tone}">${h(e.status)}</span></div>` : '';
+    const badge = e.status && e.name !== e.status ? `<div class="guide-badges"><span class="guide-badge" data-tone="${tone}">${h(e.status)}</span></div>` : '';
     const rows = e.facts?.map(([name, value, style]) => {
       const text = style === 'key' ? `<kbd>${h(value)}</kbd>` : style
         ? `<span class="chip ${style}">${h(value)}</span>` : h(value);

@@ -11,7 +11,7 @@ import {
 import { LABOR_SHARE } from '../core/economy.ts';
 import { BASE_HAPPINESS, POINTS, VIEW_REACH } from '../core/effects.ts';
 import { assessHouse, type HouseCheck, type HouseProgress } from '../core/houses.ts';
-import { NEWS_LIMIT } from '../core/news.ts';
+import { NEWS_LIMIT, headline, type StreetStory } from '../core/news.ts';
 import type { Building, Town } from '../core/town.ts';
 import { TRADE_ITEMS, offers } from '../core/trade-items.ts';
 import { fmtInt, fmtMoney } from '../core/util.js';
@@ -20,7 +20,7 @@ import { buildingCard, landscapeHint } from './build-info.ts';
 import {
   CITY_STATISTICS, DATA_VIEW_TEXT, EFFECTS, ENCYCLOPEDIA_CATEGORIES, ENCYCLOPEDIA_GROUPS as groups,
   ENCYCLOPEDIA_LABELS as label, ENCYCLOPEDIA_STATUS as status, FARM_STAGES, HOUSE_LEVEL_TEXT,
-  HOW_TO_GET, NATURE_SOURCES, NOUNS, OUTCOME_TEXT, SHEEP_SOURCE, counted, fillGuide,
+  HOW_TO_GET, NATURE_SOURCES, NOUNS, OUTCOME_TEXT, REACTION_TEXT, SHEEP_SOURCE, counted, fillGuide,
   type EffectKey, type EncyclopediaCategory, type EncyclopediaCategoryId, type GuideArt,
   type GuideFacts, type GuideLink,
 } from './guide-copy.ts';
@@ -69,6 +69,26 @@ export interface CatalogOptions {
   reactions?: (town: Town) => readonly GuideReaction[];
   overlayEnds?: Readonly<Record<string, readonly string[]>>;
   toolCostText?: (tool: Tool) => string;
+}
+
+export function streetReactions(town: Town): GuideReaction[] {
+  const { blocks, riot } = town.street;
+  function entry(kind: StreetStory['kind'], recorded: boolean, name: string, art: GuideArt, how: string): GuideReaction {
+    const seen = recorded || town.news.items.some(item => item.kind === kind);
+    return {
+      id: kind, seen, how,
+      name: seen ? name : REACTION_TEXT.notSeenName,
+      art: seen ? art : { icon: 'help' },
+      text: seen ? headline({ kind }, town.name) : REACTION_TEXT.notSeenText,
+    };
+  }
+  const smoke = `Occupied homes in a working ${BUILDINGS[BT.FACTORY].name}\u2019s smoke`;
+  return [
+    entry('complaints', blocks.some(b => !!b.complaints), 'Smoke Complaints Window', { building: 'office' },
+      `${smoke} \u00b7 Working ${BUILDINGS[BT.OFFICE].name} on the same roads`),
+    entry('lofts', blocks.some(b => !!b.firstLoft), 'Smokestack Lofts', { icon: 'home' }, smoke),
+    entry('riot', riot, 'Riots', { icon: 'people' }, `${CITY_STATISTICS.residents.happiness} < 10%`),
+  ];
 }
 
 const list = new Intl.ListFormat('en-US');
@@ -158,16 +178,18 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
     const farm = def.kind === 'farm', ruins = def.kind === 'ruins';
     const name = farm ? card.name.replace(`${FARM_SIZES[def.size as keyof typeof FARM_SIZES]} `, '') : card.name;
     const group = farm ? facts.farmsMenu : card.category ?? groups.buildings.notBuilt;
-    // Unlimited funds aren't an unlock grant.
-    const lock = tool && buildingLock(type, false);
+    const lock = tool && buildingLock(type, town);
     const info: Fact[] = [];
-    if (tool) info.push([label.menu, card.category!]);
+    if (tool) info.push([label.menu, card.menu!]);
+    if (tool && !lock && def.unlock && (!town.allUnlocked || def.kind === 'art')) info.push([label.toReach, def.unlock]);
     if (tool?.key) info.push([label.key, tool.key, 'key']);
     if (farm) info.push(...sizes);
     else if (!ruins) info.push([label.size, card.size]);
     if (tool && !farm) info.push([label.price, card.price]);
     if (tool) info.push([label.upkeep, card.upkeep]);
     const links: GuideLink[] = [];
+    if (def.unlock) links.push({ stats: 'population' });
+    if (def.kind === 'art') links.push({ topic: 'happiness' });
     if (type === BT.HOUSE) links.push({ topic: 'homes' }, { category: 'levels' });
     if (farm) links.push({ topic: 'farms' }, { category: 'levels' });
     if (farm && def.focus === 'sheep') links.push({ category: 'goods' }, { category: 'outcomes' });
@@ -271,7 +293,7 @@ function levelPages(budget: boolean) {
 }
 
 function goodsPages(town: Town, found: Set<string>): Entry[] {
-  const reached = POP_MILESTONES[town.milestone - 1] ?? 0;
+  const reached = town.reached;
   return TRADE_ITEMS.filter(item => !item.retired || found.has(item.id)).map(item => {
     const { id, name, partnerType } = item;
     const partner = BUILDINGS[partnerType], from = partner.name, known = found.has(id);
@@ -338,20 +360,24 @@ function effectPages(facts: GuideFacts, reactions: readonly GuideReaction[]) {
 
 export function encyclopedia(town: Town, music: Pick<Music, 'lock'>, facts: GuideFacts, options: CatalogOptions = {}): Chapter[] {
   const records = cityRecords(town);
+  const reactions = options.reactions?.(town) ?? [];
   const pages: Record<EncyclopediaCategoryId, Entry[]> = {
     ...buildingPages(town, facts, records.outcomes),
     tools: toolPages(facts, options), levels: levelPages(town.mode === 'budget'),
     goods: goodsPages(town, records.goods), songs: songPages(music),
-    effects: effectPages(facts, options.reactions?.(town) ?? []),
+    effects: effectPages(facts, reactions),
   };
   return ENCYCLOPEDIA_CATEGORIES.map(category => {
-    const entries = pages[category.id], total = fmtInt(entries.length);
+    const entries = pages[category.id], street = category.id === 'effects' && reactions.length > 0;
+    const total = fmtInt(street ? EFFECTS.length : entries.length);
     const count = fillGuide(category.count, {
       ...facts, count: total, total, found: fmtInt(records.goods.size), seen: fmtInt(records.outcomes.size),
       unlocked: fmtInt(pages.songs.filter(s => !s.state).length),
     });
     const local = category.id === 'goods' || category.id === 'outcomes';
     const intro = fillGuide(category.intro, facts) + (local ? ' Counts reflect this city’s buildings, barns and recent news.' : '');
+    if (street) return { ...category, entries, title: `${category.title} \u00b7 ${groups.effects.reactions}`,
+      count: `${count} \u00b7 ${fmtInt(reactions.length)} ${groups.effects.reactions}`, intro: `${intro} ${REACTION_TEXT.none}` };
     return { ...category, entries, count, intro };
   });
 }

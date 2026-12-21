@@ -18,7 +18,7 @@ export interface Receipt extends Drag { cost: number; afterMonth?: number }
 
 export function projectLock(town: Town, project: Project) {
   for (const action of project.actions) {
-    const lock = buildingLock(TOOL_BY_ID[action.tool].building, town.allUnlocked);
+    const lock = buildingLock(TOOL_BY_ID[action.tool].building, town);
     if (lock) return lock;
   }
   return '';

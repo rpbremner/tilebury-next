@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BT, BUILDINGS } from '../../src/core/config.js';
+import { BT, BUILDINGS, POP_MILESTONES } from '../../src/core/config.js';
 import { buildingLook, lookFacing, lookFamily, lookLevel, lookStage, lookType, lookVariant } from '../../src/core/look.ts';
 import { Town, type Building } from '../../src/core/town.ts';
 import { BuildingAppearance } from '../../src/view/appearance.ts';
@@ -32,6 +32,7 @@ const facade: BuildingTreatment = {
 test('District Row: the real tools, ghosts, placed models and reopened town agree on the site', () => {
   const town = new Town();
   town.newCity({ name: 'District Row', size: 'small', style: 'island', relief: 'flat', mode: 'budget', seed: 243, year: 2031 });
+  town.milestone = POP_MILESTONES.indexOf(2500) + 1; // Shipyard
   const { appearance } = setup(town), w = town.world;
   assert.ok(use(town, 'road', 13, 22, 30, 22));
   assert.ok(use(town, 'trees', 14, 18, 17, 21));
