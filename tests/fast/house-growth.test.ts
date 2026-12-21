@@ -200,20 +200,21 @@ test('v2-v4 Houses start at level 1; only a saved qualifying streak can finish o
   const { town, ledger, west } = street();
   run(town, ledger, SIM_STEP, 1, () => town.sim.tick === 6 * TICKS_PER_MONTH - 1);
   const saved = town.toSave();
-  for (const v of [2, 3, 4, SAVE_VERSION]) {
+  for (const v of [2, 3, 4, 5, SAVE_VERSION]) {
     const input = structuredClone(saved);
     if (v < 5) for (const b of input.world.buildings) delete b.house;
-    const old = { ...input, v, news: v === 2 ? { next: 1, items: [] } : input.news };
+    const { street, culture, ...beforeV6 } = input;
+    const old = { ...(v < 6 ? beforeV6 : input), v, news: v === 2 ? { next: 1, items: [] } : input.news };
     const copy = new Town({ settings: town.settings });
     copy.fromSave(old);
     const loaded = copy.toSave();
     assert.deepEqual(loaded, checkSave(old).saved);
     assert.deepEqual([loaded.tick, loaded.funds, loaded.rng], [saved.tick, saved.funds, saved.rng]);
     const home = copy.world.buildings.get(west.id);
-    assert.deepEqual(home.house, v === 5 ? may.building.house : NEW_HOUSE);
+    assert.deepEqual(home.house, v >= 5 ? may.building.house : NEW_HOUSE);
     const book = new Ledger(copy);
     copy.sim.step();
-    assert.deepEqual(home.house, v === 5 ? june.west.building.house : { ...NEW_HOUSE, goodMonths: 1 });
+    assert.deepEqual(home.house, v >= 5 ? june.west.building.house : { ...NEW_HOUSE, goodMonths: 1 });
     const settled = copy.toSave();
     copy.endMonth(999);
     assert.deepEqual(copy.toSave(), settled);
@@ -242,6 +243,7 @@ test('invalid or out-of-time progress cannot replace the town or attach to a non
   const other = structuredClone(saved);
   other.world.buildings.find(b => b.type === BT.SHOP)!.house = NEW_HOUSE;
   assert.throws(() => town.fromSave(other), { kind: 'damaged' });
-  assert.throws(() => town.fromSave({ ...saved, v: 4 }), { kind: 'damaged' });
+  const { street: history, culture, ...beforeV6 } = saved;
+  assert.throws(() => town.fromSave({ ...beforeV6, v: 4 }), { kind: 'damaged' });
   assert.deepEqual(town.toSave(), saved);
 });

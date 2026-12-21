@@ -3,7 +3,8 @@
    Saves restart at version 2, with no reader for version 1 (Rob, December 17, 2026). Kept: the
    calendar, the money and the game clock; the map; every building with its ID, occupants,
    happiness and crime, and any fire with the damage it has done; burning trees; the random
-   streams; House levels and streaks; farm growth and receipts; and the news log. Not kept, because they are rebuilt or
+   streams; House levels and streaks; farm growth and receipts; street history, Culture and the
+   news log. Not kept, because they are rebuilt or
    start afresh: vehicles, flocks, particles, maps and trips, the undo history and this session's clock.
 
    A save is checked whole before any of it is used. One from a newer version, or one that fails a
@@ -21,9 +22,10 @@ import type { HouseState } from './houses.ts';
 import { LEANS, TRADE_ITEMS } from './trade-items.ts';
 import { NEWS_LIMIT, type NewsItem, type NewsLog, type Story } from './news.ts';
 import { TownRng, type RandomState } from './rng.ts';
+import { inFootprint, newStreet, type District, type StreetState, type Tenant } from './street.ts';
 import type { Mode } from './town.ts';
 
-export const SAVE_VERSION = 5; // v3: typed news. v4: farms. v5: House levels and consecutive months.
+export const SAVE_VERSION = 6; // v3: typed news. v4: farms. v5: Houses. v6: street history and Culture.
 
 // A building as saved. fire and burn appear only while it burns.
 export interface SavedBuilding {
@@ -78,6 +80,8 @@ export interface SavedTown {
   world: SavedWorld;
   fires: SavedFires;
   news: NewsLog;
+  street: StreetState;
+  culture: number;
   camera?: unknown;    // the shell's, not the town's
 }
 
@@ -100,6 +104,7 @@ export interface CheckedSave {
 }
 
 const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'tick', 'simAcc', 'variantSalt', 'rng', 'world', 'fires', 'news', 'camera'];
+const V6_KEYS = [...TOWN_KEYS, 'culture', 'street'];
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
 const HOUSE_KEYS = [...BUILDING_KEYS, 'house'];
@@ -109,6 +114,7 @@ const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', '
 // Bounds on disk, not the current balance rules. Widen with a version upgrade.
 const V4_BARN = { maxWait: 2, firstResult: 3, lastResult: 6 } as const;
 const V5_HOUSE = { earliest: { 1: 0, 2: 6, 3: 18 }, decline: 12 } as const;
+const V6_STREET = { complaints: 7, duration: 10, lofts: 13 } as const;
 const RANDOM_KEYS = ['occupancy', 'traffic', 'fire', 'events', 'trees'];
 const NEWS_KEYS = ['id', 'month', 'year', 'x', 'y'];
 
@@ -139,7 +145,7 @@ export function checkSave(d: unknown): CheckedSave {
   need(int(d.v), 'no version');
   if (d.v > SAVE_VERSION) throw new SaveError('newer', `Saved by a newer version of the game (version ${d.v})`);
   if (d.v < 2) throw new SaveError('older', `Saved by an older version of the game (version ${d.v})`);
-  only(d, TOWN_KEYS, 'the town');
+  only(d, d.v >= 6 ? V6_KEYS : TOWN_KEYS, 'the town');
   need(typeof d.name === 'string', 'name');
   need(d.mode === 'sandbox' || d.mode === 'budget', 'mode');
   need(finite(d.funds) && (d.mode === 'budget' || d.funds === 0), 'funds');
@@ -159,9 +165,72 @@ export function checkSave(d: unknown): CheckedSave {
   try { rng = new TownRng(world.seed, d.rng as unknown as RandomState); } catch { throw new SaveError('damaged', 'Damaged save: random streams'); }
   checkFires(d.fires, world);
   const news = readNews(d.news, world, d.v, now);
+  // Older saves never earned Culture. Don't infer time in smoke from the city's age.
+  const culture = d.v >= 6 ? d.culture : 0;
+  need(int(culture) && Number.isSafeInteger(culture) && culture >= 0 &&
+    culture <= world.n * world.n * Math.max(0, now.closed - V6_STREET.lofts), 'Culture');
+  const street = d.v >= 6 ? readStreet(d.street, world, now.closed, d.tick) : newStreet();
   // Restoring a pre-v5 House initializes it at level 1. Return that upgrade in both views.
   const savedWorld = d.v < 5 ? world.serialize() : d.world;
-  return { saved: { ...d, v: SAVE_VERSION, news, world: savedWorld } as SavedTown, world, rng };
+  return { saved: { ...d, v: SAVE_VERSION, news, culture, street, world: savedWorld } as SavedTown, world, rng };
+}
+
+// Read the history of real building IDs, not the transient cast or the paths.
+// A road can be cut, a loft empty, or an office gone since the last close.
+function readStreet(o: unknown, world: World, closed: number, tick: number): StreetState {
+  need(isFields(o), 'street history');
+  only(o, ['riot', 'blocks'], 'street history');
+  need(typeof o.riot === 'boolean' && (!o.riot || tick > 0) && Array.isArray(o.blocks), 'street conditions');
+  const blocks: District[] = [], factories = new Set<number>(), adopted = new Set<number>(), counters = new Set<number>();
+  for (const row of o.blocks as unknown[]) {
+    need(isFields(row), 'factory district');
+    only(row, ['factoryId', 'homes', 'complaints', 'firstLoft'], 'factory district');
+    const { factoryId, homes, complaints, firstLoft } = row;
+    need(int(factoryId) && !factories.has(factoryId) && Array.isArray(homes), 'factory district');
+    const factory = world.buildings.get(factoryId);
+    need(factory?.type === BT.FACTORY, 'street factory');
+    factories.add(factoryId);
+    const block: District = { factoryId, homes: [] };
+    if (complaints !== undefined) {
+      need(isFields(complaints), 'complaints');
+      only(complaints, ['officeId', 'opened'], 'complaints');
+      const { officeId, opened } = complaints;
+      need(int(officeId) && officeId > 0 && officeId < world.nextId &&
+        (!world.buildings.has(officeId) || world.buildings.get(officeId).type === BT.OFFICE), 'complaints office');
+      need(int(opened) && opened >= V6_STREET.complaints && opened <= closed, 'complaints date');
+      if (opened + V6_STREET.duration > closed) {
+        need(!counters.has(officeId), 'duplicate counter');
+        counters.add(officeId);
+      }
+      block.complaints = { officeId, opened };
+    }
+    if (firstLoft !== undefined) {
+      need(int(firstLoft) && firstLoft >= V6_STREET.lofts && firstLoft <= closed, 'first loft');
+      block.firstLoft = firstLoft;
+    }
+    const seen = new Set<number>();
+    for (const h of homes as unknown[]) {
+      need(isFields(h), 'street home');
+      only(h, ['homeId', 'since', 'moved'], 'street home');
+      const { homeId, since, moved } = h;
+      need(int(homeId) && !seen.has(homeId), 'street home ID');
+      const home = world.buildings.get(homeId);
+      need(home && BUILDINGS[home.type].kind === 'res' && inFootprint(factory, home), 'home outside the district');
+      need(int(since) && since >= 1 && since <= closed, 'exposure date');
+      const tenant: Tenant = { homeId, since };
+      if (moved !== undefined) {
+        need(int(moved) && block.firstLoft && moved >= block.firstLoft && moved >= since + V6_STREET.lofts - 1 && moved <= closed, 'move-in date');
+        need(!adopted.has(homeId), 'duplicate loft');
+        adopted.add(homeId);
+        tenant.moved = moved;
+      }
+      block.homes.push(tenant);
+      seen.add(homeId);
+    }
+    need(block.homes.length || block.firstLoft || block.complaints, 'empty district');
+    blocks.push(block);
+  }
+  return { riot: o.riot, blocks };
 }
 
 function checkWorld(o: unknown, version: number, now: Calendar): World {
@@ -328,6 +397,16 @@ function readNews(o: unknown, world: World, version: number, now: Calendar): New
         story = { kind, residents: it.residents };
         break;
       case 'debt': story = { kind }; break;
+      case 'complaints': case 'lofts': case 'riot': {
+        need(version >= 6 && int(it.siteId) && int(it.x) && int(it.y), 'street news site');
+        const ago = (now.year - it.year) * 12 + now.month - it.month;
+        need(ago >= 0 && ago <= now.closed, 'street news date');
+        const b = world.buildings.get(it.siteId);
+        if (b) need(b.x === it.x && b.y === it.y &&
+          (kind === 'complaints' ? b.type === BT.OFFICE : BUILDINGS[b.type].kind === 'res'), 'street news identity');
+        story = { kind };
+        break;
+      }
       case 'trade': {
         need(version >= 4 && int(it.siteId) && int(it.x) && int(it.y), 'trade news site');
         const r = it.receipt;

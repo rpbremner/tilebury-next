@@ -177,7 +177,7 @@ test('a version 4 barn and headline keep their original partner and lean after c
   try {
     Object.assign(item, { partnerType: BT.HOUSE, lean: 'space' });
     town.fromSave(v4);
-    assert.deepEqual(town.toSave(), { ...v4, v: SAVE_VERSION });
+    assert.deepEqual(town.toSave(), { ...v4, v: SAVE_VERSION, culture: 0, street: { riot: false, blocks: [] } });
     assert.match(headline(town.news.items[0], city.name), /Shop for Secondhand Fiddle/);
   } finally {
     Object.assign(item, original);
@@ -193,7 +193,7 @@ test('a House and a sheep trade settle together before the first listener can sa
   const house = town.world.buildingAt(x + 1, y + 1);
   assert.notEqual(house.comp, plot().comp);
   to(FIRST);
-  const old = town.toSave(), copy = new Town({ settings: town.settings });
+  const { street, culture, ...old } = town.toSave(), copy = new Town({ settings: town.settings });
   for (const b of old.world.buildings) delete b.house;
   copy.fromSave({ ...old, v: 4 });
   assert.deepEqual(copy.world.buildings.get(farm.id).farm, savedFarm);
@@ -222,9 +222,10 @@ test('pre-farm saves upgrade in place; damaged barns and contradictory news are 
   copy.newCity(city);
   assert.ok(use(copy, 'shop', shop.x, shop.y));
   const original = copy.toSave();
+  const { street, culture, ...beforeV6 } = original;
   for (const v of [2, 3]) {
     const news = v === 2 ? { items: [], next: 1 } : original.news;
-    copy.fromSave({ ...original, v, news });
+    copy.fromSave({ ...beforeV6, v, news });
     assert.deepEqual(copy.toSave(), original);
   }
   to(FIRST);
@@ -243,7 +244,8 @@ test('pre-farm saves upgrade in place; damaged barns and contradictory news are 
     Object.assign(bad.world.buildings[0], change);
     assert.throws(() => copy.fromSave(bad), { kind: 'damaged' });
   }
-  assert.throws(() => copy.fromSave({ ...good, v: 3 }), { kind: 'damaged' });
+  const { street: history, culture: earned, ...legacy } = good;
+  assert.throws(() => copy.fromSave({ ...legacy, v: 3 }), { kind: 'damaged' });
   assert.deepEqual(copy.toSave(), original);
   copy.fromSave(good);
   assert.deepEqual(copy.toSave(), good);

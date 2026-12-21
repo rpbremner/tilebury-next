@@ -70,7 +70,8 @@ test('every fire is news even when alarms are throttled; old reports survive the
 test('version 2 news upgrades without guessing site IDs; the recent history keeps counting across reloads', () => {
   const { town } = budgetTown();
   const legacy = { id: 9, year: town.year, month: 0, text: 'Old news', x: 0, y: 0 };
-  const old = { ...town.toSave(), v: 2, news: { next: 10, items: [legacy] } };
+  const { street, culture, ...beforeV6 } = town.toSave();
+  const old = { ...beforeV6, v: 2, news: { next: 10, items: [legacy] } };
   town.fromSave(old);
   assert.deepEqual(town.news, { next: 10, readThrough: 0, items: [{ ...legacy, kind: 'note' }] });
   town.news.readThrough = 9;
