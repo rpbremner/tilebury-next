@@ -14,8 +14,12 @@
    Woodland Park (4x4): dense mixed woods round a pond, a looping dirt trail from a trailhead with
    a map board, a lamp and a bench, a timber picnic shelter, rocks and reeds. Open: hikers and a dog
    walker. Busy: picnickers and families. Closed: no one. Event: the forest edge trimmed into a
-   topiary sawtooth factory, chimney and all, with the gardener still at it. */
+   topiary sawtooth factory, chimney and all, with the gardener still at it.
+
+   Each lot's ground reaches a little past its edges (PARK_JOIN, as the Park's lawn does), so that
+   neighboring parks meet with no strip of grass between them. */
 import { hash01, hashInt } from '../../core/util.js';
+import { PARK_JOIN } from '../sprites.js';
 import { defineDistrict, type Stage } from './art.ts';
 import {
   allSides, bench, block, clearOf, ctx, figure, floodMast, glowAt, groundPoly, lampPost, lines, lot, people, scatter, shrub,
@@ -41,6 +45,8 @@ function roundRect(cx: number, cy: number, hx: number, hy: number, rr: number, k
 
 function townPlaza(m: DistrictModel, v: number, st: Stage): void {
   const brick = v === 0, takeover = st.event;
+  // The paving runs to the lot's edges and a little past, as the parks' lawns do, so that the
+  // square meets a neighboring park without a strip of grass between.
   lot(m, brick ? '#c98f6c' : '#cfcbc2', (p) => {
     // Paving: a border band, then courses or a compass inlay.
     p.flat(0.1, 0.1, 0.004, 1.8, 1.8, p.col(brick ? '#d19a78' : '#d8d4cb'));
@@ -60,7 +66,7 @@ function townPlaza(m: DistrictModel, v: number, st: Stage): void {
           1 + Math.cos(a - 0.2) * 0.3, 1 + Math.sin(a - 0.2) * 0.3], 0.005, p.col(k % 2 ? '#bdb6a9' : '#a9a398'));
       }
     }
-  });
+  }, -PARK_JOIN);
   // Corner planters: trees at the back, flowers at the front.
   for (const [px, py, trees] of [[0.12, 0.12, true], [1.6, 0.12, true], [0.12, 1.6, false], [1.6, 1.6, false]] as const) {
     m.solid(px, py, 0, 0.28, 0.28, 0.08, '#b9b1a1', { top: '#6c9d4f' });
@@ -197,7 +203,7 @@ function sportsField(m: DistrictModel, v: number, st: Stage): void {
       for (let k = 0; k <= 16; k++) { const a = -Math.PI / 2 + (k / 16) * Math.PI / 2; arc.push(home[0] + Math.cos(a) * 2.28, home[1] + Math.sin(a) * 2.28, 0.006); }
       p.strokePoly(arc, p.col('#e8c547'), Math.max(0.8, p.B * 0.012), false);
     }
-  });
+  }, -PARK_JOIN);
   if (soccer) {
     goal(m, 0.62, 1.42, -0.08);
     goal(m, 2.38, 1.42, 0.08);
@@ -301,7 +307,7 @@ function woodlandPark(m: DistrictModel, v: number, st: Stage): void {
     p.disc(POND.x, POND.y, 0.0055, POND.r + 0.05, p.col('#7f9a5a'));
     p.disc(POND.x, POND.y, 0.006, POND.r, p.night ? p.col('#2f5f7a') : p.col('#5fa9c4'));
     p.disc(POND.x - 0.12, POND.y - 0.1, 0.0065, POND.r * 0.4, p.rgba('#ffffff', p.night ? 0.05 : 0.2));
-  }, 0.02);
+  }, -PARK_JOIN);
   // The trailhead: a map board, a lamp, a bench.
   m.add(2.18, 3.58, 0, 2.48, 3.66, 0.32, (p) => {
     for (const sx of [2.22, 2.44]) p.line(sx, 3.62, 0, sx, 3.62, 0.28, p.col('#6b4a2f'), Math.max(1, p.B * 0.012));

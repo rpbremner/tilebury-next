@@ -1,5 +1,5 @@
 // Visit the visible town back to front, without looking up images or drawing on a canvas.
-import { HEIGHT_STEP, LAND_Z } from '../core/config.js';
+import { BT, HEIGHT_STEP, LAND_Z } from '../core/config.js';
 import { LIGHT_DARK, LIGHT_LIT, buildingLook, decoLook, vehicleLook, viewKey } from '../core/look.ts';
 import type { Building } from '../core/town.ts';
 import { rotRectX, rotRectY, rotX, rotY } from '../core/util.js';
@@ -59,7 +59,8 @@ function building(
   list: FrameList, bl: Building, a: number, b: number, d: number,
   rot: number, clock: number, appearance?: BuildingAppearance,
 ): void {
-  const key = viewKey(appearance?.frameLook(bl) ?? buildingLook(bl), rot), light = bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
+  const key = viewKey(appearance?.frameLook(bl) ?? buildingLook(bl), rot);
+  const light = appearance ? appearance.frameLight(bl) : bl.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
   const z = LAND_Z + bl.base * HEIGHT_STEP;
   const scaleY = appearance?.scaleY(bl) ?? growth(clock - bl.born);
   if (bl.size === 1) {
@@ -128,12 +129,16 @@ export class Scene {
       const aLo = Math.max(r.a0, d - r.b1), aHi = Math.min(r.a1, d - r.b0);
       for (let a = aLo; a <= aHi; a++) {
         const b = d - a, i = view.wtile(a, b), id = world.bld[i];
+        // A building hides what was on its lot, except the wild trees a Park keeps: they stand
+        // on its lawn, which leaves them room (sprites.js modelPark).
+        let open = !id;
         if (id) {
           const bl = world.buildings.get(id)!;
           if (bl.size === 1 && view.onScreen(a, b, MAX_BUILDING_HEIGHT * v.zk + v.T)) building(list, bl, a, b, d, rot, clock, appearance);
+          open = bl.type === BT.PARK;
         }
         const dv = world.deco[i];
-        if (dv && !id && view.onScreen(a, b, v.T)) {
+        if (dv && open && view.onScreen(a, b, v.T)) {
           const z = LAND_Z + HEIGHT_STEP * (view.vh(a, b) + view.vh(a + 1, b) + view.vh(a + 1, b + 1) + view.vh(a, b + 1)) / 4;
           list.sprite(viewKey(decoLook(dv), 0), LIGHT_DARK, a, b, z, d, 1);
         }

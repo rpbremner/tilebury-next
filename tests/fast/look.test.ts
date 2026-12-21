@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { BT, BUILDINGS, CAR_COLOR_COUNT, DECO_ROCK_MAX, DECO_ROCK_MIN, DECO_TREE_MAX, DECO_TREE_MIN } from '../../src/core/config.js';
 import { mulberry32, rotX, rotY } from '../../src/core/util.js';
 import {
-  LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, LOOK_DECO, VEHICLE_KINDS, buildingLook, decoLook,
+  LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, LOOK_DECO, LOOK_VEHICLE, VEHICLE_KINDS, buildingLook, decoLook,
   lookFacing, lookFamily, lookLevel, lookShape, lookSize, lookStage, lookType, lookVariant, makeLook, spriteKey,
   spriteLight, spriteLook, vehicleLook, viewKey, viewSprite,
 } from '../../src/core/look.ts';
@@ -59,7 +59,15 @@ test('a look out of range is refused', () => {
   for (const bad of [-1, 4, 0.5]) assert.throws(() => viewKey(look, bad), RangeError, `rotation ${bad}`);
   for (const bad of [-1, 3, 0.5]) assert.throws(() => spriteKey(look, 0, bad), RangeError, `light ${bad}`);
   for (const bad of [0, 2 ** 23 - 1, 2 ** 26, look + 0.5]) assert.throws(() => viewKey(bad, 0), RangeError, `look ${bad}`);
-  assert.throws(() => vehicleLook('bus', 0, false, 0), RangeError);
+  assert.throws(() => vehicleLook('tram', 0, false, 0), RangeError);
+});
+
+test('vehicle kinds keep their types: the bus, ambulance and freight truck come after the first three', () => {
+  assert.deepEqual(VEHICLE_KINDS, ['car', 'police', 'fire', 'bus', 'ambulance', 'freight']);
+  VEHICLE_KINDS.forEach((kind, type) => {
+    const look = vehicleLook(kind, 3, true, 2);
+    assert.deepEqual(fields(look), [LOOK_VEHICLE, type, 3, 1, 1, 1, 2], kind);
+  });
 });
 
 test('an object with facing f, seen with rotation r, is drawn as one with facing 0 seen with rotation f + r', () => {

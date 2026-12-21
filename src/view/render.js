@@ -13,7 +13,7 @@ import { clamp, convexHull, hash01, hexRgb, mixRgb, mulberry32, pointInPoly, rgb
 import { BASE_Z, BT, BUILDINGS, HEIGHT_STEP, LAND_Z, MAX_HEIGHT, SEABED_Z, TERRAIN, WATER_Z, ZK, isTreeDeco } from '../core/config.js';
 import { DIRS } from '../core/world.js';
 import { footprintRange, groundZ, surfaceZ } from '../core/terrain.js';
-import { FACE_LEFT, FACE_RIGHT, FACE_TOP, NIGHT_MIX, NIGHT_RGB, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
+import { FACE_LEFT, FACE_RIGHT, FACE_TOP, NIGHT_MIX, NIGHT_RGB, PARK_LAWN, makeCanvas, makeFireIcon, makeFlameSprite, makeGlowSprite, makeNoRoadIcon } from './sprites.js';
 import { SpriteCache, pickBucket } from './sprite-cache.ts';
 import { MAX_BUILDING_HEIGHT } from './building-geometry.ts';
 import { CanvasBackend, FrameList, GLOW } from './frame.ts';
@@ -40,6 +40,15 @@ const WALL_COLORS = {
   sand: ['#dac68e', '#bea875'],
 };
 const FOUNDATION_COLOR = '#a49a8d';
+// The ground under each kind of park lot, as its art paints it: the name of its outline in the
+// cached ground and its colour (see drawParkGrounds).
+const PARK_GROUNDS = {
+  [BT.PARK]: ['parkLawn', PARK_LAWN],
+  [BT.SPORTS_FIELD]: ['fieldLawn', '#7cc768'],
+  [BT.WOODLAND_PARK]: ['woodsFloor', '#6fa856'],
+  [BT.TOWN_PLAZA]: ['plazaPaving', '#cfcbc2'],
+};
+const PARK_GROUND_LIST = Object.values(PARK_GROUNDS);
 // Tiles a rectangle tool changes, by tool ('build' for any building).
 const PREVIEW_COLORS = {
   bulldoze: 'rgba(235,80,60,0.38)',
@@ -710,6 +719,7 @@ export class Renderer {
       this.drawShore(r, 'banks');
       this.drawBridgeWorks();
       this.drawLand(land);
+      this.drawParkGrounds();
       if (c.grid) this.drawGrid(r);
       this.drawRoads();
       if (!k) this.drawShadows(r, 0);
@@ -1198,7 +1208,7 @@ export class Renderer {
     return g;
   }
 
-  // Shadows and the two visible sides of foundations on sloping ground.
+  // Shadows, the ground under park lots and the two visible sides of foundations on sloping ground.
   addBuildingPaths(g, buildings) {
     const gz = (a, b) => K2 * (LAND_Z + this.vh(a, b) * HEIGHT_STEP);
     for (const bl of buildings) {
@@ -1209,6 +1219,21 @@ export class Renderer {
         p.moveTo(va + hull[0][0] - top, vb + hull[0][1] - top);
         for (let i = 1; i < hull.length; i++) p.lineTo(va + hull[i][0] - top, vb + hull[i][1] - top);
         p.closePath();
+      }
+      // A park's lawn (or paving) under its sprite, so that neighboring parks join without seams.
+      const lawn = PARK_GROUNDS[bl.type];
+      if (lawn) {
+        const p = c[lawn[0]] ||= new Path2D();
+        for (let j = 0; j < s; j++) {
+          for (let i = 0; i < s; i++) {
+            const a = va + i, b = vb + j;
+            p.moveTo(a - gz(a, b), b - gz(a, b));
+            p.lineTo(a + 1 - gz(a + 1, b), b - gz(a + 1, b));
+            p.lineTo(a + 1 - gz(a + 1, b + 1), b + 1 - gz(a + 1, b + 1));
+            p.lineTo(a - gz(a, b + 1), b + 1 - gz(a, b + 1));
+            p.closePath();
+          }
+        }
       }
       let low = false;
       for (let j = 0; j <= s && !low; j++) if (this.vh(va + s, vb + j) < bl.base || this.vh(va + j, vb + s) < bl.base) low = true;
@@ -1445,6 +1470,17 @@ export class Renderer {
     for (const c of g.chunks) if (c.vis && c.foundLeft) ctx.fill(c.foundLeft);
     ctx.fillStyle = this.tint(FOUNDATION_COLOR, FACE_RIGHT);
     for (const c of g.chunks) if (c.vis && c.foundRight) ctx.fill(c.foundRight);
+  }
+
+  // The lawn or paving of each kind of park under its lots, one outline per kind of ground.
+  drawParkGrounds() {
+    const g = this.staticCacheFor(), ctx = this.ctx;
+    this.cullChunks(g);
+    this.setIso(0);
+    for (const [name, hex] of PARK_GROUND_LIST) {
+      ctx.fillStyle = this.tint(hex, 1);
+      for (const c of g.chunks) if (c.vis && c[name]) ctx.fill(c[name]);
+    }
   }
 
   drawStreetLights(night) {

@@ -1,16 +1,23 @@
 import { DISTRICT_TYPES } from '../core/catalog.ts';
-import { BT, BUILDINGS } from '../core/config.js';
-import { buildingLook, lookType } from '../core/look.ts';
+import { BT, BUILDINGS, isTreeDeco } from '../core/config.js';
+import type { TownFigures } from '../core/economy.ts';
+import { LIGHT_DARK, LIGHT_LIT, buildingLook, lookType } from '../core/look.ts';
+import type { SiteOperation } from '../core/operations.ts';
 import type { Building } from '../core/town.ts';
 import type { World } from '../core/world.js';
 import { ordinaryArt, treatedArt, withArt, type BuildingArt, type BuildingTreatment } from './building-art.ts';
+import { DistrictDriver } from './districts/driver.ts';
 import { districtBuildingArt, frontFacing, STAGE, type DistrictKey } from './districts/index.ts';
 import { catalogArt, type FarmDriver, type ViewRange } from './farms/farm-driver.ts';
 import { farmBuildingArt, ownsLook } from './farms/farm-sprites.ts';
 import { growth, type FrameList } from './frame.ts';
 import { houseArt, ownsHouseLook, type HouseDriver } from './houses/house-sprites.ts';
+import { PARK_WOODED } from './sprites.js';
 
 export const districtArt = districtBuildingArt(DISTRICT_TYPES satisfies Record<DistrictKey, number>);
+const DISTRICT_KEY = new Map<number, DistrictKey>((Object.keys(DISTRICT_TYPES) as DistrictKey[]).map(key => [DISTRICT_TYPES[key], key]));
+// A Park's look with its wooded art variant (sprites.js modelPark).
+const WOODED = PARK_WOODED << 9;
 
 export function stockArt(look: number): BuildingArt {
   if (ownsHouseLook(look)) return houseArt;
@@ -19,10 +26,14 @@ export function stockArt(look: number): BuildingArt {
 }
 
 interface Host {
-  readonly world: Pick<World, 'districtFront' | 'version'> & { readonly buildings: ReadonlyMap<number, Building> };
+  readonly world: Pick<World, 'districtFront' | 'version' | 'n' | 'deco'> & { readonly buildings: ReadonlyMap<number, Building> };
   readonly clock: number;
   readonly houses: HouseDriver;
   readonly farms: FarmDriver;
+  // The town's simulation: each district site's operation (src/core/operations.ts) and the job
+  // markets that staff it. Previews without one show every district site open.
+  readonly sim?: { readonly operations?: ReadonlyMap<number, SiteOperation>; readonly figures?: TownFigures };
+  nightFactor?(): number;
 }
 
 type Footprint = Pick<Building, 'x' | 'y' | 'size'>;
@@ -35,13 +46,19 @@ export class BuildingAppearance {
   private readonly models = new Map<number, BuildingArt>();
   private readonly modelIDs = new Map<BuildingTreatment, number>();
   private readonly treatments = new Map<number, Applied>();
-  private readonly districtLooks = new Map<Building, number>();
+  private readonly operated: DistrictDriver;
   private readonly preview = { type: 0, x: 0, y: 0, variant: 0, look: 0 };
   private readonly changed = new Set<Building>();
   private buildings: Host['world']['buildings'] | null = null;
   private version = -1;
 
-  constructor(game: Host) { this.game = game; }
+  constructor(game: Host) {
+    this.game = game;
+    this.operated = new DistrictDriver(game, {
+      keyOf: type => DISTRICT_KEY.get(type),
+      look: (b, key) => this.districtLook(key, b.x, b.y, b.variant),
+    }, b => this.changed.add(b));
+  }
 
   readonly artFor = (look: number): BuildingArt => this.models.get(lookType(look)) ?? stockArt(look);
 
@@ -79,7 +96,7 @@ export class BuildingAppearance {
     if (world.buildings !== this.buildings) {
       this.buildings = world.buildings;
       this.treatments.clear();
-      this.districtLooks.clear();
+      this.operated.reset();
       this.changed.clear();
     } else {
       for (const [id, { record, definition }] of this.treatments) {
@@ -87,18 +104,7 @@ export class BuildingAppearance {
         this.treatments.delete(id);
         if (definition.massing) this.changed.add(record);
       }
-      // A road, hillside or shoreline can turn a surviving model. Retrace
-      // its whole shadow even if the edit didn't touch the footprint.
-      for (const [b, prior] of this.districtLooks) {
-        if (world.buildings.get(b.id) !== b || b.type !== lookType(prior)) {
-          this.districtLooks.delete(b);
-          continue;
-        }
-        const next = this.districtLook(districtArt.keyOf(prior)!, b.x, b.y, b.variant);
-        if (next === prior) continue;
-        this.districtLooks.set(b, next);
-        this.changed.add(b);
-      }
+      this.operated.resync();
     }
     this.version = world.version;
   }
@@ -108,15 +114,19 @@ export class BuildingAppearance {
     return districtArt.look(key, variant, STAGE.OPEN, side < 0 ? 0 : frontFacing(side));
   }
 
-  private stockLook(b: Building): number {
+  // A Park keeps the wild trees on its lot (world.js addBuilding). Its lawn and paths go round
+  // them, and the scene draws the trees over it.
+  private wooded(x: number, y: number): boolean {
+    const world = this.game.world, n = world.n;
+    return x >= 0 && y >= 0 && x < n && y < n && isTreeDeco(world.deco[y * n + x]);
+  }
+
+  private stockLook(b: Building, resting: boolean): number {
     this.syncSites();
-    const cached = this.districtLooks.get(b);
-    if (cached !== undefined) return cached;
-    const base = buildingLook(b), key = districtArt.keyOf(base);
-    if (!key) return base;
-    const look = this.districtLook(key, b.x, b.y, b.variant);
-    this.districtLooks.set(b, look);
-    return look;
+    const site = this.operated.site(b);
+    if (site) return resting ? site.rest : site.frame;
+    const look = buildingLook(b);
+    return b.type === BT.PARK && this.wooded(b.x, b.y) ? look + WOODED : look;
   }
 
   private driver(type: number) {
@@ -132,13 +142,21 @@ export class BuildingAppearance {
   }
 
   frameLook(b: Building): number {
-    const look = this.driver(b.type)?.look(b) || this.stockLook(b);
+    const look = this.driver(b.type)?.look(b) || this.stockLook(b, false);
     return this.treatments.size ? this.apply(b, look, false) : look;
   }
 
   restingLook(b: Building): number {
-    const look = this.driver(b.type)?.restingLook(b) || this.stockLook(b);
+    const look = this.driver(b.type)?.restingLook(b) || this.stockLook(b, true);
     return this.treatments.size ? this.apply(b, look, true) : look;
+  }
+
+  // The light a building is drawn in at night: a district site's from its operation, and
+  // otherwise lit while anyone lives or works there.
+  frameLight(b: Building): number {
+    this.syncSites();
+    const site = this.operated.site(b);
+    return site ? site.light : b.occ > 0 ? LIGHT_LIT : LIGHT_DARK;
   }
 
   ghostLook(type: number, x: number, y: number, variant: number): number {
@@ -151,8 +169,8 @@ export class BuildingAppearance {
     const p = this.preview;
     if (p.look && type === p.type && x === p.x && y === p.y && variant === p.variant) return p.look;
     p.type = type; p.x = x; p.y = y; p.variant = variant;
-    const base = buildingLook(p), key = districtArt.keyOf(base);
-    p.look = key ? this.districtLook(key, x, y, variant) : base;
+    const base = buildingLook(p), key = DISTRICT_KEY.get(type);
+    p.look = key ? this.districtLook(key, x, y, variant) : type === BT.PARK && this.wooded(x, y) ? base + WOODED : base;
     return p.look;
   }
 
@@ -204,10 +222,19 @@ export class BuildingAppearance {
     this.syncSites();
     this.game.farms.update(gameDt);
     this.game.houses.update();
+    this.operated.update(gameDt);
   }
 
-  prepare(n: number, rot: number, range: ViewRange): void { this.game.farms.prepare(n, rot, range); }
-  emit(list: FrameList, d: number): void { this.game.farms.emit(list, d); }
+  prepare(n: number, rot: number, range: ViewRange): void {
+    this.game.farms.prepare(n, rot, range);
+    this.operated.prepare(n, rot, range, this.game.nightFactor?.() ?? 0);
+  }
+
+  emit(list: FrameList, d: number): void {
+    this.game.farms.emit(list, d);
+    this.operated.emit(list, d);
+  }
+
   streetLight(a: number, b: number, rot: number, n: number): number {
     return this.game.farms.streetLight(a, b, rot, n);
   }

@@ -32,9 +32,10 @@ import type { HouseLevel } from './catalog.ts';
 export const LOOK_BUILDING = 1, LOOK_DECO = 2, LOOK_VEHICLE = 3;
 export const LOOK_ANIMAL = 4, LOOK_PROP = 5, LOOK_STREET = 6;
 export const LIGHT_DAY = 0, LIGHT_DARK = 1, LIGHT_LIT = 2;
-// Vehicle types, by the kind of a car record (src/core/traffic.js).
-export const VEHICLE_KINDS = ['car', 'police', 'fire'];
-const VEHICLE_TYPE: Readonly<Record<string, number>> = { car: 0, police: 1, fire: 2 };
+// Vehicle types, by the kind of a car record (src/core/traffic.js). New kinds go at the end, so
+// that every kind keeps its type.
+export const VEHICLE_KINDS = ['car', 'police', 'fire', 'bus', 'ambulance', 'freight'];
+const VEHICLE_TYPE: Readonly<Record<string, number>> = { car: 0, police: 1, fire: 2, bus: 3, ambulance: 4, freight: 5 };
 
 export const LOOK_BITS = 26;
 

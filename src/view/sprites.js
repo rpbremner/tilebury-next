@@ -642,33 +642,45 @@ function modelFactory(m, vc) {
   m.add(1.44, 1.1, 0.42, 1.84, 1.76, 0.42, (p) => p.flat(1.44, 1.1, 0.42, 0.4, 0.66, p.col('#a9a49a')));
 }
 
-function modelPark(m, vc) {
-  const pathCol = '#e6d8b4', z = 0.027;
+// A Park's lawn reaches its lot's edges and a little past them (PARK_JOIN), and the ground under
+// every park lot is lawn too (render.js), so neighboring parks read as one lawn with no seams.
+// Paths run to the edges, where a neighbor's can carry on. A Park on wooded land keeps the wild
+// trees (world.js addBuilding): its wooded art variant (PARK_WOODED + its style) keeps its paths
+// and flowers and leaves out its own trees, bench, fountain, pond and lamp, so the lot's trees,
+// drawn over it by the scene, stand clear of everything.
+export const PARK_LAWN = '#86d070';
+export const PARK_JOIN = 0.015;
+export const PARK_WOODED = 4;
+
+function modelPark(m, variant) {
+  const vc = variant % PARK_WOODED, wooded = variant >= PARK_WOODED;
+  const pathCol = '#e6d8b4', z = 0.004, e = PARK_JOIN;
   const items = [];
   let ground;
   if (vc === 0) {
-    ground = (p) => { p.flat(0.44, 0.04, z, 0.12, 0.92, p.col(pathCol)); p.flat(0.04, 0.44, z, 0.92, 0.12, p.col(pathCol)); };
+    ground = (p) => { p.flat(0.44, -e, z, 0.12, 1 + 2 * e, p.col(pathCol)); p.flat(-e, 0.44, z, 1 + 2 * e, 0.12, p.col(pathCol)); };
     items.push(['tree', 0.24, 0.24, 1, 0.8], ['tree', 0.76, 0.74, 1, 0.75], ['tree', 0.25, 0.76, 0, 0.7], ['bench', 0.62, 0.32], ['flowers', 0.74, 0.24]);
   } else if (vc === 1) {
     ground = (p) => {
       p.disc(0.5, 0.5, z, 0.36, p.col(pathCol));
-      p.disc(0.5, 0.5, z + 0.001, 0.25, p.col('#86d070'));
-      p.flat(0.46, 0.84, z, 0.08, 0.12, p.col(pathCol));
+      p.disc(0.5, 0.5, z + 0.001, 0.25, p.col(PARK_LAWN));
+      p.flat(0.46, 0.84, z, 0.08, 0.16 + e, p.col(pathCol));
     };
     items.push(['fountain', 0.5, 0.5], ['tree', 0.16, 0.18, 2, 0.65], ['tree', 0.84, 0.2, 1, 0.7], ['tree', 0.18, 0.84, 1, 0.65], ['flowers', 0.84, 0.8]);
   } else if (vc === 2) {
-    ground = (p) => p.poly([0.04, 0.3, z, 0.3, 0.04, z, 0.96, 0.7, z, 0.7, 0.96, z], p.col(pathCol));
+    ground = (p) => p.poly([-e, 0.26, z, -e, -e, z, 0.26, -e, z, 1 + e, 0.74, z, 1 + e, 1 + e, z, 0.74, 1 + e, z], p.col(pathCol));
     items.push(['tree', 0.2, 0.75, 0, 0.75], ['tree', 0.32, 0.88, 0, 0.6], ['tree', 0.78, 0.2, 1, 0.85], ['bench', 0.42, 0.66], ['flowers', 0.66, 0.4], ['lamp', 0.56, 0.58]);
   } else {
-    ground = (p) => {
+    ground = wooded ? () => {} : (p) => {
       p.disc(0.55, 0.52, z, 0.3, p.col('#5f9e86'));
       p.disc(0.55, 0.52, z + 0.001, 0.25, p.col('#5bb4cf'));
       p.disc(0.5, 0.46, z + 0.002, 0.08, p.rgba('#ffffff', 0.25));
     };
     items.push(['tree', 0.16, 0.2, 1, 0.8], ['tree', 0.84, 0.86, 3, 0.75], ['tree', 0.17, 0.82, 2, 0.6], ['bench', 0.8, 0.22], ['flowers', 0.28, 0.5]);
   }
-  m.box(0.04, 0.04, 0, 0.92, 0.92, 0.025, '#7cc768', { top: '#86d070' });
-  m.add(0.04, 0.04, 0.025, 0.96, 0.96, 0.025, (p) => {
+  if (wooded) for (let i = items.length - 1; i >= 0; i--) if (items[i][0] !== 'flowers') items.splice(i, 1);
+  m.add(-e, -e, -0.01, 1 + e, 1 + e, 0, (p) => {
+    p.flat(-e, -e, 0.002, 1 + 2 * e, 1 + 2 * e, p.col(PARK_LAWN));
     ground(p);
     for (const it of items) if (it[0] === 'tree') p.shadowDisc(it[1], it[2], 0.12 * it[4], 0.7 * it[4], z);
   });
