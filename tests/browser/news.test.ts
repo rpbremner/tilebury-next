@@ -421,6 +421,19 @@ test('a new story flashes its headline on the watched channel with one short sti
     const headline = (item: NewsItem, channel: ChannelId = 3) => channelReport(item, town.name, channel).headline;
     await page.evaluate(() => (window as GameWindow).tilebury.setSpeed(0));
     const heard = await listen(page);
+    // Test real-time deadlines, not thousands of identical paused GPU frames.
+    // Allow the fade timer, scheduled by the five-second timer, to run too.
+    const wait = async (ms: number) => {
+      const until = await page.evaluate(ms => (window as GameWindow).tilebury.town.clock + ms / 1000, ms);
+      if (ms > 5000) await page.clock.fastForward(ms - 400);
+      await page.clock.fastForward(ms > 5000 ? 400 : ms);
+      // One skipped animation frame advances the real-time alarm clock by
+      // at most 100 ms. Bring it up to the same instant, without a town tick.
+      await page.evaluate(until => {
+        const t = (window as GameWindow).tilebury.town;
+        t.update(Math.max(0, until - t.clock), 0);
+      }, until);
+    };
     assert.equal(await flashed(page), null, 'a reopened city replays nothing');
 
     // Wide screens, in wide letters: Notifications has a row of its own under the switch and News.
@@ -451,7 +464,7 @@ test('a new story flashes its headline on the watched channel with one short sti
     assert.equal((await flashed(page))![2], complaints(6).headline);
     assert.ok(!(await dock.innerText()).includes(complaints(3).headline));
     await key('c');
-    await page.clock.runFor(5400);
+    await wait(5400);
     assert.equal(await flashed(page), null, 'gone after a few seconds');
 
     // A busy dock: Show on map chose the office, Previous view waits and the bell has focus.
@@ -474,7 +487,7 @@ test('a new story flashes its headline on the watched channel with one short sti
       g.setTool('road');
       g.beginDrag({ x: 2.5, y: 2.5 });
     });
-    await page.clock.runFor(5400);
+    await wait(5400);
     before = await calm(page);
     let newest = await fire(page, [['ignite', first], ['ignite', second], ['putOut', first]]);
     assert.equal(newest.kind, 'extinguished');
@@ -486,17 +499,17 @@ test('a new story flashes its headline on the watched channel with one short sti
 
     // After the alarm a quiet report rings once; the next one so soon only flashes, once the first
     // has had time to be read.
-    await page.clock.runFor(3500);
+    await wait(3500);
     newest = await fire(page, [['putOut', second]]);
     assert.equal((await flashed(page))![2], headline(newest));
     const later = await fire(page, [['ignite', third]]);
     assert.equal((await flashed(page))![2], headline(newest));
-    await page.clock.runFor(2000);
+    await wait(2000);
     assert.equal((await flashed(page))![2], headline(later));
     assert.deepEqual(await heard(), ['news', 'news', 'alarm', 'news']);
 
     // Never over a dialog, and nothing waits to replay when it closes.
-    await page.clock.runFor(6500);
+    await wait(6500);
     await key('h');
     assert.ok(await dock.evaluate(el => el.hasAttribute('inert')));
     await fire(page, [['putOut', third]]);
@@ -508,7 +521,7 @@ test('a new story flashes its headline on the watched channel with one short sti
 
     // With a story open, a new one rings but leaves the reader on the story they chose.
     await fire(page, [['ignite', first]]);
-    await page.clock.runFor(6500);
+    await wait(6500);
     await open.press('Enter');
     const reading = await dock.locator('.news-headline').textContent();
     await fire(page, [['putOut', first]]);
@@ -520,7 +533,7 @@ test('a new story flashes its headline on the watched channel with one short sti
 
     // With sound effects off, the flash still comes, silently.
     await page.evaluate(() => (window as GameWindow).tilebury.setSetting('sound', false));
-    await page.clock.runFor(6500);
+    await wait(6500);
     newest = await fire(page, [['ignite', second]]);
     assert.equal((await flashed(page))![2], headline(newest));
     assert.deepEqual(await heard(), ['news', 'news', 'alarm', 'news', 'alarm', 'news']);
@@ -574,8 +587,12 @@ test('notifications wait under the bell beside News, once each, clear of the map
 
     // One row: the bell and its count beside News, a full fingertip wide.
     const row = async () => {
-      const [b, n, p] = [await box('.news-bell'), await box('.news-open'), await box('.news-bar')];
-      assert.ok(Math.abs(b.y - n.y) < 1 && b.width >= 44 && b.height >= 44 && p.height < 70, JSON.stringify([b, n, p]));
+      // Read all three in the same frame, after the HUD's resize observer.
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+      const [b, n, p] = await bar.evaluate(el => [el.querySelector('.news-bell')!, el.querySelector('.news-open')!, el]
+        .map(node => node.getBoundingClientRect().toJSON()));
+      assert.ok(Math.abs(b.y - n.y) < 1 && b.width >= 44 && b.height >= 44 && p.height < 70 &&
+        b.bottom <= p.bottom && n.bottom <= p.bottom, JSON.stringify([b, n, p]));
       assert.ok(await bar.evaluate(el => el.scrollWidth <= el.clientWidth));
     };
     await row();
@@ -680,6 +697,12 @@ test('notifications wait under the bell beside News, once each, clear of the map
     assert.equal(await flashed(page), null);
     await bell.tap();
     assert.equal(await panel.locator('.news-notices-empty').textContent(), NEWS_UI.noNotifications);
+    // Keep the newest unread arrival while the list covers the headline.
+    await runTo(page, 28);
+    assert.equal(await flashed(page), null);
+    await bell.tap();
+    await dock.locator('.news-flash').waitFor({ state: 'visible' });
+    assert.equal((await flashed(page))![2], channelReport(streetStarts.lofts, town.name, 3).headline);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -727,9 +750,15 @@ test('a sheep trade waits for its flock: the farm slip is that story\u2019s noti
     assert.equal(await entry.locator('small span').first().textContent(), NEWS_BEATS.trade);
     assert.equal(await entry.locator('time').textContent(), 'Mar 2027', 'the receipt date, not the return trip');
     assert.equal(await entry.locator(':scope > span').textContent(), 'Secondhand Fiddle \u00b7 From the Shop');
-    assert.ok(await covers(), 'a new slip waits while the list is open');
+    assert.ok(await covers(), 'the list uses the slip area');
+    await advance(6 * TICKS_PER_MONTH + 1);
+    assert.equal(await entry.count(), 2, 'the open list receives the next find when the flock returns');
+    assert.match(await entry.first().innerText(), /Practice Pad/i);
+    assert.equal(await notice.textContent(), '', 'no second picture behind the list');
     await page.keyboard.press('Escape');
     assert.equal(await covers(), false);
+    await advance(1);
+    assert.equal(await notice.textContent(), '', 'no stale receipt after closing the list');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

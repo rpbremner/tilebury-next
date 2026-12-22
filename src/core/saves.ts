@@ -17,7 +17,7 @@ import { b64ToBytes } from './util.js';
 import { World } from './world.js';
 import { FIRE_TICK } from './fire.js';
 import { residentCapacity, type TaxRate } from './economy.ts';
-import { GROWTH_MONTHS, MATURE_MONTHS, MAX_TRADE_WAIT, type FarmState, type TradeReceipt } from './farms.ts';
+import type { FarmState, TradeReceipt } from './farms.ts';
 import type { HouseState } from './houses.ts';
 import { ARRIVAL_TICKS, MATCH_INTERVAL, MAX_FANS, gate, homeResult, nextKickoff, type MatchDay, type MatchResult } from './matches.ts';
 import { LEANS, TRADE_ITEMS } from './trade-items.ts';
@@ -120,6 +120,7 @@ const OUTCOME_KEYS = [...BUILDING_KEYS, 'tradeHistory'];
 const RECEIPT_KEYS = ['farmTile', 'tradeNumber', 'month', 'year', 'partnerId', 'partnerType', 'partnerTile', 'itemId', 'lean'];
 // Bounds on disk, not the current balance rules. Widen with a version upgrade.
 const V4_BARN = { maxWait: 2, firstResult: 3, lastResult: 6 } as const;
+const V7_FARM = { firstHarvest: 4, maturity: 8, maxWait: 7 } as const;
 const V6_FARM_FIELDS = ['stage', 'tradeIn', 'receipts', 'legacyHerd'];
 const V7_FARM_FIELDS = ['stage', 'grownMonths', 'tradeIn', 'receipts', 'legacyHerd'];
 const V6_MAP_WIDTHS = [48, 64, 96];
@@ -557,21 +558,23 @@ function checkFarm(
   need(isFields(f), 'farm');
   only(f, version >= 7 ? V7_FARM_FIELDS : V6_FARM_FIELDS, 'a farm');
   need(int(f.stage) && f.stage >= 0 && f.stage <= 2 && f.stage <= now.closed, 'growth stage');
+  const { firstHarvest, maturity } = V7_FARM;
   let grownMonths: number;
   if (version >= 7) {
     need(int(f.grownMonths), 'farm growth');
-    if (f.stage === 0) need(f.grownMonths >= 0 && f.grownMonths < GROWTH_MONTHS && f.grownMonths <= now.closed, 'farm growth');
+    if (f.stage === 0) need(f.grownMonths >= 0 && f.grownMonths < firstHarvest && f.grownMonths <= now.closed, 'farm growth');
     else if (f.stage === 1) {
-      need(f.grownMonths >= GROWTH_MONTHS && f.grownMonths < MATURE_MONTHS &&
-        1 + f.grownMonths - GROWTH_MONTHS <= now.closed, 'farm growth');
-    } else need(f.grownMonths === MATURE_MONTHS, 'farm growth');
+      // A pre-v7 farm could reach stage one at its very first close.
+      need(f.grownMonths >= firstHarvest && f.grownMonths < maturity &&
+        1 + f.grownMonths - firstHarvest <= now.closed, 'farm growth');
+    } else need(f.grownMonths === maturity, 'farm growth');
     grownMonths = f.grownMonths;
   } else {
-    grownMonths = f.stage === 0 ? 0 : f.stage === 1 ? GROWTH_MONTHS : MATURE_MONTHS;
+    grownMonths = f.stage === 0 ? 0 : f.stage === 1 ? firstHarvest : maturity;
   }
   const canBeLegacy = version >= 6 && livestock;
   if ('legacyHerd' in f) need(canBeLegacy && f.stage < 2 && f.legacyHerd === true, 'pre-Agriculture herd');
-  const maxWait = version >= 7 ? MAX_TRADE_WAIT : V4_BARN.maxWait;
+  const maxWait = version >= 7 ? V7_FARM.maxWait : V4_BARN.maxWait;
   need(int(f.tradeIn) && f.tradeIn >= 0 && f.tradeIn <= maxWait, 'months to next trade');
   need(Array.isArray(f.receipts) && f.receipts.length < V4_BARN.lastResult, 'barn');
   if (!sheep || f.stage < 2) need(!f.receipts.length && !f.tradeIn, 'inactive barn');

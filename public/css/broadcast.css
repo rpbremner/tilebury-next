@@ -464,7 +464,9 @@
 }
 .news-dock > .news-flash[data-out] { opacity: 0; }
 /* The farm slip takes the place: a flash never stacks over it. */
-.news-dock:has(> #farmNotice:not(:empty)) > .news-flash { display: none; }
+.news-dock:has(> #farmNotice:not(:empty)) > .news-flash,
+body:has(> #menu:not(.hidden)) .news-flash,
+body.flyout-open .news-flash { display: none; }
 
 /* ---- The notifications list, in the card's place ---- */
 
@@ -579,7 +581,8 @@
   #inspector:not(.hidden) ~ .news-dock,
   body:has(> #inspector:not(.hidden)) .news-dock { --news-right: calc(344px + var(--safe-right)); }
   /* A tall feed or list would cover the minimap: hide it until they fold. */
-  body:has(> .news-dock:is([data-stage="feed"], [data-notices])) #minimapPanel { visibility: hidden; }
+  body:has(> .news-dock:is([data-stage="feed"], [data-notices])) #minimapPanel,
+  body:has(> .news-dock[data-stage="chyron"] > :is(#toasts, #farmNotice):not(:empty)) #minimapPanel { visibility: hidden; }
 }
 
 /* Narrow or short screens: the inspector is a sheet along the bottom. */
@@ -600,7 +603,7 @@
   .news-bell-count { position: absolute; top: 1px; right: -1px; min-width: 16px; padding: 0 4px; font-size: 10.5px; }
   /* While a building is selected, only the pill stays, with Previous view... */
   #inspector:not(.hidden) ~ .news-dock :is(.news-card, .news-notices, .news-flash),
-  body:has(> #inspector:not(.hidden)) .news-dock :is(.news-card, .news-notices, .news-flash) { display: none; }
+  body:has(> #inspector:not(.hidden)) .news-dock :is(.news-card, .news-notices, .news-flash, #farmNotice, #toasts) { display: none; }
 }
 /* ...and the inspector stops short of the pill's row: its own limits, less --news-row. */
 body:has(> .news-dock:not([hidden])) { --news-row: 50px; }
@@ -623,13 +626,22 @@ body:has(> #tooltip.demand-tip:not(.hidden)) > .news-dock { visibility: hidden; 
   body:has(> .news-dock:not([hidden])) #inspector { max-height: calc(100% - var(--panel-top) - 72px - var(--news-row) - var(--safe-bottom)); }
 }
 
-/* A small phone held upright: Previous view keeps its arrow and hides its words. */
+/* On a narrow screen keep the controls in one row, even with a return trip. */
 @media (max-width: 379px) {
-  .news-ch { min-width: 38px; padding: 3px 6px; }
+  .news-ch { min-width: 38px; padding: 3px; }
   .news-return { padding: 4px 8px; }
   .news-feed-toggle { padding: 4px 8px; }
+  .news-bar:has(.news-return:not([hidden])) .news-open { padding-inline: 4px; }
+  .news-bar:has(.news-return:not([hidden])) .news-unread { padding-inline: 4px; }
+  .news-bar:has(.news-return:not([hidden])) .news-open > span:first-of-type {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
 }
-@media (max-width: 379px), (max-height: 480px) {
+@media (max-width: 860px), (max-height: 540px) {
+  .news-return { justify-content: center; min-width: 44px; padding-inline: 4px; }
   .news-return > span {
     position: absolute;
     width: 1px;
@@ -651,6 +663,7 @@ body:has(> #tooltip.demand-tip:not(.hidden)) > .news-dock { visibility: hidden; 
     align-items: flex-start;
   }
   .news-dock:is(:not([data-stage="pill"]), [data-notices]) .news-bar { display: grid; grid-template-columns: auto auto; }
+  .news-dock:is(:not([data-stage="pill"]), [data-notices]) .news-bar:has(.news-return:not([hidden])) { grid-template-columns: auto auto auto; }
   .news-dock:is(:not([data-stage="pill"]), [data-notices]) .news-channels { grid-column: 1 / -1; }
   .news-dock:is(:not([data-stage="pill"]), [data-notices]) .news-ch { flex: 1; }
   .news-dock:is(:not([data-stage="pill"]), [data-notices]) > :is(#farmNotice, #toasts) {

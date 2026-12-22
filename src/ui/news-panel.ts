@@ -43,6 +43,7 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
   const arrivals: NewsItem[] = [];
   // The flash: its story, when it went up, and the newest story waiting for it to have been read.
   let flashing: NewsItem | null = null, shownAt = 0, flashTimer = 0, queued: NewsItem | null = null, dwellTimer = 0;
+  let waiting: NewsItem | null = null, expires = 0;
 
   dock.setAttribute('aria-label', words.region);
   dock.querySelector('.news-channels')!.setAttribute('aria-label', words.channels);
@@ -94,10 +95,14 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
         dwellTimer = 0;
         queued = null;
         if (next && flashing && canFlash()) showFlash(next);
+        else if (next && !waiting) hold(next);
       }, DWELL - since);
       return;
     }
     clearTimeout(flashTimer);
+    clearTimeout(dwellTimer);
+    queued = null;
+    dwellTimer = 0;
     flashing = item;
     shownAt = performance.now();
     paintFlash();
@@ -112,7 +117,15 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
   // Only in the corner's quiet state: never over a story, the notifications list, a dialog, a
   // phone's inspector sheet or the farm slip.
   function canFlash() {
-    return stage === 'pill' && !notices.open && !game.modalOpen && !(sheet.matches && ui.inspected) && !slip.childElementCount;
+    return stage === 'pill' && !notices.open && !game.modalOpen && !ui.tipGroup && !ui.flyout &&
+      ui.$('menu')!.classList.contains('hidden') && !(sheet.matches && ui.inspected) && !slip.childElementCount;
+  }
+
+  // A receipt or control may briefly cover the headline. Hold just the
+  // newest story, never a backlog of interruptions after the player returns.
+  function hold(item: NewsItem) {
+    waiting = item;
+    expires = performance.now() + 2 * FLASH;
   }
 
   // Runs once the town has finished reporting, so a fire's alarm or a milestone's fanfare has
@@ -122,8 +135,12 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
   function announce() {
     scheduled = false;
     const item = arrivals.splice(0).filter(i => log.items.includes(i) && i.kind !== 'trade' && i.kind !== 'transformation').at(-1);
-    if (!item || game.modalOpen) return;
-    if (canFlash()) showFlash(item);
+    if (!item || game.modalOpen || item.id <= log.readThrough) return;
+    waiting = null;
+    if (stage === 'pill') {
+      if (!canFlash()) { hold(item); return; }
+      showFlash(item);
+    }
     game.sfx.play('news');
   }
 
@@ -284,6 +301,7 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
     next = 0;
     heard = log.next;
     arrivals.length = 0;
+    waiting = null;
     hideFlash();
     notices.clear();
     if (game.selectedId) game.select(0);
@@ -293,6 +311,15 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
     sync();
     if (log.next !== heard) arrive();
     if (flashing && game.modalOpen) hideFlash();
+    if (waiting) {
+      if (game.modalOpen || waiting.id <= log.readThrough || performance.now() >= expires || !log.items.includes(waiting)) {
+        waiting = null;
+      } else if (!scheduled && canFlash()) {
+        showFlash(waiting);
+        waiting = null;
+        game.sfx.play('news');
+      }
+    }
     const added = next !== log.next;
     if (!added && (stage === 'pill' || version === town.world.version)) return;
     next = log.next;
@@ -444,7 +471,7 @@ export function mountNews(ui: UI, icon: (key: string) => string) {
 
   tune(channel);
   update();
-  // The farm slip waits while a phone's sheet or story covers its place, or while the list shows it.
+  // The bell keeps the receipt even when there isn't room for the picture.
   const coversNotice = () => notices.open || sheet.matches && (stage !== 'pill' || !!ui.inspected);
   return { update, escape, inspectorOpened, leave, camera, coversNotice, notify };
 }

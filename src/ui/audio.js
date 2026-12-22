@@ -111,7 +111,7 @@ export class Sfx {
     const ac = this.ensure();
     if (!ac) return;
     const now = performance.now() / 1000;
-    if (name === 'news' && now < this.quietUntil) return;
+    if ((name === 'news' || name === 'milestone') && now < this.quietUntil) return;
     if (Object.hasOwn(NEWS_QUIET, name)) this.quietUntil = Math.max(this.quietUntil, now + NEWS_QUIET[name]);
     switch (name) {
       case 'place':

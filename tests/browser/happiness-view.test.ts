@@ -1,5 +1,5 @@
 // The happiness view washes each home in the legend's color for its happiness now. WebGL2 and
-// Canvas draw the same picture by day, at dusk and at night, in every rotation, from the farthest
+// Canvas add the same tint by day, at dusk and at night, in every rotation, from the farthest
 // zoom to close up. Selection and status icons stay on top, a home built with the clock stopped
 // shows its first reading, and nothing is added with the view off or in a screenshot.
 import { test } from 'node:test';
@@ -40,7 +40,7 @@ function happinessView({ step, tolerance }: { step: number; tolerance: { pixels:
   const width = copy.width = r.canvas.width, height = copy.height = r.canvas.height;
   const ctx = copy.getContext('2d', { willReadFrequently: true })!;
   const pixels = () => { ctx.drawImage(r.canvas, 0, 0); return ctx.getImageData(0, 0, width, height).data; };
-  function compare(want: Uint8ClampedArray, got: Uint8ClampedArray, blends: number) {
+  function compare(want: Uint8ClampedArray | Int16Array, got: Uint8ClampedArray | Int16Array, blends: number) {
     // As webgl-sprites.test.ts: software Canvas truncates where SwiftShader rounds, and the two
     // filter a subpixel edge differently, so outliers are judged against the local contrast.
     const rounding = software ? blends : 0;
@@ -62,8 +62,8 @@ function happinessView({ step, tolerance }: { step: number; tolerance: { pixels:
       }
     }
     const mean = total / (width * height);
-    const matches = peak <= tolerance.delta && outliers <= tolerance.pixels && mean < Math.max(0.5, rounding) && excess / (width * height) < 0.5;
-    return { peak, outliers, mean, differ, matches };
+    const bounded = peak <= tolerance.delta && mean < Math.max(0.5, rounding) && excess / (width * height) < 0.5;
+    return { peak, outliers, mean, differ, bounded, matches: bounded && outliers <= tolerance.pixels };
   }
   function ready() {
     let frames = 0;
@@ -99,7 +99,25 @@ function happinessView({ step, tolerance }: { step: number; tolerance: { pixels:
     stats.calls = 0;
     r.render(0);
     const blends = (Math.sin(Math.PI * night) > 0.02 ? 2 : 0) + Number(g.overlay !== 'none') + 1;
-    const view = { name, calls: stats.calls, ...washes(), ...compare(want, pixels(), blends) };
+    const got = pixels(), calls = stats.calls, records = washes();
+    const full = compare(want, got, blends);
+    // Compare what toggling the wash actually changes on the same frozen
+    // view. SwiftShader and software Canvas already differ at dusk on
+    // unwashed sprites. Keep signed differences so even a reversed tint fails.
+    const original = r.washOf;
+    r.washOf = () => -1;
+    r.webgl = null;
+    r.render(0);
+    const ground = pixels();
+    r.webgl = gpu;
+    r.render(0);
+    const gpuGround = pixels();
+    r.washOf = original;
+    const cv = Int16Array.from(want, (value, i) => value - ground[i]);
+    const gl = Int16Array.from(got, (value, i) => value - gpuGround[i]);
+    const background = compare(ground, gpuGround, blends - 1);
+    const view = { name, calls, ...records, ...compare(cv, gl, 1), full, background };
+    r.render(0);
     views.push(view);
     return view;
   }
@@ -180,7 +198,9 @@ test('the happiness view washes homes in their happiness color, the same in WebG
     assert.deepEqual(errors, []);
     for (const v of result.views) {
       assert.equal(v.calls, 1, `${v.name}: drawn by WebGL2`);
-      assert.ok(v.matches, `${v.name}: WebGL2 matches Canvas ${JSON.stringify(v)}`);
+      assert.ok(v.matches, `${v.name}: WebGL2 matches the Canvas wash ${JSON.stringify(v)}`);
+      assert.ok(v.full.bounded, `${v.name}: full-frame peak and mean errors`);
+      if (v.background.matches) assert.ok(v.full.matches, `${v.name}: the wash must not break full-frame parity`);
       assert.ok(v.records > 0 && v.count === v.records && v.wrong === 0, `${v.name}: every home washed in its color ${JSON.stringify(v)}`);
     }
     assert.ok(result.views[0].colors >= 3, `the homes show ${result.views[0].colors} colors`);

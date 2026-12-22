@@ -4,23 +4,44 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Now
 
-- **Published December 20, 2026:** `d51f5f8`, the House inspector, G5.3 and 15 songs.
-  This version still uses R/C/I, nine farm choices and version 5 saves. Do not merge
-  the old music history again. The final recordings already replaced both rejected takes.
-- **Local expansion, December 21:** `88cd70a` is the playable code checkpoint. No push.
-  See the [development plan](plan/development-plan.md) and [controls](../README.md#controls).
-  Run `node preview/expansion/build.ts` and open the printed file. Press Space in Alder
-  Bend, or use **Menu > Choose a start**. The seven starts keep settings and saves only
-  in memory. New city also works in both modes. The production game still uses SaveSlot.
+- **Published December 21, 2026:** `210d87a`, the expansion with the phone-spacing fix.
+  `1acca87` reached GitHub but did not deploy. Do not merge the old music history again.
+- **Local playtest, December 21:** this follow-up is not published. Run
+  `node preview/expansion/build.ts`, open the printed file and press Space in Farm Country,
+  a Budget town with nine new plots on a Vast map. **Menu > Choose a start** has seven
+  other towns. The preview keeps settings and saves in memory. The production game
+  uses SaveSlot. See [controls](../README.md#controls).
+- **Playtest changes since publication:** the Commerce bar responds to homes without
+  working retail as well as jobs. Working Shops and Malls help happiness and House
+  growth; Offices provide jobs, not shopping. Normal monthly taxes are $1.50, $2 and
+  $2.50 per resident by House level and $1.25 per worker. The opening treasury, prices,
+  upkeep and operating receipts did not change. Matching old towns against the new
+  rates checks the immediate bill, not the long-run balance.
+- **Pacing:** first harvest after four working months, full output after eight, with
+  the same chance of Sheep. New trades take five to seven working months. Early
+  conversions and special results are rarer. Shorter, lighter yellow puffs and fewer
+  early complaint visits leave modeled pollution and the artists' draw intact.
+  Spontaneous fires and park visits are less frequent.
+- **Interface:** passive headlines and a short sound, separate Notifications history,
+  songs on the Music arrows and in the Encyclopedia, copper Agriculture, Happiness
+  coloring the homes themselves, and Culture beside the town figures. Wide (128) and
+  Vast (160) keep two terrain triangles per tile within the 16-bit drawing index.
+  These local changes supersede the pre-playtest timing and menu examples in the plan.
+- **Local checks:** 283 fast and 47 browser checks passed with none skipped. The 13
+  Canvas references reflect deliberate changes to taxes, shopping, traffic and street
+  timing. Keep the image tolerances. In software Chromium, compare the Happiness tint
+  with and without it on the same frame: some uncolored scenes already differ between
+  renderers. The preview ran all eight starts offline in desktop WebGL2 and emulated
+  phone Canvas. No physical-phone test or large-city performance measurement.
 - **Play decisions:** get Rob's reaction to Factory Row at normal zoom before extending
   the four other neighborhood reactions. Levels for other building types, town scoring,
-  a leaderboard and other odd events remain open. No rival, manual disaster response or
-  changes to eligibility for the existing shopping bonus. Pacing and prices are provisional.
+  a leaderboard and other odd events remain open. No rival or manual disaster response.
+  Pacing and prices are provisional.
 - **Ownership:** Rob retired the earlier conversations and requested subagents here for
   this expansion. Coordination owns `main`, shared records and exclusive measurements.
   Each publication requires Rob's separate approval.
 
-## Local expansion
+## December 21 expansion history
 
 - `1585cbc`: Homes, Agriculture, Commerce and Industry in matching order. Demand opens
   City Statistics only. How to play opens at the top; the searchable Encyclopedia lists
@@ -254,8 +275,9 @@ Updated at the end of every round, so that a new session can pick up the work.
   digests reflect the refreshed figures and saved state, not a new screenshot baseline.
 - `src/core/saves.ts` validates the town before loading. It keeps building IDs and state,
   fires on buildings and trees, the partial tick, random streams and a news log. Versions 2
-  through 5 upgrade to 6 in the same slot. Older Houses retain their classic style; older
-  young Livestock keep their identity. The temporary flock trip is not saved. The stadium
+  through 6 upgrade to 7 in the same slot. Older Houses retain their classic style.
+  Pre-v6 Livestock keep their identity. Stage and pending trade dates carry over.
+  The temporary flock trip is not saved. The stadium
   saves tickets and admissions, not individual cars. No gate is collected on reopening.
 - `src/storage.ts` stores the city under `tilebury-next.save.v2`. On first use, the game sets
   aside `tilebury-next.save.v1` under `tilebury-next.save.v1.backup` and starts fresh rather
@@ -298,8 +320,8 @@ Updated at the end of every round, so that a new session can pick up the work.
 - `FarmDriver` uses the temporary `flock` and `launch` events and the plot's changing look.
   Long routes speed up to fit between trades. A broken route drops the trip, not the reward.
   Show the final item with the transformation notice and retain both reports in News.
-- The Meadowbank fixture gets the Secondhand Fiddle from a Shop in April and changes into
-  a Wool Mill in August. `node preview/sheep-ui/check-sample.ts .` compares the fixture
+- The current Meadowbank fixture gets the Secondhand Fiddle from a Shop in March 2027
+  and changes into a Wool Mill in February 2028. `node preview/sheep-ui/check-sample.ts .` compares the fixture
   and the interface examples. `preview/` is for local development, not the published site.
 - December 20, 2026: the three original tracks stay free. Each distinct Studio award opens
   one more instrumental in catalog order. Phase Drift and Phase Drift (Alternate)

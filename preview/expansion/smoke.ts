@@ -128,6 +128,11 @@ try {
         if (phone) await page.touchscreen.tap(x, y);
         else await page.mouse.click(x, y);
         assert.equal(await page.evaluate(() => (window as any).tilebury.selectedId), id, label);
+        if (label === fields.label) {
+          const plot = await page.locator('#inspector').innerText();
+          assert.match(plot, /Working months\s*0 \/ 8/);
+          assert.match(plot, /First harvest\s*Growth on hold/);
+        }
         await press('Close inspector');
         if (site === BT.FARMERS_MARKET) assert.ok(state.crossing);
         if (site === BT.TOWNHALL) assert.equal(state.tax, 'normal');
@@ -139,6 +144,11 @@ try {
         if (expected.street.riot) assert.ok(RIOT_ROLES.some(role => types.includes(role)) && parseInt(state.hud!) < 10);
       }
 
+      if (label === fields.label) {
+        await use(page.locator('#btnData'));
+        await use(page.locator('#flyout [data-overlay=happy]'));
+        assert.match(await page.locator('#legend').innerText(), /Start the clock/);
+      }
       if (site === BT.FARMERS_MARKET) {
         await press('Menu');
         assert.doesNotMatch(await page.locator('#menu').innerText(), /Save now/);
@@ -159,6 +169,12 @@ try {
       else await page.keyboard.press('Space');
       assert.equal(await page.evaluate(() => (window as any).tilebury.speedIndex), 1);
       await page.waitForFunction(tick => (window as any).tilebury.sim.tick > tick, expected.tick);
+      if (label === fields.label) {
+        await page.locator('.news-flash').waitFor({ state: 'visible' });
+        assert.match(await page.locator('.news-flash').innerText(), /Farm Country/);
+        assert.equal(await page.locator('#happyHint').textContent(), '');
+        assert.equal(await page.evaluate(() => (window as any).tilebury.town.news.readThrough), 0);
+      }
       if (site === BT.STADIUM) {
         const match = expected.matches![0];
         await page.waitForFunction(m => (window as any).tilebury.town.matches.get(m.siteId).current.attendance >

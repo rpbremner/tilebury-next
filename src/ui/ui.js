@@ -138,7 +138,7 @@ export const OVERLAY_ENDS = {
   crime: ['Safe', 'High crime'],
   police: ['No cover', 'Full cover'],
   fire: ['No cover', 'Full cover'],
-  happy: ['0% Unhappy', '100% Happy'],
+  happy: ['Unhappy (0%)', 'Happy (100%)'],
   smoke: ['No smoke', 'Heavy smoke'],
 };
 
@@ -339,6 +339,7 @@ export class UI {
   update() {
     const game = this.game, s = game.sim.figures;
     this.news.update();
+    if (game.overlay === 'happy') this.happinessLegend();
     this.cityHistory.sample();
     if (this.statisticsMap && (this.statisticsMap.world !== game.world || this.statisticsMap.version !== game.world.version)) {
       this.statisticsMap = null;
@@ -907,6 +908,14 @@ export class UI {
 
   // ---- Data views ------------------------------------------------------------
 
+  happinessLegend() {
+    const sim = this.game.sim;
+    const hint = !sim.figures.cap ? 'Build homes to see their colors.'
+      : !sim.tick ? 'Start the clock to see local differences.' : '';
+    const el = this.$('happyHint');
+    if (el && el.textContent !== hint) el.textContent = hint;
+  }
+
   onOverlayChanged() {
     this.statisticsMap = null;
     const id = this.game.overlay, o = OVERLAYS.find(x => x.id === id) || OVERLAYS[0], on = id !== 'none';
@@ -919,7 +928,9 @@ export class UI {
       const ends = OVERLAY_ENDS[id] || ['Low', 'High'];
       const title = id === 'happy' ? 'Happiness by home' : o.name;
       lg.innerHTML = `<b>${escapeHtml(title)}</b><i class="lg-bar" style="background:${overlayGradient(id)}"></i>` +
-        `<span class="lg-ends"><span>${ends[0]}</span><span>${ends[1]}</span></span>`;
+        `<span class="lg-ends"><span>${ends[0]}</span><span>${ends[1]}</span></span>` +
+        (id === 'happy' ? '<span id="happyHint"></span>' : '');
+      if (id === 'happy') this.happinessLegend();
     }
     this.refreshFlyout();
   }
@@ -1054,13 +1065,14 @@ export class UI {
   queueTrade(event) {
     const report = tradeNotice(event, tradeItem);
     const site = this.game.world.buildings.get(report.siteId);
-    this.pendingTrades.set(site.id, { report, site });
+    this.pendingTrades.set(event.item.id, { report, site, type: site.type });
   }
 
   // Announce the grant with its own flock, not before the transformation is visible.
   noteStudioRelease(siteId, song) {
-    const trade = this.pendingTrades.get(siteId);
-    if (trade) trade.song = song;
+    for (const trade of this.pendingTrades.values()) {
+      if (trade.site.id === siteId && BUILDINGS[trade.type].outcome === 'studio') trade.song = song;
+    }
   }
 
   clearFarmNotices() {
@@ -1080,33 +1092,41 @@ export class UI {
 
   revealTrade() {
     const game = this.game;
-    if (!this.pendingTrades.size || this.noticeTimer !== null || game.modalOpen || this.news.coversNotice()) return;
-    for (const [id, { report, site, song }] of this.pendingTrades) {
-      if (game.world.buildings.get(id) !== site) { this.pendingTrades.delete(id); continue; }
-      if (game.farms.awaitingReveal(id)) continue;
+    if (!this.pendingTrades.size || game.modalOpen) return;
+    // Log every return immediately, even with the bell open. Share one
+    // picture per burst and give a new recording first claim on it.
+    let picture;
+    for (const [id, trade] of this.pendingTrades) {
+      const { site, report, type, song } = trade;
+      if (game.world.buildings.get(site.id) !== site) { this.pendingTrades.delete(id); continue; }
+      if (game.farms.awaitingReveal(site.id)) continue;
       this.pendingTrades.delete(id);
-      const def = BUILDINGS[site.type], changed = def.kind === 'outcome';
-      const box = this.$('farmNotice');
-      const image = changed ? this.thumb(site.type) : this.tradePicture(report.icon);
-      const source = changed ? 'Sheep Farm transformed' : report.source;
-      box.innerHTML = `<div class="panel farm-slip${changed ? ' farm-change' : ''}">
-        <img alt="" src="${image}">
-        <div><small>${escapeHtml(source)} \u00b7 ${dateOf(report)}</small>
-        <strong>${escapeHtml(changed ? def.name : report.title)}</strong>
-        <p>${escapeHtml(changed ? def.notice : report.note)}</p>
-        ${song ? `<b>Unlocked: ${escapeHtml(song.name)} \u00b7 ${escapeHtml(song.genre)}</b>` : ''}
-        ${changed ? `<b>Last trade: ${escapeHtml(report.title)}</b>` : ''}</div></div>`;
+      const def = BUILDINGS[type], changed = def.kind === 'outcome';
       if (changed && def.outcome === 'lab') game.sfx.play('lab');
       this.news.notify([changed ? def.name : report.title, changed ? `Last trade: ${report.title}` : report.source,
         song && `Unlocked: ${song.name} \u00b7 ${song.genre}`].filter(Boolean).join(' \u00b7 '), 'trade', report);
-      this.showingRelease = !!song;
-      this.noticeTimer = setTimeout(() => {
-        box.replaceChildren();
-        this.noticeTimer = null;
-        this.showingRelease = false;
-      }, changed ? 8000 : 5800);
-      break;
+      if (!picture || song || (changed && !picture.song)) picture = trade;
     }
+    if (!picture || this.news.coversNotice() || this.showingRelease) return;
+    const { type, report, song } = picture, def = BUILDINGS[type], changed = def.kind === 'outcome';
+    if (this.noticeTimer !== null && !changed) return;
+    clearTimeout(this.noticeTimer);
+    const box = this.$('farmNotice');
+    const image = changed ? this.thumb(type) : this.tradePicture(report.icon);
+    const source = changed ? 'Sheep Farm transformed' : report.source;
+    box.innerHTML = `<div class="panel farm-slip${changed ? ' farm-change' : ''}">
+      <img alt="" src="${image}">
+      <div><small>${escapeHtml(source)} \u00b7 ${dateOf(report)}</small>
+      <strong>${escapeHtml(changed ? def.name : report.title)}</strong>
+      <p>${escapeHtml(changed ? def.notice : report.note)}</p>
+      ${song ? `<b>Unlocked: ${escapeHtml(song.name)} \u00b7 ${escapeHtml(song.genre)}</b>` : ''}
+      ${changed ? `<b>Last trade: ${escapeHtml(report.title)}</b>` : ''}</div></div>`;
+    this.showingRelease = !!song;
+    this.noticeTimer = setTimeout(() => {
+      box.replaceChildren();
+      this.noticeTimer = null;
+      this.showingRelease = false;
+    }, changed ? 8000 : 5800);
   }
 
   updateFarmDetails(b, def) {
