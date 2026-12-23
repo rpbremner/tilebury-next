@@ -3,11 +3,12 @@ import { planVisit } from '../../../src/core/squirrels.ts';
 import { Town, type Building, type Mode } from '../../../src/core/town.ts';
 import { Ledger, assertRules, use } from '../lib/towns.ts';
 
-// Two approaches to the same Stadium. No planted population, tickets or
-// extra money. Pass the saved town to a preview; keep the live city's locks.
+// Two approaches to the same Stadium. No planted population or tickets, only the opening money
+// for a Stadium on day one. Pass the saved town to a preview; keep the live city's locks.
 export function civicTown(mode: Mode = 'budget') {
   const town = new Town({ settings: { fires: false, dayNight: true, allBuildingsUnlocked: false } });
   town.newCity({ name: 'Park Street', size: 'small', style: 'island', relief: 'flat', mode, seed: 243, year: 2031 });
+  if (mode === 'budget') town.funds = 40_000;
   const ledger = new Ledger(town);
   function place(tool: string, x: number, y: number, right = x, bottom = y) {
     if (!use(town, tool, x, y, right, bottom)) throw new Error(`Cannot build ${tool} at ${x},${y}`);

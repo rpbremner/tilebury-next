@@ -33,10 +33,10 @@
       "c": 0.20253164556962025,
       "i": 1
     },
-    "residentTaxes": 118.5,
-    "workerTaxes": 5,
+    "residentTaxes": 79,
+    "workerTaxes": 3,
     "operatingIncome": 0,
-    "income": 124,
+    "income": 82,
     "upkeep": 12,
     "networks": [
       {

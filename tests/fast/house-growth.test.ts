@@ -22,7 +22,7 @@ test('two Houses on one street: the east House needs a nearer working Shop', () 
   assert.equal(december.progress.level, 2);
   assert.equal(top.progress.next, null);
   for (const [sample, level, capacity, rate] of [
-    [june.west, 2, 9, 2], [june.east, 1, 6, 1.5], [top, 3, 12, 2.5],
+    [june.west, 2, 9, 1.5], [june.east, 1, 6, 1], [top, 3, 12, 2],
   ] as const) {
     const look = buildingLook(sample.building);
     assert.equal(lookVariant(look), sample.building.variant);
@@ -47,8 +47,8 @@ test('the street grows in place at month close, with new rates in the forecast b
     assert.ok(town.world.version > version);
     const f = town.sim.figures;
     assert.equal(f.cap, 15);
-    assert.equal(f.income, Math.round(west.occ * 2 + east.occ * 1.5 + f.workers * 1.25));
-    const paid = Math.round(f.pop * 1.5 + f.workers * 1.25) - f.upkeep;
+    assert.equal(f.income, Math.round(west.occ * 1.5 + east.occ + f.workers * 0.75));
+    const paid = Math.round(f.pop + f.workers * 0.75) - f.upkeep;
     assert.equal(ledger.months[5].net, paid);
     assert.equal(town.funds, mode === 'budget' ? before + paid : 0);
 
@@ -68,7 +68,7 @@ test('the street grows in place at month close, with new rates in the forecast b
     to(25);
     assert.ok(east.occ > 9);
     assert.equal(town.sim.figures.cap, 24);
-    assert.equal(town.sim.figures.income, Math.round(town.sim.figures.pop * 2.5 + town.sim.figures.workers * 1.25));
+    assert.equal(town.sim.figures.income, Math.round(town.sim.figures.pop * 2 + town.sim.figures.workers * 0.75));
     assert.equal(houseProgress(town, town.world.buildingAt(x + 1, y)), null);
   }
 });
@@ -196,7 +196,7 @@ test('only House occupants get the higher rate and fractional taxes combine befo
   w.addBuilding(BT.TOWER, 3, 1, 0, 20);
   w.addBuilding(BT.SHOP, 6, 1, 0, 2);
   const f = figuresNow(w.buildings, 0, 0, 0);
-  assert.deepEqual([f.pop, f.cap, f.residentTaxes, f.workerTaxes, f.income], [36, 429, 56.5, 2.5, 59]);
+  assert.deepEqual([f.pop, f.cap, f.residentTaxes, f.workerTaxes, f.income], [36, 429, 38.5, 1.5, 40]);
 });
 
 test('v2-v4 Houses start at level 1; only a saved qualifying streak can finish on the next tick', () => {

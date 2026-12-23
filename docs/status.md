@@ -4,18 +4,61 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Now
 
-- **Published December 21, 2026:** `210d87a`, the expansion with the phone-spacing fix.
+- **Published December 21, 2026:** `883f762`, deployed at 5:51 PM Pacific over that
+  morning's `210d87a`. It has everything described below except the economy round.
   `1acca87` reached GitHub but did not deploy. Do not merge the old music history again.
-- **Local playtest, December 21:** this follow-up is not published. Run
+- **Economy round, December 23, not published:** branch `scout/economy-numbers`. Numbers
+  only, no new rules. Rob found that cash piled up far too quickly. In the Economy Lab
+  (`bench/economy.ts`) the live build left a typical mayor with $610,000 after ten years,
+  and almost never short of money. An Office paid for itself in 5 to 8 months, now 15 to 19.
+  - Taxes: $1, $1.50 and $2 per resident by House level and $0.75 per worker. Low and High
+    now move happiness by 10 points instead of 5, since High cost almost no residents.
+  - Prices rose for homes and jobs that paid back fastest: Apartments, Office Tower, Factory,
+    Machine Shop, Cannery, Fireworks Plant, Cement Works, Freight Yard and Shipyard.
+  - Every staffed public building costs less to run, by at least what its staff no longer pay
+    in tax, so none became dearer. Stations, the Stadium, both schools, the Bus Depot and the
+    Farmers Market fell by more. Town Plaza, Sports Field and Woodland Park cost less to build
+    and run, to be worth choosing over single Parks. The Pool and Farmers Market reach 10 road
+    steps, and the Optics Plant returns $150.
+  - Maps 7001 to 7003, seven styles and two commands a month, new against live: Town in month 39
+    instead of 22, City in 116 instead of 76, $111,000 after ten years instead of $610,000,
+    short of money in 52% of a Village's months instead of 7%, 47% of money spent instead of
+    26%, and happiness 62 against 63. A mayor who can't afford anything usually waits a month,
+    eight at worst. After the first quarter no game had a losing month, and none ran out of
+    money. The lab's default maps, four more and three landscapes agree.
+  - Speed matters. A command every four seconds is two a month at normal speed and one every
+    other month at 4x. At that slower pace nobody is ever short of money, new or live, though ten
+    years leave $62,000 instead of $148,000. Ask how fast Rob plays before tightening further.
+  - A town of mostly Houses no longer becomes a City within 15 years at Normal taxes. With Low
+    taxes once it can afford them, five of six did, around month 168.
+  - A town saved by the live build keeps its residents and about 70% of its monthly surplus,
+    or about 60% in its first year.
+  - Farm prices didn't change. A mayor who feeds the whole town spends about $19,000 on farms in
+    ten years, reaches Town just as soon as one with no farms and Large Town 7 months later.
+    Half-price plots barely changed that. On money alone small plots do crowd out larger ones:
+    they pay back in about 5 years and the others in 9 or more, if at all. Live has the same gap.
+  - Still open: from Large Town on, money is plentiful (about 6 months of income in hand, 12
+    in a City), so a late sink such as gold streets matters. The Clinic, Library, School, Art
+    School and Bus Depot still cost money and do nothing measurable for residents. A shared
+    happiness bonus for all of them was built and tested on `scout/economy-services`, then
+    left out: the plan rules out a generic bonus for every service.
+  - Also open: the month's tax uses whatever rate is set as the month ends. Low taxes all month
+    and High for the last moment earn 27% more than Normal, and 24% more on live. Charging the
+    month's average rate would close it, but that is a rule change.
+  - Simulated mayors read the bars and previews a player sees. They can't say whether it's fun.
+  - Checks: `npm run verify` passed (286 fast and 47 browser tests) with every reference picture
+    identical to live. Only money figures changed in the Budget replays. A city saved by the
+    live build is now a permanent test that old towns still open.
+- **Offline preview:** run
   `node preview/expansion/build.ts`, open the printed file and press Space in Farm Country,
   a Budget town with nine new plots on a Vast map. **Menu > Choose a start** has seven
   other towns. The preview keeps settings and saves in memory. The production game
   uses SaveSlot. See [controls](../README.md#controls).
-- **Playtest changes since publication:** the Commerce bar responds to homes without
+- **December 21 playtest changes:** the Commerce bar responds to homes without
   working retail as well as jobs. Working Shops and Malls help happiness and House
-  growth; Offices provide jobs, not shopping. Normal monthly taxes are $1.50, $2 and
+  growth; Offices provide jobs, not shopping. That release set taxes of $1.50, $2 and
   $2.50 per resident by House level and $1.25 per worker. The opening treasury, prices,
-  upkeep and operating receipts did not change. Matching old towns against the new
+  upkeep and operating receipts did not change then. Matching old towns against the new
   rates checks the immediate bill, not the long-run balance.
 - **Pacing:** first harvest after four working months, full output after eight, with
   the same chance of Sheep. New trades take five to seven working months. Early
@@ -140,7 +183,10 @@ Updated at the end of every round, so that a new session can pick up the work.
 - G5.1 (`9ecf3f4`, merged) added optional profiler diagnostics, not new drawing behavior. Measure the cost of
   `--diagnostics` against the same `871f38a` large WebGL2 city, off/on/on/off, before deciding
   what to change for rotation and zoom. Keep this separate from the Balance Lab runs.
-- The B3 Balance Lab (`ee52f3f`, merged) is in `bench/balance.ts`. Use `--prepare` for
+- The B3 Balance Lab (`ee52f3f`, merged) is in `bench/balance.ts`. The Economy Lab
+  replaces it for prices, taxes and pacing. It still runs its original layouts, now with
+  larger opening budgets, and opens its own recordings with `--archive`. Its full-catalog site
+  already failed on `883f762`, because the Shipyard needs open water. Use `--prepare` for
   scope only. The historical paired Budget comparison still needs its own window:
   pre-farm game `871f38a`, lab `ee52f3f`, 12 buildable entries, v3 saves. At `378a8be`
   there are 21 entries and v5 saves. Keep these separate. The ferry in the old scenario

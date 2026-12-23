@@ -23,14 +23,14 @@ test('the two Houses say what each needs, and what the next level holds and pays
   assert.equal(east.level, 'Cottage, level 1 of 3');
   assert.deepEqual(east.steps.map(s => [s.name, s.current]), [['Cottage', true], ['Family Home', false], ['Townhouses', false]]);
   assert.deepEqual([east.heading, east.detail, east.months, east.progress],
-    ['Next: Family Home', 'Room for 9 residents at $2 each', '0 of 6 months', 0]);
+    ['Next: Family Home', 'Room for 9 residents at $1.50 each', '0 of 6 months', 0]);
   assert.deepEqual(marks(east), ['+Happiness 60+', '-Working shop nearby', '+Jobs on its roads']);
   assert.equal(east.advice, `To grow, build a Shop within ${BUILDINGS[BT.SHOP].effects!.radius} tiles.`);
   assert.equal(view(may).advice, `Can grow at the end of this month. ${FEW}.`);
   assert.equal(view(july).advice, 'Can grow in 5 months if nothing changes.');
 
   const west = view(june.west);
-  assert.deepEqual([west.level, west.heading, west.detail], ['Family Home, level 2 of 3', 'Next: Townhouses', 'Room for 12 residents at $2.50 each']);
+  assert.deepEqual([west.level, west.heading, west.detail], ['Family Home, level 2 of 3', 'Next: Townhouses', 'Room for 12 residents at $2 each']);
   assert.deepEqual(marks(west).filter(m => m.startsWith('-')), ['-Police cover', '-Fire cover']);
   assert.equal(west.advice, 'To grow, build a Police Station and a Fire Station nearby.');
   assert.match(view(december).advice,
@@ -145,7 +145,7 @@ test('the live street, cards and Help agree with the growth rule', () => {
   const help = houseHelp();
   for (const fact of [
     `Family Home for ${rule(1).next!.capacity}`, `Townhouses for ${rule(2).next!.capacity}`,
-    'Residents pay $1.50 a month each in taxes, $2 in a Family Home and $2.50 in Townhouses.',
+    'Residents pay $1 a month each in taxes, $1.50 in a Family Home and $2 in Townhouses.',
     `${rule(1).next!.months} months in a row with happiness of ${minimum(rule(1).next!.checks)}`,
     `${rule(2).next!.months} more months with happiness of ${minimum(rule(2).next!.checks)}`,
     `happiness below ${minimum(rule(2).keep!.checks)}`, `below ${minimum(rule(3).keep!.checks)} or without a working shop`,

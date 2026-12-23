@@ -38,17 +38,17 @@ test('nine industrial returns use the quoted shift, round per site and add to ta
   w.addBuilding(BT.OFFICE, 34, 11, 0, 120);
   town.afterChange();
   const incomes = (sites: Operations) => lots.map(b => sites.get(b.id)!.income);
-  const full = [48, 8, 30, 16, 45, 40, 25, 220, 120];
+  const full = [48, 8, 30, 16, 45, 40, 25, 220, 150];
   assert.deepEqual(incomes(sim.operations), full);
-  assert.equal(operating(sim.figures), 552);
+  assert.equal(operating(sim.figures), 582);
   const partial: Operations = new Map();
-  assert.equal(quoteIndustry(town, new Float64Array([0.5]), partial), 277);
-  assert.deepEqual(incomes(partial), [24, 4, 15, 8, 23, 20, 13, 110, 60]);
+  assert.equal(quoteIndustry(town, new Float64Array([0.5]), partial), 292);
+  assert.deepEqual(incomes(partial), [24, 4, 15, 8, 23, 20, 13, 110, 75]);
   assert.equal(quoteIndustry(town, new Float64Array([0]), partial), 0);
   assert.ok([...partial.values()].every(op => op.state === 'closed'));
   sim.step();
   assert.deepEqual(incomes(sim.operations), full);
-  assert.equal(operating(sim.figures), 552);
+  assert.equal(operating(sim.figures), 582);
   assertRules(town, ledger, 'full shift');
 });
 

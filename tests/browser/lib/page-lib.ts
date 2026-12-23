@@ -222,6 +222,7 @@ export function installHarness(): void {
     const { game } = state();
     log.length = 0;
     game.newCity({ name: 'Harness Budget', size: 'small', style: 'river', relief: 'rolling', mode: 'budget', seed: 4242 });
+    game.town.funds = 40_000; // enough for all of it before the clock starts
     const n = game.world.n, W = 24, H = 16, { x, y } = findSite(W, H);
     use('level', x, y, x + W - 1, y + H - 1);
     for (const r of [1, 7, 13]) use('road', x, y + r, x + W - 1, y + r);

@@ -30,14 +30,14 @@ test('a Stadium result crosses the year, fades by half and expires separately fr
   assert.equal(inspect(town, stadium).get('Next kickoff'), 'Apr 2033');
   assert.ok(town.setTaxRate('low'));
   const chips = () => civicEffects(town, home).map(c => `${c.label} ${c.sign}${c.magnitude}`);
-  assert.deepEqual(chips(), ['Low taxes +5', 'Match result \u22125']);
+  assert.deepEqual(chips(), ['Low taxes +10', 'Match result \u22125']);
   to(23 * TICKS_PER_MONTH);
-  assert.deepEqual(chips(), ['Low taxes +5', 'Match result \u22122.5']);
+  assert.deepEqual(chips(), ['Low taxes +10', 'Match result \u22122.5']);
   const report = observeCity(town).report();
-  assert.match(residentsPage(town, report, () => ''), /Low taxes \+5.*Match result \u22122\.5/s);
+  assert.match(residentsPage(town, report, () => ''), /Low taxes \+10.*Match result \u22122\.5/s);
   to(24 * TICKS_PER_MONTH);
   assert.equal(inspect(town, stadium).get('Last match \u00b7 Oct 2032'), 'Loss');
-  assert.deepEqual(chips(), ['Low taxes +5']);
+  assert.deepEqual(chips(), ['Low taxes +10']);
 });
 
 test('the Cannery quote follows the working farm; the Casino enters the bill only after conversion', () => {

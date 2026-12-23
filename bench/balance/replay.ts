@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { Town, type Building, type Drag, type Mode } from '../../src/core/town.ts';
 import { BUILDINGS, buildingLock } from '../../src/core/catalog.ts';
-import { SIM_STEP, START_FUNDS, TICKS_PER_MONTH, TOOL_BY_ID } from '../../src/core/config.js';
+import { SIM_STEP, TICKS_PER_MONTH, TOOL_BY_ID } from '../../src/core/config.js';
 import type { ClosingMonth } from '../../src/core/scheduler.ts';
 import type { NewsItem } from '../../src/core/news.ts';
 import { SAVE_VERSION } from '../../src/core/saves.ts';
@@ -13,6 +13,9 @@ export const SECONDS_PER_MONTH = SIM_STEP * TICKS_PER_MONTH;
 const FRAME = 1 / 64;
 const SPEED = 4;
 export const CLOCK = { year: START_YEAR, frameSeconds: FRAME, speed: SPEED, ticksPerMonth: TICKS_PER_MONTH };
+// The openings keep the layouts they had when a new town could just afford the largest of them, and
+// the city still has to pay for every expansion by its 48th month.
+export const OPENING_FUNDS = 43_000, CITY_FUNDS = 80_000;
 
 export interface Receipt extends Drag { cost: number; afterMonth?: number }
 
@@ -185,21 +188,23 @@ export interface Decision {
   paths: Path[];
 }
 
-export function city(seed: number, mode: Mode, fires: boolean, size: 'small' | 'large' = 'small') {
+export function city(seed: number, mode: Mode, fires: boolean, size: 'small' | 'large' = 'small', funds = OPENING_FUNDS) {
   const town = new Town({ settings: { fires, dayNight: true } });
   town.newCity({ name: 'Balance', size, style: 'river', relief: 'flat', mode, seed, year: START_YEAR });
+  if (mode === 'budget') town.funds = funds;
   return town;
 }
 
 function start(seed: number, mode: Mode, fires: boolean, layout: ReturnType<typeof block>, age: number, site: Site) {
-  const town = city(seed, mode, fires, site === 'original' ? 'small' : 'large');
+  const funds = layout.phases.length ? CITY_FUNDS : OPENING_FUNDS;
+  const town = city(seed, mode, fires, site === 'original' ? 'small' : 'large', funds);
   const ledger = new Ledger(town);
   const purchases = place(town, ledger, layout.opening);
   const neighbors = [...new Set(layout.frontage.map(({ x, y }) => town.world.buildingAt(x, y))
     .filter((b): b is Building => b != null && BUILDINGS[b.type].kind === 'res').map(b => b.id))];
   assert.ok(neighbors.length, 'expected homes facing the empty block');
   // Sandbox mirrors the actual Budget build dates, not an unlimited-money head start.
-  let cash = START_FUNDS - purchases.reduce((sum, r) => sum + r.cost, 0);
+  let cash = funds - purchases.reduce((sum, r) => sum + r.cost, 0);
   let phase = 0;
   const history: Month[] = [];
   for (let i = 0; i < age; i++) {

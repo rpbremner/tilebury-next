@@ -2,11 +2,13 @@ import { SIM_STEP, TICKS_PER_MONTH } from '../../../src/core/config.js';
 import { Town, type Building, type Mode } from '../../../src/core/town.ts';
 import { Ledger, assertRules, use } from '../lib/towns.ts';
 
-// The street from the playtest, now paid for with ordinary Budget tools. Neither
-// the town nor the renderer knows the layout. No planted residents or outcomes.
+// The street from the playtest, now paid for with ordinary Budget tools. It all goes up before the
+// clock starts, so this town opens with more money than a new game. Neither the town nor the
+// renderer knows the layout. No planted residents or outcomes.
 export function factoryRow(mode: Mode = 'budget', seed = 243) {
   const town = new Town({ settings: { dayNight: true, fires: false, allBuildingsUnlocked: false } });
   town.newCity({ name: 'Factory Row', size: 'small', style: 'island', relief: 'flat', mode, seed, year: 2031 });
+  if (mode === 'budget') town.funds = 40_000;
   const ledger = new Ledger(town);
   const place = (tool: string, x: number, y: number, endX = x, endY = y) => {
     if (!use(town, tool, x, y, endX, endY)) throw new Error(`Cannot build ${tool} at ${x},${y}`);

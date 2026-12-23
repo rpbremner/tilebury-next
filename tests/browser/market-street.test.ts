@@ -68,7 +68,7 @@ test('Market Street: promotion changes the selected roof in place on WebGL2 and 
         assert.equal(stage.selected, west.id);
         assert.equal(stage.picked, west.id);
       }
-      for (const [stage, capacity, rate] of [[june, 9, 2], [top, 12, 2.5]] as const) {
+      for (const [stage, capacity, rate] of [[june, 9, 1.5], [top, 12, 2]] as const) {
         assert.ok(stage.rows.includes(`${stage.residents} / ${capacity}`), stage.rows);
         assert.ok(stage.rows.includes(`${taxText(stage.residents * rate)}/mo`), stage.rows);
       }

@@ -258,7 +258,7 @@ function planningTown() {
   const { opening, lots } = board(x, y, 24);
   place(town, ledger, opening);
   // Save enough for both the remote factory and the housing that follows it.
-  for (let i = 0; i < 10; i++) month(town, ledger);
+  for (let i = 0; i < 18; i++) month(town, ledger);
   return { town, ledger, lots, drag: at(x, y) };
 }
 

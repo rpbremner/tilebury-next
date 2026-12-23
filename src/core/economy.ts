@@ -46,9 +46,9 @@ export function residentTaxRate(b: Home): number {
 
 // Happiness points on the target, not an instant change to measured happiness.
 export const TAX_RATES = {
-  low: { label: 'Low', percent: 80, happiness: 5 },
+  low: { label: 'Low', percent: 80, happiness: 10 },
   normal: { label: 'Normal', percent: 100, happiness: 0 },
-  high: { label: 'High', percent: 120, happiness: -5 },
+  high: { label: 'High', percent: 120, happiness: -10 },
 } as const;
 export type TaxRate = keyof typeof TAX_RATES;
 

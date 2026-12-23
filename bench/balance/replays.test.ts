@@ -42,7 +42,7 @@ test('builders replay identical starts and the short forecast includes doing not
 });
 
 test('both land limits start from the same town, with each street extension paid once', () => {
-  const [compact, open] = pathways(901, false, ['planner'], 16);
+  const [compact, open] = pathways(901, false, ['planner'], 16, 'starter');
   const stop = compact.turns.findIndex(t => t.reason === 'full');
   assert.ok(stop > 0);
   assert.deepEqual(compact.opening, open.opening);

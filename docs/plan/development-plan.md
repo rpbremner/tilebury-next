@@ -153,7 +153,7 @@ Use recognizable institutions whose placement matters. No buildable Supper Hall,
 2. Neighborhood Clinic, Public Pool and Bus Depot.
 3. Art School, City Museum, Amphitheater, Farmers Market, Public Library and Elementary School.
 
-These are playable candidates, not final rates or a locked roster. Market occupancy effects, changes to House requirements and education tax effects are not approved by this list.
+These are playable candidates, not final rates or a locked roster. Market occupancy effects, changes to House requirements and education tax effects are not approved by this list. The Clinic, Library, School, Art School and Bus Depot still need an effect of their own that residents would notice.
 
 ### 3.12 How the town reacts (visual selections, not live)
 Factory Row is playable locally. Rob asked for smaller billows and independent delays, not an automatic pair of instant reactions. Get his reaction at ordinary zoom before extending the other four families. Riots and odd events are separate.

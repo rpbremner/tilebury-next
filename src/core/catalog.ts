@@ -29,9 +29,9 @@ export const DISTRICT_TYPES = Object.freeze(Object.fromEntries(
 )) as DistrictTypes;
 
 export const HOUSE_LEVELS = {
-  1: { capacity: 6, taxPerResident: 1.5 },
-  2: { capacity: 9, taxPerResident: 2 },
-  3: { capacity: 12, taxPerResident: 2.5 },
+  1: { capacity: 6, taxPerResident: 1 },
+  2: { capacity: 9, taxPerResident: 1.5 },
+  3: { capacity: 12, taxPerResident: 2 },
 } as const;
 export type HouseLevel = keyof typeof HOUSE_LEVELS;
 export const HOUSE_LEVEL_NAMES: Readonly<Record<HouseLevel, string>> = { 1: 'Cottage', 2: 'Family Home', 3: 'Townhouses' };
@@ -207,7 +207,7 @@ const catalog = {
   },
   [BT.APARTMENT]: {
     ...base, group: 'homes', label: 'Apartments', shortcut: '2', art: BT.APARTMENT,
-    key: 'apartment', name: 'Apartments', size: 1, cost: 600, kind: 'res', residents: 60, variants: 4, height: 2.75, fireRisk: 1.5,
+    key: 'apartment', name: 'Apartments', size: 1, cost: 900, kind: 'res', residents: 60, variants: 4, height: 2.75, fireRisk: 1.5,
     does: 'High-density housing for a small lot.',
     build: 'Choose a street with jobs to fill.',
   },
@@ -226,7 +226,7 @@ const catalog = {
   },
   [BT.OFFICE]: {
     ...base, group: 'commerce', label: 'Office', shortcut: '4', art: BT.OFFICE,
-    key: 'office', name: 'Office Tower', size: 2, cost: 2000, kind: 'com', jobs: 120, variants: 4, height: 6.6, fireRisk: 1,
+    key: 'office', name: 'Office Tower', size: 2, cost: 3500, kind: 'com', jobs: 120, variants: 4, height: 6.6, fireRisk: 1,
     does: 'Provides jobs without smoke. Does not provide shopping or meet the retail requirement for growth.',
     build: 'Choose a street with lots of job seekers.',
   },
@@ -239,7 +239,7 @@ const catalog = {
   },
   [BT.FACTORY]: {
     ...base, group: 'industry', label: 'Factory', shortcut: '5', art: BT.FACTORY,
-    key: 'factory', name: 'Factory', size: 2, cost: 1500, kind: 'ind', jobs: 80, variants: 3, height: 2.6, fireRisk: 4,
+    key: 'factory', name: 'Factory', size: 2, cost: 2400, kind: 'ind', jobs: 80, variants: 3, height: 2.6, fireRisk: 4,
     effects: { map: 'poll', radius: 7, strength: 1.2 },
     does: 'Homes within {reach} tiles lose up to {closest} happiness points, even while it has no workers. High fire risk.',
     build: 'Choose an outlying site with fire cover.',
@@ -253,28 +253,28 @@ const catalog = {
   },
   [BT.POLICE]: {
     ...base, group: 'services', shelf: 'safety', label: 'Police', shortcut: '8', art: BT.POLICE, needsStaff: true,
-    key: 'police', name: 'Police Station', size: 2, cost: 2500, kind: 'service', jobs: 20, upkeep: 80, variants: 1, height: 1.7, fireRisk: 0.5,
+    key: 'police', name: 'Police Station', size: 2, cost: 2500, kind: 'service', jobs: 20, upkeep: 50, variants: 1, height: 1.7, fireRisk: 0.5,
     cover: 'police', radius: 14, vehicles: 2,
     does: 'Cuts crime within {reach} tiles, strongest within {fullReach}. Up to {vehicles} patrol cars visit buildings in that range on its roads, halving crime at each stop. Nearby homes gain up to {closest} happiness points.',
     build: 'Target red areas in the Crime view.',
   },
   [BT.FIRE]: {
     ...base, group: 'services', shelf: 'safety', label: 'Fire', shortcut: '9', art: BT.FIRE, needsStaff: true,
-    key: 'fire', name: 'Fire Station', size: 2, cost: 2500, kind: 'service', jobs: 20, upkeep: 80, variants: 1, height: 1.7, fireRisk: 0,
+    key: 'fire', name: 'Fire Station', size: 2, cost: 2500, kind: 'service', jobs: 20, upkeep: 50, variants: 1, height: 1.7, fireRisk: 0,
     cover: 'fire', radius: 14, vehicles: 2,
     does: 'Reduces fire risk within {reach} tiles, especially within {fullReach}. Up to {vehicles} engines serve all connected streets. Nearby homes gain up to {closest} happiness points.',
     build: 'Prioritize areas with high fire risk.',
   },
   [BT.TOWNHALL]: {
     ...base, group: 'services', shelf: 'civic', label: 'Town Hall', shortcut: '7', art: BT.TOWNHALL,
-    key: 'townhall', name: 'Town Hall', size: 2, cost: 5000, kind: 'civic', jobs: 20, upkeep: 50, variants: 1, height: 1.8, fireRisk: 0.5,
+    key: 'townhall', name: 'Town Hall', size: 2, cost: 5000, kind: 'civic', jobs: 20, upkeep: 40, variants: 1, height: 1.8, fireRisk: 0.5,
     effects: { map: 'civic', radius: 10, strength: 1 },
     does: `${happiness} In Budget mode, a working Town Hall lets you set taxes Low, Normal or High.`,
     build: 'Build where civic pride is low.',
   },
   [BT.STADIUM]: {
     ...base, group: 'services', shelf: 'culture', label: 'Stadium', art: BT.STADIUM,
-    key: 'stadium', name: 'Stadium', size: 4, cost: 20000, kind: 'civic', jobs: 60, upkeep: 200, variants: 1, height: 2.0, fireRisk: 0.5,
+    key: 'stadium', name: 'Stadium', size: 4, cost: 20000, kind: 'civic', jobs: 60, upkeep: 100, variants: 1, height: 2.0, fireRisk: 0.5,
     effects: { map: 'civic', radius: 16, strength: 1.2 },
     does: `${happiness} While staffed, it hosts home matches: fans drive in from homes on its roads, and each result sways happiness across town for a while. In Budget mode, tickets bring in money.`,
     build: 'Cover several neighborhoods, with homes and shops along its roads.',
@@ -313,68 +313,68 @@ const catalog = {
   [BT.LAB_3]: result('lab', 3),
   [BT.LAB_4]: result('lab', 4),
   [BT.MACHINE_SHOP]: {
-    ...district('machine_shop'), ...industry, size: 1, height: 0.8, variants: 3, cost: 350, jobs: 12, fireRisk: 2.2,
+    ...district('machine_shop'), ...industry, size: 1, height: 0.8, variants: 3, cost: 450, jobs: 12, fireRisk: 2.2,
   },
   [BT.WRECKING_YARD]: {
     ...district('wrecking_yard'), ...industry, size: 3, height: 1.7, variants: 2, cost: 600, jobs: 12, fireRisk: 3,
   },
   [BT.CANNERY]: {
-    ...district('cannery'), ...industry, size: 2, height: 1.4, variants: 3, cost: 1150, jobs: 36, fireRisk: 2.5,
+    ...district('cannery'), ...industry, size: 2, height: 1.4, variants: 3, cost: 1500, jobs: 36, fireRisk: 2.5,
   },
   [BT.FIREWORKS_PLANT]: {
-    ...district('fireworks_plant', VILLAGE), ...industry, size: 1, placement: 'single', height: 1.85, variants: 2, cost: 900, jobs: 12, fireRisk: 40,
+    ...district('fireworks_plant', VILLAGE), ...industry, size: 1, placement: 'single', height: 1.85, variants: 2, cost: 1100, jobs: 12, fireRisk: 40,
   },
   [BT.CEMENT_WORKS]: {
-    ...district('cement_works', VILLAGE), ...industry, size: 3, height: 2.65, variants: 2, cost: 2600, jobs: 90, fireRisk: 3,
+    ...district('cement_works', VILLAGE), ...industry, size: 3, height: 2.65, variants: 2, cost: 3600, jobs: 90, fireRisk: 3,
     effects: { map: 'poll', radius: 6, strength: 1 },
   },
   [BT.FREIGHT_YARD]: {
-    ...district('freight_yard', TOWN), ...industry, size: 3, height: 1.2, variants: 2, cost: 3200, jobs: 54, fireRisk: 2.5,
+    ...district('freight_yard', TOWN), ...industry, size: 3, height: 1.2, variants: 2, cost: 4000, jobs: 54, fireRisk: 2.5,
   },
   [BT.SHIPYARD]: {
-    ...district('shipyard', LARGE_TOWN), ...industry, size: 4, height: 2.4, variants: 2, cost: 8800, jobs: 200, fireRisk: 4.5,
+    ...district('shipyard', LARGE_TOWN), ...industry, size: 4, height: 2.4, variants: 2, cost: 11000, jobs: 200, fireRisk: 4.5,
   },
   [BT.OPTICS_PLANT]: {
     ...district('optics_plant', CITY), ...industry, size: 2, height: 1.95, variants: 1, cost: 6200, jobs: 20, fireRisk: 1.2,
   },
   [BT.TOWN_PLAZA]: {
-    ...district('town_plaza'), ...park, size: 2, height: 1, variants: 2, cost: 700, upkeep: 25,
+    ...district('town_plaza'), ...park, size: 2, height: 1, variants: 2, cost: 500, upkeep: 15,
     effects: { map: 'park', radius: 7, strength: 0.85 },
   },
   [BT.SPORTS_FIELD]: {
-    ...district('sports_field', VILLAGE), ...park, size: 3, height: 1.45, variants: 2, cost: 1800, upkeep: 55,
+    ...district('sports_field', VILLAGE), ...park, size: 3, height: 1.45, variants: 2, cost: 1200, upkeep: 35,
     effects: { map: 'park', radius: 10, strength: 1.05 },
   },
   [BT.WOODLAND_PARK]: {
-    ...district('woodland_park', TOWN), ...park, size: 4, height: 1, variants: 2, cost: 2600, upkeep: 60,
+    ...district('woodland_park', TOWN), ...park, size: 4, height: 1, variants: 2, cost: 2000, upkeep: 40,
     effects: { map: 'park', radius: 14, strength: 1.2 },
   },
   [BT.CLINIC]: {
-    ...district('clinic', VILLAGE), ...civic, shelf: 'safety', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 65,
+    ...district('clinic', VILLAGE), ...civic, shelf: 'safety', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 55,
   },
   [BT.PUBLIC_POOL]: {
-    ...district('public_pool', VILLAGE), ...civic, shelf: 'parks', size: 3, height: 0.7, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('public_pool', VILLAGE), ...civic, shelf: 'parks', size: 3, height: 0.7, variants: 2, cost: 2500, jobs: 20, upkeep: 70,
   },
   [BT.BUS_DEPOT]: {
-    ...district('bus_depot', TOWN), ...civic, shelf: 'transit', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('bus_depot', TOWN), ...civic, shelf: 'transit', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 60,
   },
   [BT.ART_SCHOOL]: {
-    ...district('art_school', TOWN), ...civic, shelf: 'culture', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('art_school', TOWN), ...civic, shelf: 'culture', size: 2, height: 1, variants: 2, cost: 2500, jobs: 20, upkeep: 60,
   },
   [BT.CITY_MUSEUM]: {
-    ...district('city_museum', LARGE_TOWN), ...civic, shelf: 'culture', size: 3, height: 1.4, variants: 2, cost: 3800, jobs: 18, upkeep: 55,
+    ...district('city_museum', LARGE_TOWN), ...civic, shelf: 'culture', size: 3, height: 1.4, variants: 2, cost: 3800, jobs: 18, upkeep: 45,
   },
   [BT.AMPHITHEATER]: {
-    ...district('amphitheater', TOWN), ...civic, shelf: 'culture', size: 3, height: 2, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('amphitheater', TOWN), ...civic, shelf: 'culture', size: 3, height: 2, variants: 2, cost: 2500, jobs: 20, upkeep: 70,
   },
   [BT.FARMERS_MARKET]: {
-    ...district('farmers_market', VILLAGE), ...civic, shelf: 'civic', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('farmers_market', VILLAGE), ...civic, shelf: 'civic', size: 2, height: 0.8, variants: 2, cost: 2500, jobs: 20, upkeep: 60,
   },
   [BT.LIBRARY]: {
-    ...district('library', VILLAGE), ...civic, shelf: 'civic', size: 2, height: 1, variants: 2, cost: 3000, jobs: 18, upkeep: 55,
+    ...district('library', VILLAGE), ...civic, shelf: 'civic', size: 2, height: 1, variants: 2, cost: 3000, jobs: 18, upkeep: 45,
   },
   [BT.SCHOOL]: {
-    ...district('school', TOWN), ...civic, shelf: 'civic', size: 2, height: 0.85, variants: 2, cost: 2500, jobs: 20, upkeep: 80,
+    ...district('school', TOWN), ...civic, shelf: 'civic', size: 2, height: 0.85, variants: 2, cost: 2500, jobs: 20, upkeep: 60,
   },
   [BT.STREET_SCULPTURE]: {
     ...district('street_sculpture'), ...publicArt(4), size: 1, height: 1, variants: 4, cost: 150,

@@ -34,7 +34,7 @@ test('tax choices quote the same House levels and payroll, not operating fees, a
   const { town, ledger, west, east, to } = taxStreet();
   const f = town.sim.figures, save = town.toSave(), options = taxChoices(f);
   assert.equal(west.house!.level, 2);
-  assert.equal(f.residentTaxes, west.occ * 2 + east.occ * 1.5);
+  assert.equal(f.residentTaxes, west.occ * 1.5 + east.occ);
   assert.ok(f.operatingIncome > 0);
   assert.deepEqual(options.map(o => [o.rate, o.percent, Math.sign(o.happiness)]),
     [['low', 80, 1], ['normal', 100, 0], ['high', 120, -1]]);
@@ -46,10 +46,10 @@ test('tax choices quote the same House levels and payroll, not operating fees, a
     copy.setTaxRate(o.rate);
     const q = copy.sim.figures;
     assert.deepEqual([q.residentTaxes, q.workerTaxes, q.operatingIncome, q.upkeep],
-      [f.residentTaxes * o.percent / 100, f.workers * 1.25 * o.percent / 100, f.operatingIncome, f.upkeep]);
+      [f.residentTaxes * o.percent / 100, f.workers * 0.75 * o.percent / 100, f.operatingIncome, f.upkeep]);
     assert.equal(q.income, o.income);
     assert.equal(o.net, q.income - q.upkeep);
-    assert.equal(houseProgress(copy, copy.world.buildings.get(west.id))?.next?.taxPerResident, 2.5 * o.percent / 100);
+    assert.equal(houseProgress(copy, copy.world.buildings.get(west.id))?.next?.taxPerResident, 2 * o.percent / 100);
     assert.deepEqual(copy.sim.figures, now(copy));
     copy.sim.step();
     mood.push(copy.world.buildings.get(west.id).happy);

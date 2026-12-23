@@ -6,9 +6,8 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildSync } from 'esbuild';
 import { BT, BUILDINGS } from '../src/core/catalog.ts';
-import { START_FUNDS } from '../src/core/config.js';
 import { SAVE_VERSION } from '../src/core/saves.ts';
-import { AGES, CLOCK, DISTRICTS, SECONDS_PER_MONTH, decision, type Decision, type District } from './balance/replay.ts';
+import { AGES, CITY_FUNDS, CLOCK, DISTRICTS, OPENING_FUNDS, SECONDS_PER_MONTH, decision, type Decision, type District } from './balance/replay.ts';
 import { BUILDABLE, CITY_AGE, EXPANDED_SITES, SITES, projectName, type Site } from './balance/sites.ts';
 import { CHECKS, FORECAST, LIMITS, PLAYER_MONTHS, POLICIES, fixedSummary, pathways, type FixedRun, type Pathway } from './balance/mayors.ts';
 import { COLUMNS, openingBudget, type Opening } from './balance/siting.ts';
@@ -84,7 +83,7 @@ const minimum: Differences = {
 };
 const sites: Site[] = expanded ? EXPANDED_SITES : smoke ? ['streets'] : ['original'];
 const settings = { build, core, dirty, seeds: smoke ? [4242] : seeds, months: smoke ? 3 : months, sites, siteLabels: SITES,
-  ages: expanded ? [...AGES, CITY_AGE] : smoke ? [1] : AGES, opening: requestedOpening, startingFunds: START_FUNDS,
+  ages: expanded ? [...AGES, CITY_AGE] : smoke ? [1] : AGES, opening: requestedOpening, startingFunds: OPENING_FUNDS, cityFunds: CITY_FUNDS,
   clock: CLOCK, saveVersion: SAVE_VERSION, dayNight: true, style: 'river', relief: 'flat', size: expanded || smoke ? 'large' : 'small',
   policies: POLICIES, checkMonths: CHECKS, playerMonths: PLAYER_MONTHS, plotLimits: LIMITS, forecast: FORECAST,
   districts: DISTRICTS, fires: values.fires, columns: COLUMNS,

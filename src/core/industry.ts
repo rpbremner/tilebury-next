@@ -13,7 +13,7 @@ export const INDUSTRY_INCOME: Readonly<Record<number, { readonly base: number; r
   [BT.CEMENT_WORKS]: { base: 40, linked: 95 },
   [BT.FREIGHT_YARD]: { base: 25, linked: 120 },
   [BT.SHIPYARD]: { base: 0, linked: 220 },
-  [BT.OPTICS_PLANT]: { base: 120 },
+  [BT.OPTICS_PLANT]: { base: 150 },
 };
 
 type Lot = MarketBuilding & Pick<Building, 'id' | 'x' | 'y' | 'size'>;

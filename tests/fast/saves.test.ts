@@ -5,12 +5,13 @@
 // refused whole, leaving the town as it was.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Town, type Building, type TownEvent } from '../../src/core/town.ts';
 import { BUILDINGS } from '../../src/core/catalog.ts';
 import type { SavedTown } from '../../src/core/saves.ts';
 import { headline, NEWS_LIMIT } from '../../src/core/news.ts';
 import { b64ToBytes, bytesToB64 } from '../../src/core/util.js';
-import { assertRules, budgetTown, buildTown, findSite, run, use } from './lib/towns.ts';
+import { assertRules, budgetTown, buildTown, findSite, Ledger, run, use } from './lib/towns.ts';
 
 // A Budget town with a burning house, a burning tree, a gap in its building IDs and two news items.
 function burningTown() {
@@ -35,6 +36,19 @@ function burningTown() {
 }
 
 const plain = (save: SavedTown): SavedTown => JSON.parse(JSON.stringify(save));
+
+// Frozen on 883f762: alderBend(), a Stadium at 15,10, run to month 56, then town.toSave(). A save
+// is checked against today's rooms, jobs and ticket price, so changing one can lock a player out.
+test('a city saved before prices and taxes changed still opens whole, and stays in the black', () => {
+  const save: SavedTown = JSON.parse(readFileSync(new URL('./fixtures/alder-bend-v7.json', import.meta.url), 'utf8'));
+  assert.ok(save.news.items.some(i => i.kind === 'match' && i.receipts > 0));
+  const town = new Town({ settings: { fires: false, dayNight: true } }), ledger = new Ledger(town);
+  ledger.expected = save.funds;
+  town.fromSave(save);
+  assert.deepEqual(plain(town.toSave()), save);
+  run(town, ledger, 0.5, 1, () => ledger.months.length === 12);
+  assert.ok(ledger.months.every(m => m.net > 0));
+});
 
 test('every fire is news even when alarms are throttled; old reports survive the loss of a site', () => {
   const { town, ledger } = budgetTown();

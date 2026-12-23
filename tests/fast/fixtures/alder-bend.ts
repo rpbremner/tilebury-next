@@ -3,11 +3,14 @@ import { SIM_STEP, TICKS_PER_MONTH } from '../../../src/core/config.js';
 import { Town } from '../../../src/core/town.ts';
 import { Ledger, assertRules, use } from '../lib/towns.ts';
 
-// A Budget town grown in stages. The first bridge brings produce to market;
-// the second connects the new neighborhood to the industrial road out of town.
+// A Budget town grown in stages, from more opening money than a new game. The first center goes up
+// at once, and the later stages keep their dates, sooner than the town's own income would allow. The
+// first bridge brings produce to market; the second connects the new neighborhood to the industrial
+// road out of town.
 export function alderBend() {
   const town = new Town({ settings: { fires: false, dayNight: true } });
   town.newCity({ name: 'Alder Bend', size: 'small', style: 'river', relief: 'flat', mode: 'budget', seed: 432, year: 2031 });
+  town.funds = 60_000;
   const ledger = new Ledger(town);
   function build(tool: string, ...strokes: [number, number, number?, number?][]) {
     for (const tiles of strokes) assert.ok(use(town, tool, ...tiles), `${tool} at ${tiles} with ${town.funds} left`);
