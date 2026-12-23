@@ -173,7 +173,7 @@ src/ui/audio.js        Synthesized sound effects (Web Audio) and the music playe
 scripts/               Build, development server and repository checks
 tests/fast/            Fast tests: the town in Node, without a browser
 tests/browser/         Characterization tests: scripted towns run in the real game
-bench/                 Performance diagnostics and the separate Balance Lab
+bench/                 Performance diagnostics, the Economy Lab and the older Balance Lab
 docs/                  The development plan and the status of the work
 ```
 

@@ -36,7 +36,11 @@ never touch the original's city.
 - **Saves:** `src/core/saves.ts` validates the whole town and upgrades versions 2 through 6 to 7.
   `src/storage.ts` owns `SaveSlot`. Keep the `tilebury-next.save.v2` key across upgrades; the
   version is inside the save. Set v1 aside as `tilebury-next.save.v1.backup`, not converted.
-  Refresh without a tick. Leave `tilebury-next.settings.v1` separate.
+  Refresh without a tick. Leave `tilebury-next.settings.v1` separate. A save is checked against
+  today's numbers. Lowering a building's residents or jobs or the Stadium's 32 fans, raising the
+  High-Rise's 360 residents, or changing the ticket price or any timing repeated at the top of
+  `saves.ts` makes real cities unreadable without a new save version. Prices, upkeep, taxes and
+  other returns are safe to change.
 - **Undo (F9):** `src/core/undo.ts` records edits, not snapshots of the town. Use `Town.commit`
   for player edits. When a simulation event makes an edit irreversible, use `Town.sealBuilding`
   or `Town.sealTree` for the affected IDs or tiles. Never replay a settlement on Redo.
@@ -95,6 +99,13 @@ never touch the original's city.
   `node bench/compare.ts <before.json> <after.json>` flags anything more than 10% worse.
   `bench/baseline-large.json` is the starting point of the rebuild on Rob's laptop.
 - `node bench/sprites.ts`: how many sprites each way of drawing manages per frame.
+- `node bench/economy.ts` (about half a minute, most processor cores): seven simulated mayors play
+  15-year Budget games on this source. Run it before and after changing a price, tax, upkeep or
+  return. `--against <commit>` plays an earlier version on the same maps, `--tuning <file>` tries
+  numbers without editing the game, `--trials` adds one building at a time to real towns and
+  `--taxes` compares the three rates. Confirm a change on seeds it wasn't tuned on and at more than
+  one `--pace`: at 4x a month lasts 2 seconds, so a player gives far fewer commands in each. The
+  mayors read the same bars and previews as a player, but they can't say whether a town is fun.
 - `node tests/browser/repeat.ts [runs] [seconds]`: checks that the harness repeats exactly, frame
   by frame, and shows the first frame where runs part if they don't. Run it after changing the
   harness, or when a digest differs for no visible reason.
