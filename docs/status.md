@@ -40,6 +40,11 @@ Updated at the end of every round, so that a new session can pick up the work.
     of work instead of 554. At 1280 × 800 on a 2x screen, evening falls at 57 frames a second instead
     of 35. A view too big for the texture still falls back to Canvas.
   - **Download.** The game script grew from 386 to 660 KB compressed, nearly all of it art.
+  - **Phone menus** keep one height for every card instead of the longest card's, and only the longest
+    scroll, with a glow along the bottom edge while there's more. Every menu now leaves at least 44
+    pixels to tap the map at 360 × 740 and up. On live, Industry covered the News bar there.
+    `7ff959e` reached GitHub first, but two phone tests failed in its wider font, so nothing was
+    deployed until this was fixed. `TILEBURY_FONT=Verdana` reproduces that font here.
   - **Not done:** nobody has played it but simulated mayors, on any speed. The new Services have effects
     of their own, but the Clinic, Library, School and Bus Depot matter only to the homes that ask for them.
 - **December 21, 2026:** `883f762`, deployed at 5:51 PM Pacific over that

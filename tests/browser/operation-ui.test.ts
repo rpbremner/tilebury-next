@@ -51,10 +51,14 @@ test('narrow touch: compare streets, build a Cannery and Market, then cut the su
     const funds = () => page.evaluate(() => (window as GameWindow).tilebury.town.funds);
     const build = page.locator('.cat[data-group=build]'), menu = page.locator('#flyout');
     const tip = page.locator('#cursorLabel'), view = page.locator('#view');
-    const cardFits = () => menu.evaluate(fly => {
-      const r = fly.getBoundingClientRect();
-      const card = fly.querySelector('.tool-card[aria-hidden=false]')!.getBoundingClientRect();
-      return card.left >= r.left && card.right <= r.right && card.top >= r.top && card.bottom <= r.bottom;
+    // On a screen this small a long card scrolls, but all of it can be read.
+    const readable = () => menu.evaluate(fly => {
+      const r = fly.getBoundingClientRect(), scroller = fly.querySelector('.cards')!;
+      const card = fly.querySelector('.tool-card[aria-hidden=false]')!, top = card.getBoundingClientRect();
+      scroller.scrollTop = scroller.scrollHeight;
+      const { bottom } = card.getBoundingClientRect();
+      scroller.scrollTop = 0;
+      return top.left >= r.left && top.right <= r.right && top.top >= r.top && bottom <= r.bottom;
     });
     const fits = () => tip.evaluate(el => {
       const r = el.getBoundingClientRect();
@@ -66,7 +70,7 @@ test('narrow touch: compare streets, build a Cannery and Market, then cut the su
     const cannery = menu.locator('[data-tool=cannery]');
     await cannery.tap();
     assert.match(await menu.locator('#card-cannery').innerText(), /Operating income.*Farm link/s);
-    assert.ok(await cardFits());
+    assert.ok(await readable());
     await cannery.tap();
     for (const [dx, quote] of [[1, far], [10, near]] as const) {
       await center(dx);
@@ -87,7 +91,7 @@ test('narrow touch: compare streets, build a Cannery and Market, then cut the su
     const market = menu.locator('[data-tool=farmers_market]');
     await market.tap();
     assert.match(await menu.locator('#card-farmers_market').innerText(), /Capacity.*road steps.*Stall rent/s);
-    assert.ok(await cardFits());
+    assert.ok(await readable());
     await market.tap();
     const hold = { pointerType: 'touch', pointerId: 41, button: 0, buttons: 1, clientX: 160, clientY: 320 };
     for (const dy of [2, 1]) {

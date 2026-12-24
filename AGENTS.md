@@ -87,6 +87,8 @@ never touch the original's city.
 - The browser tests and benchmarks build the current source into a temporary folder and use the
   installed Microsoft Edge. Set `CI=true` to use Playwright's Chromium instead, as CI does (`npx
   playwright install chromium` first), or `TILEBURY_SITE=<folder>` to test a built site as it is.
+  After changing the interface, also run them with `TILEBURY_FONT=Verdana` before pushing. CI draws
+  text about that wide, and that has stopped two releases that passed here.
 - `npm run test:browser` (about 2 minutes): the characterization tests. Two scripted towns run in
   the real game with a paused clock driven in exact 16 ms frames and seeded random numbers. The
   game's state at each checkpoint must match `tests/browser/golden/digests.json`, the rules below

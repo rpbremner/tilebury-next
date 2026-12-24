@@ -728,8 +728,12 @@ export class UI {
   }
 
   showCard(id) {
-    for (const card of this.$('flyout').querySelectorAll('.tool-card')) {
-      card.setAttribute('aria-hidden', String(card.id !== `card-${id}`));
+    const fly = this.$('flyout');
+    for (const card of fly.querySelectorAll('.tool-card')) {
+      const hidden = String(card.id !== `card-${id}`);
+      if (card.getAttribute('aria-hidden') === hidden) continue;
+      card.setAttribute('aria-hidden', hidden);
+      fly.querySelector('.cards').scrollTop = 0; // On a phone the last one may have been scrolled.
     }
   }
 

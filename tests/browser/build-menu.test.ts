@@ -295,8 +295,7 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
     await build.click();
     await page.mouse.click(180, 190);
     assert.equal(await balance(), town.funds - 150);
-    for (const width of [320, 640, 641, 861, 1151]) {
-      await page.setViewportSize({ width, height: 640 });
+    for (const width of [320, 640, 641, 861, 1151]) {      await page.setViewportSize({ width, height: 640 });
       assert.equal(await build.isVisible(), width <= 640);
       assert.ok(await page.locator('#toolbar').evaluate(t => t.scrollWidth === t.clientWidth));
       assert.ok(await page.locator('.rci').evaluateAll(bars => bars.every(b => b.clientWidth >= 24 && b.clientHeight >= 24)));
@@ -322,6 +321,51 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
       await page.keyboard.press('Escape');
     }
     assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await site.close();
+  }
+});
+
+test('on phones every menu leaves room to tap the map, even in a wide font, and only long cards scroll', async () => {
+  const site = await serveGame(), browser = await launch();
+  try {
+    const save = JSON.stringify(budgetTown().town.toSave());
+    for (const [width, height] of [[360, 740], [390, 780], [430, 932]]) {
+      const context = await browser.newContext({ hasTouch: true, viewport: { width, height } });
+      await context.addInitScript(([key, save]) => localStorage.setItem(key, save), [SAVE_KEY, save]);
+      const { page, errors } = await openGame(context, site.url, 703);
+      await page.evaluate(() => (window as GameWindow).tilebury.setSpeed(0));
+      await page.clock.resume();
+      const menu = page.locator('#flyout'), cards = menu.locator('.cards'), shelf = menu.getByRole('combobox', { name: 'Services' });
+      await page.locator('.cat[data-group="build"]').tap();
+      for (const font of ['', '"DejaVu Sans", Verdana, sans-serif']) {
+        if (font) await page.addStyleTag({ content: `* { font-family: ${font} !important; }` });
+        const roomy = async (name: string) => {
+          const { gap, over } = await menu.evaluate(el => ({
+            gap: el.getBoundingClientRect().top - document.querySelector('.news-bar')!.getBoundingClientRect().bottom, over: el.scrollHeight - el.clientHeight,
+          }));
+          assert.ok(gap >= 44 && over <= 1, `${name} at ${width}x${height} in ${font || 'the default font'}: ${gap} px above it, ${over} px too long`);
+        };
+        for (const group of ['homes', 'farms', 'commerce', 'industry', 'services']) {
+          await menu.locator(`#tab-${group}`).tap();
+          if (group !== 'services') await roomy(group);
+          else for (const id of await shelf.locator('option').evaluateAll(options => options.map(o => (o as HTMLOptionElement).value))) {
+            await shelf.selectOption(id);
+            await roomy(id);
+          }
+        }
+      }
+      await menu.locator('#tab-commerce').tap();
+      const below = () => cards.evaluate(el => [el.scrollTop, el.scrollHeight - el.clientHeight]);
+      await menu.locator('[data-tool="headquarters"]').tap({ force: true }); // Locked, but it still shows its card.
+      assert.ok((await below())[1] > 1, 'the longest card scrolls');
+      await cards.evaluate(el => { el.scrollTop = 999; });
+      await menu.locator('[data-tool="shop"]').tap();
+      assert.deepEqual(await below(), [0, 0], 'a short one fits, from the top');
+      assert.deepEqual(errors, []);
+      await context.close();
+    }
   } finally {
     await browser.close();
     await site.close();

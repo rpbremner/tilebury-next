@@ -63,6 +63,16 @@ export const CLOCK_START = new Date('2026-06-01T09:00:00Z');
 // enough to be past its start already, and it can't go back.
 const CLOCK_LEAD = 60_000;
 
+// GitHub's machines draw the interface in DejaVu Sans, which is much wider than Windows' own font and
+// has broken phone layouts there twice. TILEBURY_FONT=Verdana comes close enough to find that here.
+function useFont(font: string): void {
+  addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style');
+    style.textContent = `* { font-family: ${font} !important; }`;
+    document.head.append(style);
+  });
+}
+
 // Opens the game in a new page with a fake clock, paused from the start: no frame runs until the
 // test advances the clock with page.clock.runFor(), and each frame is exactly 16 ms. `scripts` run
 // in the page first.
@@ -73,6 +83,7 @@ export async function openGame(context: BrowserContext, url: string, seed: numbe
   await page.clock.install({ time: CLOCK_START.getTime() - CLOCK_LEAD });
   await page.clock.pauseAt(CLOCK_START);
   await page.addInitScript(prepare, { seed, key: SETTINGS_KEY });
+  if (process.env.TILEBURY_FONT) await page.addInitScript(useFont, process.env.TILEBURY_FONT);
   for (const s of scripts) await page.addInitScript(s);
   await page.goto(url);
   const { clock, swiftShader } = await page.evaluate(() => {
