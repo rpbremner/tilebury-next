@@ -33,14 +33,20 @@ never touch the original's city.
 - **Town figures (F8):** read `game.sim.figures` at `changed` or later. Use the town totals for
   demand bars and `networkOf` and `staffTarget` from `src/core/economy.ts` for local job advice.
   Do not recalculate these figures in the interface.
-- **Saves:** `src/core/saves.ts` validates the whole town and upgrades versions 2 through 6 to 7.
+- **Saves:** `src/core/saves.ts` validates the whole town and upgrades versions 2 through 7 to 8.
   `src/storage.ts` owns `SaveSlot`. Keep the `tilebury-next.save.v2` key across upgrades; the
   version is inside the save. Set v1 aside as `tilebury-next.save.v1.backup`, not converted.
   Refresh without a tick. Leave `tilebury-next.settings.v1` separate. A save is checked against
-  today's numbers. Lowering a building's residents or jobs or the Stadium's 32 fans, raising the
-  High-Rise's 360 residents, or changing the ticket price or any timing repeated at the top of
+  today's numbers. Lowering a building's residents or jobs or the Stadium's 32 fans, giving a home
+  room for more than 600 residents, or changing the ticket price or any timing repeated at the top of
   `saves.ts` makes real cities unreadable without a new save version. Prices, upkeep, taxes and
-  other returns are safe to change.
+  other returns are safe to change. Building IDs are saved too: never renumber or reuse one.
+- **Adding a building:** a type and its numbers in `src/core/catalog.ts`, its words and a checked
+  fact in `catalog-copy.ts`, one rule about its surroundings in `visits.ts` (or `homes.ts`), its art
+  in `src/view/districts/` and, if it reacts to what's nearby, a line in that folder's `scenes.ts`
+  and `driver.ts`. The preview has to promise what the finished building does, so test the two
+  against each other as `tests/fast/visits.test.ts` does. Give it a `SITE_GROUPS` entry in
+  `src/ui/news-copy.ts` or its fires get no headlines. No words, letters or numbers on signs.
 - **Undo (F9):** `src/core/undo.ts` records edits, not snapshots of the town. Use `Town.commit`
   for player edits. When a simulation event makes an edit irreversible, use `Town.sealBuilding`
   or `Town.sealTree` for the affected IDs or tiles. Never replay a settlement on Redo.

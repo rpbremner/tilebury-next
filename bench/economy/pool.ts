@@ -24,9 +24,11 @@ export function prepare(variant?: Variant, commit?: string): { root: string; don
     mkdirSync(join(root, 'src/core'), { recursive: true });
     if (commit) {
       const git = (...args: string[]) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 });
-      for (const path of git('ls-tree', '--name-only', commit, 'src/core/').trim().split('\n')) {
-        writeFileSync(join(root, path), git('show', `${commit}:${path}`));
+      const files = git('ls-tree', '--name-only', commit, 'src/core/').trim().split('\n');
+      if (!files.includes('src/core/visits.ts')) {
+        throw new Error(`${commit.slice(0, 7)} is from before the buildings these mayors know how to use. Run its own copy of the lab in a separate worktree, on the same --seeds.`);
       }
+      for (const path of files) writeFileSync(join(root, path), git('show', `${commit}:${path}`));
     } else cpSync(join(ROOT, 'src/core'), join(root, 'src/core'), { recursive: true });
     for (const part of ['bench/economy', 'package.json']) cpSync(join(ROOT, part), join(root, part), { recursive: true });
     for (const { file, from, to } of variant?.set ?? []) {

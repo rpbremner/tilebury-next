@@ -1206,11 +1206,17 @@ export function spriteLayout(B, size, height) {
   };
 }
 
+// Pictures that a texture will take a copy of are painted by the processor. That's about four times
+// as fast as having the graphics chip draw thousands of tiny shapes and then reading them back.
+// Without WebGL2 they're drawn from every frame instead, so they stay on the chip.
+let forTexture = false;
+export function paintForTexture(on) { forTexture = on; }
+
 /** @param {(p: SpritePainter) => void} paint */
 export function renderSprite(B, size, height, paint, night, lights, seed, rot) {
   const layout = spriteLayout(B, size, height), { ax, ay } = layout;
   const canvas = makeCanvas(layout.width, layout.height);
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', forTexture ? { willReadFrequently: true } : undefined);
   g.lineJoin = 'round';
   paint(new SpritePainter(g, B, ax, ay, night, lights, seed, rot, size));
   return { canvas, ax, ay, B };

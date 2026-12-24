@@ -188,10 +188,10 @@ test('the event trace retains every story after the bounded news log rolls over'
 
 test('the catalog menu offers every buildable type, using the current names and real prices', () => {
   const t = city(42, 'budget', false);
-  t.milestone = POP_MILESTONES.indexOf(5000) + 1;
-  t.culture = BUILDINGS[BT.FOUNTAIN].requiredCulture;
+  t.milestone = POP_MILESTONES.length;
+  t.culture = BUILDINGS[BT.LIGHT_FIELD].requiredCulture;
   const { x, y } = findSite(t, 4, 5);
-  assert.ok(t.commit(at(x, y)('water', 0, 4, 3, 4))); // Include the required Shipyard frontage.
+  assert.ok(t.commit(at(x, y)('water', 0, 4, 3, 4))); // For everything that stands on the shore.
   const entries = projectsAt(x, y, 'catalog').filter(p => p.id !== 'wait');
   assert.deepEqual(entries.map(p => p.id), BUILDABLE.map(def => def.key));
   for (const type of [BT.SHEEP_FARM_2, BT.SHEEP_FARM_3, BT.SHEEP_FARM_4]) {

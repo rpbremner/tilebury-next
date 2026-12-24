@@ -44,11 +44,11 @@ export interface HouseProgress extends HouseState {
   readonly keep: Requirements | null;
 }
 
-type Jobs = Pick<NetworkFigures, 'labor' | 'jobs' | 'jobless'>;
+type Jobs = Pick<NetworkFigures, 'labor' | 'jobs' | 'jobless'> & Partial<Pick<NetworkFigures, 'outside'>>;
 
 // Reserve work for the extra residents before admitting another House on these roads.
 function roomForGrowth(net: Jobs, extraPlaces: number): boolean {
-  return net.jobs >= (net.labor + extraPlaces * LABOR_SHARE) * (1 - MAX_JOBLESS);
+  return net.jobs + (net.outside ?? 0) >= (net.labor + extraPlaces * LABOR_SHARE) * (1 - MAX_JOBLESS);
 }
 
 export function assessHouse(b: Pick<Building, 'occ' | 'happy' | 'fire'> & { house: HouseState },

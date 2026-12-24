@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { BT, BUILDINGS, CATEGORIES, buildingLock, lockText } from '../../src/core/catalog.ts';
+import { BT, BUILDINGS, CATEGORIES, buildingLock, isPlot, lockText } from '../../src/core/catalog.ts';
 import { OVERLAYS, POP_MILESTONES, SIM_STEP, TICKS_PER_MONTH, TOOLS } from '../../src/core/config.js';
 import { POINTS } from '../../src/core/effects.ts';
 import { NEWS_LIMIT, headline } from '../../src/core/news.ts';
@@ -34,9 +34,10 @@ test('catalog families cover every plot once; tools and effects agree with the t
     const info = JSON.stringify(page.facts);
     if (def.kind !== 'ruins') assert.ok(info.includes(card.size), def.key);
     if (def.kind === 'farm') {
+      // Each plot size has its own line. A grower has one size, so its card says it all.
       const size = page.facts?.find(([name]) => name.includes(card.size));
-      assert.ok(size?.[1].includes(farmForecast(def)), def.key);
-      assert.doesNotMatch(page.text, /Feeds \d+ at maturity/);
+      assert.ok((isPlot(def) ? size?.[1] : page.text)?.includes(farmForecast(def)), def.key);
+      if (isPlot(def)) assert.doesNotMatch(page.text, /Feeds \d+ at maturity/);
     }
     if (def.group && TOOLS.some(t => t.id === def.key)) assert.ok(info.includes(card.price), def.key);
     if (def.kind === 'outcome') {
@@ -50,7 +51,7 @@ test('catalog families cover every plot once; tools and effects agree with the t
   ]);
   const home = { type: BT.HOUSE, occ: 1, fire: 1, road: true, comp: 0 };
   const factors = { park: 1, shop: 1, civic: 1, nature: 1, police: 1, fire: 1, poll: 1, crime: 1, traffic: 1 };
-  const network = { residents: 1, labor: 1, jobs: 0, workers: 0, jobless: 1, fill: 0 };
+  const network = { residents: 1, labor: 1, jobs: 0, outside: 0, workers: 0, jobless: 1, fill: 0 };
   const chips = [...happinessChips(home, factors, network), ...happinessChips(home, factors, null)].map(c => c[1]);
   for (const key of Object.keys(POINTS)) {
     const e = entries('effects').find(e => e.id === key)!;

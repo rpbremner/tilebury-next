@@ -9,6 +9,9 @@ import { footprintRange, generateHeights, tileMax } from './terrain.js';
 // Neighbour directions in world axes: N (-y), E (+x), S (+y), W (-x).
 export const DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const FRONT_ORDER = [2, 1, 3, 0]; // Same tie break as Houses and farm gates.
+// These need one entire side on open water, and turn it to face the shore.
+/** @type {ReadonlySet<number>} */
+export const ON_SHORE = new Set([BT.SHIPYARD, BT.WATERFRONT, BT.FISH_FARM, BT.BOARDWALK]);
 
 // The same detached record for a save and for a building taken off the map by an edit.
 export function savedBuilding(b) {
@@ -106,14 +109,13 @@ export class World {
     }
     const [lo, hi] = footprintRange(this, x, y, s);
     if (hi - lo > 1) return 'Too steep: level the ground first';
-    if (type === BT.SHIPYARD && !restoredSize && this.shipyardSide(x, y) < 0) return BUILDINGS[type].build;
+    if (ON_SHORE.has(type) && !restoredSize && this.waterSide(x, y, s) < 0) return BUILDINGS[type].build;
     return null;
   }
 
   // World sides use DIRS, with -1 for no match. A whole side must meet open
   // water: no wrapping around the map, combining two shores or counting bridges.
-  shipyardSide(x, y) {
-    const s = BUILDINGS[BT.SHIPYARD].size;
+  waterSide(x, y, s) {
     if (!this.inside(x, y) || !this.inside(x + s - 1, y + s - 1)) return -1;
     for (const side of FRONT_ORDER) {
       let i = 0;
@@ -127,11 +129,16 @@ export class World {
     return -1;
   }
 
-  // The middle tile behind the quarry must rise above the top of the pad.
+  shipyardSide(x, y) { return this.waterSide(x, y, BUILDINGS[BT.SHIPYARD].size); }
+
+  // The height step a lot's floor stands on, as a placed building's `base`.
+  padHeight(x, y, s) { return footprintRange(this, x, y, s)[1]; }
+
+  // The middle tile behind the lot must rise above the top of the pad.
   // Face a road if there is one; before the road goes in, show the hillside
   // opportunity. This is a site fact, not a slope exception or a requirement.
-  cementRiseSide(x, y) {
-    const s = BUILDINGS[BT.CEMENT_WORKS].size, mid = s >> 1;
+  riseSide(x, y, s) {
+    const mid = s >> 1;
     if (!this.inside(x, y) || !this.inside(x + s - 1, y + s - 1)) return -1;
     const [lo, hi] = footprintRange(this, x, y, s);
     if (hi - lo > 1) return -1;
@@ -145,14 +152,17 @@ export class World {
     return -1;
   }
 
+  cementRiseSide(x, y) { return this.riseSide(x, y, BUILDINGS[BT.CEMENT_WORKS].size); }
+
   /** @param {import('./catalog.ts').DistrictType} type @param {number} x @param {number} y */
   districtFront(type, x, y) {
-    if (type === BT.SHIPYARD) return this.shipyardSide(x, y);
-    if (type === BT.CEMENT_WORKS) {
-      const rear = this.cementRiseSide(x, y);
+    const { size } = BUILDINGS[type];
+    if (ON_SHORE.has(type)) return this.waterSide(x, y, size);
+    if (type === BT.CEMENT_WORKS || type === BT.VINEYARD) {
+      const rear = this.riseSide(x, y, size);
       if (rear >= 0) return (rear + 2) & 3;
     }
-    const roads = this.roadSides(x, y, BUILDINGS[type].size);
+    const roads = this.roadSides(x, y, size);
     for (const side of FRONT_ORDER) if (roads & (1 << side)) return side;
     return -1;
   }

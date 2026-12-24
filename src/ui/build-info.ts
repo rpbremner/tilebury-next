@@ -18,9 +18,9 @@ function capacityText(def: BuildingDef) {
   return def.jobs ? `${fmtInt(def.jobs)} jobs` : '';
 }
 
-export function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'food'>): string {
-  const harvest = farmCapacity(def);
-  const feeds = `Feeds ${fmtInt(harvest)} at maturity.`;
+export function farmForecast(def: BuildingDef, figures?: Pick<TownFigures, 'pop' | 'food'>, bees = 0): string {
+  const harvest = farmCapacity(def) + bees;
+  const feeds = `Feeds ${fmtInt(harvest)} at maturity${bees ? ', with help from bees' : ''}.`;
   if (!figures) return feeds;
   const { imports, surplus } = foodBalance(figures.pop, figures.food.local + harvest);
   return feeds + ' ' + (imports ? `Imports would still cover ${fmtInt(imports)}.`
@@ -35,8 +35,11 @@ export function buildingCard(def: BuildingDef, mode?: Mode) {
   const price = fmtMoney(def.cost);
   const upkeep = def.upkeep ? `${fmtMoney(def.upkeep)}/mo` : 'free to run';
   const output = def.effects?.map === 'poll' ? def.effects.strength : 0;
+  const near = ' Homes within {reach} tiles gain up to {closest} happiness points';
   const effect = def.art === BT.CEMENT_WORKS ? ' While operating, homes within {reach} tiles lose up to {closest} happiness points.'
-    : def.kind === 'park' && def.art !== BT.PARK ? ' Homes within {reach} tiles gain up to {closest} happiness points.' : '';
+    : def.kind === 'park' && def.art !== BT.PARK || def.art === BT.BOARDWALK ? `${near}.`
+    : def.art >= BT.STOREFRONT && def.effects?.map === 'shop' ? `${near} from shopping.`
+    : def.art >= BT.STOREFRONT && def.effects?.map === 'civic' ? `${near} from civic pride.` : '';
   const tokens: Record<string, string | number | undefined> = {
     ...effectNumbers(def), residents: def.residents, jobs: def.jobs,
     vehicles: def.kind === 'service' ? def.vehicles : undefined, price, upkeep,
@@ -69,10 +72,10 @@ export function upkeepSuffix(def: BuildingDef, count = 1) {
 
 // Count each existing building at its central tile, as the influence maps do.
 // A station's local cover is separate from vehicles traveling on its roads.
-export function placementHint(plan: Plan, world: World, figures?: Pick<TownFigures, 'pop' | 'food'>): string {
+export function placementHint(plan: Plan, world: World, figures?: Pick<TownFigures, 'pop' | 'food'>, bees?: number): string {
   if (!plan.type || plan.bad || plan.count !== 1) return '';
   const def = BUILDINGS[plan.type];
-  if (def.kind === 'farm') return farmForecast(def, figures);
+  if (def.kind === 'farm') return farmForecast(def, figures, bees);
   const pollution = def.effects?.map === 'poll';
   if (!pollution && def.kind !== 'park' && def.kind !== 'service') return '';
   const r = def.radius ?? def.effects?.radius;
@@ -109,14 +112,14 @@ export function demandInfo(bar: keyof Demand, f: TownFigures) {
   const value = f.demand[bar];
   const up = value >= 0.05, down = value <= -0.05;
   if (bar === 'r') {
-    const seekers = Math.round(f.labor), networks = activeNetworks(f);
-    const shortOfJobs = f.jobs < seekers;
+    const seekers = Math.round(f.labor), networks = activeNetworks(f), away = Math.round(f.outside ?? 0);
+    const shortOfJobs = f.jobs + away < seekers;
     const advice = !f.jobs && !seekers ? 'Start with a road and a few homes.'
       : shortOfJobs ? 'Residents need more jobs on their roads.'
       : up ? 'Build on streets with jobs.' : '';
     return {
       state: up ? '\u25b2 Wants homes' : down ? '\u25bc Needs jobs' : '\u2248 Balanced',
-      numbers: `Jobs ${fmtInt(f.jobs)} \u00b7 Job seekers ${fmtInt(seekers)}`,
+      numbers: `Jobs ${fmtInt(f.jobs)}${away ? ` + ${fmtInt(away)} by coach` : ''} \u00b7 Job seekers ${fmtInt(seekers)}`,
       meaning: 'A higher bar helps homes fill up. Small towns get a head start.',
       advice, shortOfJobs,
       split: networks > 1
@@ -136,16 +139,16 @@ export function demandInfo(bar: keyof Demand, f: TownFigures) {
     };
   }
   const commerce = bar === 'c';
-  const supply = commerce ? `Shop and office jobs ${fmtInt(f.comJobs)}` : `Industrial jobs ${fmtInt(f.indJobs)}`;
+  const supply = commerce ? `Commerce jobs ${fmtInt(f.comJobs)}` : `Industrial jobs ${fmtInt(f.indJobs)}`;
   const gap = commerce && f.retailGap;
   const needsShops = gap && gap.residents > 0;
   return {
     state: needsShops ? '\u25b2 Needs shops' : up ? '\u25b2 Wants more' : down ? '\u25bc More than needed' : '\u2248 About right',
     numbers: `${supply} \u00b7 Wanted about ${fmtInt(jobGap(bar, f.pop, 0))} (for ${fmtInt(f.pop)} residents)`,
     meaning: commerce
-      ? 'Guide only: about 1 job per 4 residents. The bar also rises for residents without a working shop. Offices add jobs, not shopping.'
+      ? 'Guide only: about 1 job per 4 residents. The bar also rises for residents without a working shop. Most businesses add jobs, not shopping.'
       : 'Guide only: about 3 jobs per 10 residents.',
-    advice: needsShops ? 'Open Residents to locate these homes. Place a Shop or Mall nearby and make sure it has workers.'
+    advice: needsShops ? 'Open Residents to locate these homes. Place a Shop, Supermarket or Mall nearby and make sure it has workers.'
       : up ? (commerce ? 'Add jobs where people need work.' : 'Build only if people need jobs.') : '',
     shortOfJobs: false,
     split: gap && f.pop ? gap.homes

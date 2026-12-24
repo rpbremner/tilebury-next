@@ -236,6 +236,7 @@ test('v5 Meadowbank opens on either channel and keeps the real June trade, read 
     page.setDefaultTimeout(5000);
     await page.evaluate(() => (window as GameWindow).tilebury.setSpeed(0));
     await page.clock.resume();
+    await page.getByRole('button', { name: 'Carry on' }).tap(); // The city is older than the new buildings.
     const dock = page.locator('#newsDock'), open = dock.locator('.news-open');
     const subject = { kind: 'trade', partner: 'shop', item: newsEvent.item.receipt.itemId } as const;
     const before = await camera(page);

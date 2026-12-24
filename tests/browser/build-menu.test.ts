@@ -97,16 +97,23 @@ test('demand bars and cards explain the paused town without changing it', async 
     assert.equal(await c.locator('i').evaluate(i => getComputedStyle(i).backgroundColor), 'rgb(90, 169, 240)');
     await c.hover();
     assert.match(await page.locator('#tooltip').innerText(), /Guide only/);
+    for (const [group, tip] of [['farms', /^Agriculture\s+Crop Farm, Livestock Farm, .*Orchard/], ['land', /^Landscape\s+Plant Trees, /], ['services', /^Services\s+Safety/]] as const) {
+      await category(group).hover();
+      assert.match(await page.locator('#tooltip').innerText(), tip);
+    }
     await category('homes').click();
     await menu.getByRole('button', { name: 'Commerce' }).click();
     assert.deepEqual(await choices.evaluateAll(buttons => buttons.map(b => b.getAttribute('aria-label'))),
-      ['Shop', 'Office Tower', 'Shopping Mall']);
-    const top = (await choices.first().boundingBox())!.y;
+      ['Shop', 'Gas Station', 'Office Tower', 'Shopping Mall', 'Diner', 'Supermarket', 'Movie Theater', 'Nightclub', 'Hotel',
+        'Broadcast Center', 'Corporate Headquarters']);
+    const top = (await choices.first().boundingBox())!.y, mall = menu.getByRole('menuitemradio', { name: 'Shopping Mall' });
     await choices.last().hover();
+    assert.match(await card.innerText(), /Locked.*Corporate Headquarters.*800 jobs/s);
+    await mall.hover();
     assert.match(await card.innerText(), /Shopping Mall.*240 jobs.*\$8,000.*free to run/s);
     assert.equal((await choices.first().boundingBox())!.y, top);
     assert.equal(await page.evaluate(() => (window as GameWindow).tilebury.tool), 'shop');
-    await choices.last().click();
+    await mall.click();
     assert.ok(await menu.isHidden());
     assert.equal(await page.locator('.cat[data-group="commerce"]').getAttribute('data-shows'), 'mall');
     await page.keyboard.press('5');
@@ -132,7 +139,7 @@ test('demand bars and cards explain the paused town without changing it', async 
       return { tick: town.sim.tick, funds: town.funds };
     }, shop.id);
     assert.deepEqual(result, { tick: town.sim.tick, funds: town.funds });
-    assert.match(await menu.innerText(), /Shop and office jobs 24/);
+    assert.match(await menu.innerText(), /Commerce jobs 24/);
     assert.match(await page.locator('#stJobs').innerText(), /\/ 24/);
     assert.equal(await c.locator('i').evaluate(i => getComputedStyle(i).backgroundColor), 'rgb(90, 169, 240)');
     await choices.first().click();
@@ -172,7 +179,7 @@ test('Services keeps one shelf open as Culture arrives; touch can place the earn
     assert.equal(await shelf.inputValue(), 'parks');
     await menu.getByRole('button', { name: 'Public Art' }).tap();
     assert.equal(await shelf.inputValue(), 'public_art');
-    assert.equal(await menu.getByRole('menuitemradio').count(), 4);
+    assert.equal(await menu.getByRole('menuitemradio').count(), 6);
     assert.match(await card.innerText(), /Locked: 4 Culture.*Street Sculpture/s);
     assert.ok(await sculpture.isDisabled());
     await sculpture.focus();
@@ -254,7 +261,7 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
     await menu.getByRole('tab', { name: 'Homes' }).press('ArrowRight');
     assert.equal(await menu.getByRole('tab', { selected: true }).getAttribute('id'), `tab-${order[1]}`);
     await menu.getByRole('tab', { name: agriculture ? 'Agriculture' : 'Farms' }).tap();
-    assert.equal(await menu.getByRole('menuitemradio').count(), agriculture ? 6 : 9);
+    assert.equal(await menu.getByRole('menuitemradio').count(), agriculture ? 12 : 9);
     assert.equal(await menu.locator('[data-tool^="sheep_farm_"]').count(), agriculture ? 0 : 3);
     await menu.locator('[data-tool="crop_farm_3"]').press('ArrowDown');
     assert.ok(await menu.locator('[data-tool="livestock_farm_3"]').evaluate(b => b === document.activeElement));
@@ -299,6 +306,7 @@ test('touch and pen can read and dismiss a card without buying it; mouse placeme
       const panel = fly.getBoundingClientRect();
       return card.top >= panel.top && card.bottom <= panel.bottom && card.left >= panel.left && card.right <= panel.right;
     });
+    await page.mouse.move(2, 2); // A pointer left over the menu would show the card under it.
     for (const [width, height] of [[740, 360], [844, 390], [915, 412], [568, 320]]) {
       await page.setViewportSize({ width, height });
       if (width <= 640) {

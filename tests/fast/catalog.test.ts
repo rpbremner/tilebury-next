@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BT, BUILDINGS, DISTRICT_TYPES, FARM_NAMES, buildingLock, type BuildingDef } from '../../src/core/catalog.ts';
+import { BT, BUILDINGS, DISTRICT_TYPES, FARM_NAMES, buildingLock, isPlot, type BuildingDef } from '../../src/core/catalog.ts';
 import * as config from '../../src/core/config.js';
 import { BASE_HAPPINESS, POINTS, effectNumbers } from '../../src/core/effects.ts';
-import { World, treeDecoValue } from '../../src/core/world.js';
+import { ON_SHORE, World, treeDecoValue } from '../../src/core/world.js';
 import { buildingCard, placementHint } from '../../src/ui/build-info.ts';
 import { CATALOG_COPY, type ExpansionKey } from '../../src/ui/catalog-copy.ts';
 import { Town } from '../../src/core/town.ts';
@@ -48,15 +48,16 @@ test('the district cards use the catalog copy and every Services choice is on ex
   assert.deepEqual(choices.map(t => t.id).sort(), services.tools.map(t => t.id).sort());
   assert.ok(services.shelves.every(s => s.tools.length && s.tools.every(t => t.shelf === s.id)));
   assert.deepEqual(services.shelves.find(s => s.id === 'public_art')!.tools.map(t => t.building),
-    [BT.STREET_SCULPTURE, BT.SCULPTURE_GARDEN, BT.MONUMENT, BT.FOUNTAIN]);
+    [BT.STREET_SCULPTURE, BT.SCULPTURE_GARDEN, BT.WIND_SCULPTURE, BT.MONUMENT, BT.FOUNTAIN, BT.LIGHT_FIELD]);
+  const names = new Map(config.TOOL_GROUPS.map(g => [g.id as string, g.name]));
   for (const key of Object.keys(CATALOG_COPY) as ExpansionKey[]) {
-    const copy = CATALOG_COPY[key], type = DISTRICT_TYPES[key], def = BUILDINGS[type], card = buildingCard(def);
+    const copy = CATALOG_COPY[key], type = DISTRICT_TYPES[key], def: BuildingDef = BUILDINGS[type], card = buildingCard(def);
     assert.equal(config.TOOL_BY_ID[key].building, type);
-    assert.equal(card.category, copy.family === 'industry' ? 'Industry' : 'Services');
+    assert.equal(card.category, names.get(copy.family) ?? names.get('services'), key);
     assert.deepEqual([card.name, def.label, def.does, card.build], [copy.name, copy.label, copy.does, copy.build]);
     assert.ok(card.does.startsWith(copy.does));
     if (def.needsStaff) assert.match(card.facts, /jobs .*Needs a road and staff/);
-    else assert.equal(card.facts, 'No road needed');
+    else assert.equal(card.facts, def.kind === 'res' ? `${def.residents} residents` : 'No road needed');
   }
 });
 
@@ -145,27 +146,29 @@ test('Public Art uses earned Culture, not exposure, current tenants, the clock o
 
 test('only buildable types have tools, each placing its own footprint at the catalog price', () => {
   const { town, to } = factoryRow(), reopened = new Town();
-  to(42); // Real Culture and calendar for all four Public Art saves.
-  town.milestone = config.POP_MILESTONES.indexOf(5000) + 1;
+  to(42); // Real Culture and calendar for the Public Art saves.
+  town.milestone = config.POP_MILESTONES.length;
+  town.culture = BUILDINGS[BT.LIGHT_FIELD].requiredCulture;
+  town.funds = 10 * Math.max(...Object.values(BUILDINGS).map(def => def.cost));
   const { x, y } = findSite(town, 4, 5);
   use(town, 'bulldoze', x, y, x + 3, y + 4);
-  assert.ok(use(town, 'water', x, y + 4, x + 3, y + 4)); // One legal shore for the Shipyard.
+  assert.ok(use(town, 'water', x, y + 4, x + 3, y + 4)); // The shore, for what stands on it.
   const missing = new Set<number>(Object.values(BT).filter(type => BUILDINGS[type].group !== null));
   for (const tool of config.TOOLS) {
     if (tool.building === undefined) continue;
     assert.ok(missing.delete(tool.building), `duplicate or unknown type for ${tool.id}`);
-    const def = BUILDINGS[tool.building];
+    const def: BuildingDef = BUILDINGS[tool.building], row = ON_SHORE.has(tool.building) ? y + 4 - def.size : y;
     assert.equal(config.TOOL_BY_ID[def.key], tool, def.key);
-    const drag = { tool: def.key, sx: x, sy: y, ex: x, ey: y };
+    const drag = { tool: def.key, sx: x, sy: row, ex: x, ey: row };
     const plan = town.plan(drag);
     assert.ok(plan && plan.count === 1 && !plan.bad, def.key);
     assert.equal(plan.type, tool.building, def.key);
-    assert.equal(plan.kind, def.size === 1 && tool.building !== BT.FIREWORKS_PLANT ? 'rect' : 'single', def.key);
+    assert.equal(plan.kind, def.size === 1 && !def.placement ? 'rect' : 'single', def.key);
     assert.equal(plan.size, def.size, def.key);
     assert.equal(plan.cost, def.cost, def.key);
     assert.ok(town.commit(drag), def.key);
     reopened.fromSave(town.toSave());
-    const b = reopened.world.buildingAt(x + def.size - 1, y + def.size - 1);
+    const b = reopened.world.buildingAt(x + def.size - 1, row + def.size - 1);
     assert.equal(b.type, tool.building, def.key);
     assert.equal(b.variant, plan.variant, def.key);
     assert.ok(town.undo(), def.key);
@@ -173,8 +176,8 @@ test('only buildable types have tools, each placing its own footprint at the cat
   assert.deepEqual([...missing], []);
 });
 
-test('only Crop and Livestock are sold, by plot area, with no Sheep or outcome tool even in Sandbox', () => {
-  const farms = config.TOOL_GROUPS.find(g => g.id === 'farms')!.tools;
+test('Crop and Livestock are sold by plot area, with no Sheep or outcome tool even in Sandbox', () => {
+  const farms = config.TOOL_GROUPS.find(g => g.id === 'farms')!.tools.filter(t => isPlot(BUILDINGS[t.building!]));
   assert.deepEqual(farms.map(t => t.id).sort(), [
     'crop_farm_2', 'crop_farm_3', 'crop_farm_4', 'livestock_farm_2', 'livestock_farm_3', 'livestock_farm_4',
   ]);
@@ -324,14 +327,19 @@ test('the cards agree with the influence of each building on a neighboring House
     if (!def.group) continue;
     const numbers = effectNumbers(def);
     const { town } = budgetTown();
-    town.milestone = config.POP_MILESTONES.indexOf(5000) + 1;
-    town.culture = BUILDINGS[BT.FOUNTAIN].requiredCulture;
+    town.milestone = config.POP_MILESTONES.length;
+    town.culture = BUILDINGS[BT.LIGHT_FIELD].requiredCulture;
     // Bare, flat land isolates one source, with a road for the house and one for the station.
     const w = town.world = new World(48, 4242, 'river');
     const sim = town.sim, x = 20 + def.size, y = 20 + (def.size >> 1);
-    if (type === BT.SHIPYARD) assert.ok(use(town, 'water', 20, 19, 23, 19));
+    if (ON_SHORE.has(type)) assert.ok(use(town, 'water', 20, 19, 19 + def.size, 19));
     w.addRoad(19, 20);
-    if (type === BT.CEMENT_WORKS || def.effects?.map === 'shop') w.addBuilding(BT.APARTMENT, 18, 20, 0, 52);
+    // A newer park or civic place needs its staff to please anyone. They live out of its lights.
+    const staffed = def.effects && def.jobs && (def.effects.map === 'shop' || type >= BT.STOREFRONT);
+    if (type === BT.CEMENT_WORKS || staffed) {
+      for (let i = 8; i < 19; i++) w.addRoad(i, 20);
+      w.addBuilding(BT.APARTMENT, 7, 20, 0, 52);
+    }
     w.addRoad(x + 1, y);
     const home = w.addBuilding(BT.HOUSE, x, y, 0, 0);
     const plan = town.plan({ tool: def.key, sx: 20, sy: 20, ex: 20, ey: 20 }, true);
@@ -339,7 +347,7 @@ test('the cards agree with the influence of each building on a neighboring House
     if (def.kind === 'service') assert.match(placementHint(plan, w), /1 building in range/);
     if (type === BT.PARK || type === BT.FACTORY) assert.match(placementHint(plan, w), /^1 home in /);
     else if ((def.kind === 'park' || def.kind === 'ind') && !def.effects) assert.equal(placementHint(plan, w), '', def.key);
-    w.addBuilding(type, 20, 20, 0, def.jobs ?? 0);
+    w.addBuilding(type, 20, 20, 0, def.jobs ?? def.residents ?? 0);
     sim.recompute();
     const exposure = sim.factorsFor(home).poll;
     if (exposure > 0) {
@@ -352,9 +360,9 @@ test('the cards agree with the influence of each building on a neighboring House
     assert.equal(Math.round(Math.abs(delta)), numbers.closest, def.name);
     assert.match(card.does, new RegExp(`within ${numbers.reach} tiles`), def.name);
     assert.match(card.does, new RegExp(`up to ${numbers.closest} (happiness )?points`), def.name);
-    const start = home.happy;
+    const start = home.happy, view = sim.factorsFor(home).nature * POINTS.nature; // The shore is a view too.
     sim.step();
-    assert.ok(Math.abs(home.happy - (start + (BASE_HAPPINESS + delta - start) * 0.3)) < 1e-6, def.name);
+    assert.ok(Math.abs(home.happy - (start + (BASE_HAPPINESS + delta + view - start) * 0.3)) < 1e-6, def.name);
 
     // Check the whole boundary, not just one tile beside the source.
     const map = sim.maps![factor], center = 20 + def.size / 2;
@@ -378,14 +386,22 @@ test('a station preview counts multi-tile workplaces once and fire cover skips f
   assert.match(hint('factory'), /^0 homes/);
 });
 
-test('building descriptions stand on their own; only the Pool names its target homes in the siting advice', () => {
-  for (const def of Object.values(BUILDINGS)) {
-    const { does, build } = buildingCard(def);
-    for (const other of Object.values(BUILDINGS)) {
-      if (def === other) continue;
-      const target = def === BUILDINGS[BT.PUBLIC_POOL] && (other === BUILDINGS[BT.APARTMENT] || other === BUILDINGS[BT.HOUSE]);
-      assert.ok(!does.includes(other.name), `${def.name} mentions ${other.name}`);
-      assert.equal(build.includes(other.name), target, `${def.name} siting: ${other.name}`);
+// Whose siting advice has to say what it depends on.
+const NAMES: Readonly<Record<number, readonly number[]>> = {
+  [BT.PUBLIC_POOL]: [BT.APARTMENT, BT.HOUSE], [BT.CANNERY]: [BT.ORCHARD, BT.FISH_FARM, BT.GREENHOUSE],
+  [BT.COURTYARD]: [BT.SCHOOL, BT.LIBRARY], [BT.RETIREMENT]: [BT.CLINIC, BT.HOSPITAL],
+  [BT.COMMUTER_TOWER]: [BT.BUS_DEPOT, BT.COACH_STATION, BT.METRO_STATION], [BT.GREENHOUSE]: [BT.OBSERVATORY],
+  [BT.NIGHTCLUB]: [BT.POLICE], [BT.HOSPITAL]: [BT.RETIREMENT], [BT.UNIVERSITY]: [BT.OFFICE, BT.OPTICS_PLANT, BT.HOSPITAL],
+};
+test('building descriptions stand on their own, and siting advice names only what a place depends on', () => {
+  for (const type of Object.values(BT)) {
+    const def = BUILDINGS[type], { does, build } = buildingCard(def), named = NAMES[type] ?? [];
+    for (const target of named) assert.ok(build.includes(BUILDINGS[target].name), `${def.name} siting: ${BUILDINGS[target].name}`);
+    for (const other of Object.values(BT)) {
+      const { name } = BUILDINGS[other];
+      if (type === other) continue;
+      assert.ok(!does.includes(name), `${def.name} mentions ${name}`);
+      if (!named.includes(other)) assert.ok(!build.includes(name), `${def.name} siting: ${name}`);
     }
   }
 });

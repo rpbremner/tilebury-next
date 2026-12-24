@@ -39,7 +39,10 @@ const WALL_COLORS = {
   rock: ['#8a7e72', '#6d635a'],
   water: ['#4aa0cd', '#3b87b6'],
   sand: ['#dac68e', '#bea875'],
+  sea: ['#6cc0d8', '#5fb4d0'],
 };
+// These paint their own stretch of water along the front, so the lake comes right up to it.
+const OWN_WATER = new Set([BT.WATERFRONT, BT.FISH_FARM, BT.BOARDWALK]);
 const FOUNDATION_COLOR = '#a49a8d';
 // The ground under each kind of park lot, as its art paints it: the name of its outline in the
 // cached ground and its colour (see drawParkGrounds).
@@ -49,7 +52,8 @@ const PARK_GROUNDS = {
   [BT.WOODLAND_PARK]: ['woodsFloor', '#6fa856'],
   [BT.TOWN_PLAZA]: ['plazaPaving', '#cfcbc2'],
 };
-const PARK_GROUND_LIST = Object.values(PARK_GROUNDS);
+const SHALLOWS = ['shallows', WALL_COLORS.sea[0]];
+const PARK_GROUND_LIST = [...Object.values(PARK_GROUNDS), SHALLOWS];
 // Tiles a rectangle tool changes, by tool ('build' for any building).
 const PREVIEW_COLORS = {
   bulldoze: 'rgba(235,80,60,0.38)',
@@ -108,6 +112,7 @@ export class Renderer {
     this.fireIcon = makeFireIcon();
     this.webgl = new URLSearchParams(window.location.search).get('renderer') === 'canvas'
       ? null : WebGLScene.create(this.sprites, { glow, flame, fireIcon: this.fireIcon, noRoadIcon: this.noRoadIcon });
+    this.sprites.forTexture = !!this.webgl;
     this.toolImage = null;
     this.toolVersion = 0;
     this.dpr = 1; this.w = 1; this.h = 1;
@@ -998,9 +1003,9 @@ export class Renderer {
       p.lineTo(a0 - K2 * u0, b0 - K2 * u0);
       p.closePath();
     };
-    const bank = (side, sand, a0, b0, a1, b1, h0, h1) => {
+    const bank = (side, sand, a0, b0, a1, b1, h0, h1, sea) => {
       const z0 = LAND_Z + h0 * HEIGHT_STEP, z1 = LAND_Z + h1 * HEIGHT_STEP, wz = WATER_Z - 0.02;
-      if (sand) face('sand', side, a0, b0, a1, b1, z0, z1, wz, wz);
+      if (sea || sand) face(sea ? 'sea' : 'sand', side, a0, b0, a1, b1, z0, z1, wz, wz);
       else {
         face('turf', side, a0, b0, a1, b1, z0, z1, z0 - 0.05, z1 - 0.05);
         face('topsoil', side, a0, b0, a1, b1, z0 - 0.04, z1 - 0.04, wz, wz);
@@ -1014,19 +1019,21 @@ export class Renderer {
         const right = a < N - 1 && terrain[this.wtile(a + 1, b)] === TERRAIN.WATER;
         const left = b < N - 1 && terrain[this.wtile(a, b + 1)] === TERRAIN.WATER;
         if (!right && !left) continue;
-        const sand = t === TERRAIN.SAND;
+        const sand = t === TERRAIN.SAND, own = this.ownWater(i);
         if (right) {
-          if (banks) bank(1, sand, a + 1, b, a + 1, b + 1, this.vh(a + 1, b), this.vh(a + 1, b + 1));
+          if (banks) bank(1, sand, a + 1, b, a + 1, b + 1, this.vh(a + 1, b), this.vh(a + 1, b + 1), own);
           // Join continuous runs so adjacent GPU caps don't brighten twice.
-          if (gpu && foam[ends[a]] === b) foam[ends[a]]++;
+          if (own) ends[a] = -1;
+          else if (gpu && foam[ends[a]] === b) foam[ends[a]]++;
           else {
             foam.push(a + 1.05, b, a + 1.05, b + 1);
             ends[a] = foam.length - 1;
           }
         }
         if (left) {
-          if (banks) bank(0, sand, a, b + 1, a + 1, b + 1, this.vh(a, b + 1), this.vh(a + 1, b + 1));
-          if (gpu && foam[leftEnd] === a) foam[leftEnd]++;
+          if (banks) bank(0, sand, a, b + 1, a + 1, b + 1, this.vh(a, b + 1), this.vh(a + 1, b + 1), own);
+          if (own) leftEnd = -1;
+          else if (gpu && foam[leftEnd] === a) foam[leftEnd]++;
           else {
             foam.push(a, b + 1.05, a + 1, b + 1.05);
             leftEnd = foam.length - 2;
@@ -1034,8 +1041,8 @@ export class Renderer {
         }
       }
     }
-    if (!foam.length) return;
     if (!banks) {
+      if (!foam.length) return;
       const alpha = ((0.35 + 0.12 * Math.sin(this.game.clock * 1.6)) * (1 - this.nightMix)).toFixed(3);
       if (gpu) {
         for (let k = 0; k < foam.length; k += 4) {
@@ -1054,7 +1061,7 @@ export class Renderer {
       return;
     }
     this.setIso(0);
-    for (const name of ['turf', 'topsoil', 'sand']) {
+    for (const name of ['turf', 'topsoil', 'sand', 'sea']) {
       for (const side of [0, 1]) {
         const p = paths[name + side];
         if (!p) continue;
@@ -1232,6 +1239,14 @@ export class Renderer {
     return g;
   }
 
+  // Whether tile i is a building's own stretch of water, which meets the lake on every side.
+  ownWater(i) {
+    const { world } = this.game, b = world.bld[i] ? world.buildings.get(world.bld[i]) : null;
+    if (!b || !OWN_WATER.has(b.type)) return false;
+    const dir = DIRS[world.waterSide(b.x, b.y, b.size)];
+    return !!dir && world.bld[i + dir[0] + dir[1] * world.n] !== b.id;
+  }
+
   // Shadows, the ground under park lots and the two visible sides of foundations on sloping ground.
   addBuildingPaths(g, buildings) {
     const gz = (a, b) => K2 * (LAND_Z + this.vh(a, b) * HEIGHT_STEP);
@@ -1245,12 +1260,14 @@ export class Renderer {
         p.closePath();
       }
       // A park's lawn (or paving) under its sprite, so that neighboring parks join without seams.
-      const lawn = PARK_GROUNDS[bl.type];
+      // Under a building's own stretch of water, more water, so that no grass shows round it.
+      const own = OWN_WATER.has(bl.type), lawn = own ? SHALLOWS : PARK_GROUNDS[bl.type];
       if (lawn) {
         const p = c[lawn[0]] ||= new Path2D();
         for (let j = 0; j < s; j++) {
           for (let i = 0; i < s; i++) {
             const a = va + i, b = vb + j;
+            if (own && !this.ownWater(this.wtile(a, b))) continue;
             p.moveTo(a - gz(a, b), b - gz(a, b));
             p.lineTo(a + 1 - gz(a + 1, b), b - gz(a + 1, b));
             p.lineTo(a + 1 - gz(a + 1, b + 1), b + 1 - gz(a + 1, b + 1));
@@ -1502,8 +1519,12 @@ export class Renderer {
     this.cullChunks(g);
     this.setIso(0);
     for (const [name, hex] of PARK_GROUND_LIST) {
-      ctx.fillStyle = this.tint(hex, 1);
-      for (const c of g.chunks) if (c.vis && c[name]) ctx.fill(c[name]);
+      ctx.fillStyle = ctx.strokeStyle = this.tint(hex, 1);
+      ctx.lineWidth = 0.05;
+      for (const c of g.chunks) if (c.vis && c[name]) {
+        ctx.fill(c[name]);
+        if (name === SHALLOWS[0]) ctx.stroke(c[name]); // The grass under it runs a hair past its tile.
+      }
     }
   }
 

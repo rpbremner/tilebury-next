@@ -1,4 +1,4 @@
-import { BT, BUILDINGS, SERVICE_SHELVES } from '../core/catalog.ts';
+import { BT, BUILDINGS, SERVICE_SHELVES, type BuildingDef, type ServiceShelf } from '../core/catalog.ts';
 import type { Change, CityReport } from '../core/city-history.ts';
 import { BASE_HAPPINESS } from '../core/effects.ts';
 import { neighborhoodName } from '../core/neighborhoods.ts';
@@ -7,6 +7,7 @@ import { serviceLayout } from '../core/service-access.ts';
 import { serviceUse } from '../core/services.ts';
 import type { Town } from '../core/town.ts';
 import { fmtInt } from '../core/util.js';
+import { customersOf, visitUse } from '../core/visits.ts';
 import type { World } from '../core/world.js';
 import { activeNetworks } from './build-info.ts';
 import { CITY_STATISTICS as copy, counted, fillGuide, NOUNS, type ResidentsTopicId } from './guide-copy.ts';
@@ -14,6 +15,7 @@ import { civicEffects, visitChange } from './inspector.ts';
 import { escapeHtml as esc } from './markup.ts';
 import { homesInReach, siteName, useFacts, visitEffect } from './operation-info.ts';
 import { date, empty, happinessTone, networkName, note, rows, section, share, table } from './statistics-markup.ts';
+import { visitFacts } from './visit-info.ts';
 
 const { residents: text, states } = copy;
 type Homes = readonly HomeReading[];
@@ -76,7 +78,7 @@ function happiness(town: Town, { effects, homes }: Residents, go: MapButton) {
     note(fillGuide(text.whyNote, { baseHappiness: fmtInt(BASE_HAPPINESS) })) +
     `<ul class="stats-chips" aria-label="${text.why}">${chips.join('')}</ul>` + visit +
     note('Happiness stays between 0 and 100 and takes time to catch up. Each empty home counts as one resident in the average.') +
-    note('A working Shop or Shopping Mall helps nearby Houses grow and makes residents happier. An Office Tower provides jobs, not shopping.'));
+    note('A working shop helps nearby Houses grow and makes residents happier. An Office Tower provides jobs, not shopping.'));
 }
 
 const changes: Record<Change['kind'], readonly [string, string]> = {
@@ -177,22 +179,24 @@ function topics(town: Town, total: Residents, go: MapButton) {
 // Each reading belongs to one site's catchment. A home can walk to two
 // plazas or reach several schools, so don't add these as distinct residents.
 function activity(town: Town, go: MapButton) {
-  const places: string[] = [], learning: string[] = [], clinics: string[] = [], transit: string[] = [];
+  const places: string[] = [], learning: string[] = [], care: string[] = [], transit: string[] = [];
   for (const site of serviceLayout(town).sites.values()) {
-    const b = site.building, use = serviceUse(town, b.id);
-    if (!use) continue;
-    const group = b.type === BT.CLINIC ? clinics : b.type === BT.BUS_DEPOT ? transit
-      : b.type === BT.LIBRARY || b.type === BT.SCHOOL || b.type === BT.ART_SCHOOL ? learning : places;
+    const b = site.building, def: BuildingDef = BUILDINGS[b.type], older = serviceUse(town, b.id);
+    const newer = older || def.group !== 'services' ? undefined : visitUse(town, b.id);
+    if (!older && !newer) continue;
+    const group = def.shelf === 'safety' ? care : def.shelf === 'transit' ? transit
+      : b.type === BT.LIBRARY || b.type === BT.SCHOOL || b.type === BT.ART_SCHOOL || b.type === BT.UNIVERSITY ? learning : places;
     const name = siteName(town, b.id);
-    const details = useFacts(town, b, use, site).map(([key, reading]) => `${key}: ${reading}`);
-    if (BUILDINGS[b.type].needsRoad) details.push(networkName(b.comp));
-    const visit = go(name, { x: b.x, y: b.y, siteId: b.id, ids: homesInReach(site) });
-    group.push(`<div data-service="${BUILDINGS[b.type].key}"><dt><b>${esc(name)}</b>${note(details.join(' \u00b7 '))}</dt>` +
+    const facts = older ? useFacts(town, b, older, site) : visitFacts(town, b, newer!);
+    const details = facts.map(([key, reading]) => `${key}: ${reading}`);
+    if (def.needsRoad) details.push(networkName(b.comp));
+    const visit = go(name, { x: b.x, y: b.y, siteId: b.id, ids: older ? homesInReach(site) : customersOf(town, site).map(c => c.id) });
+    group.push(`<div data-service="${def.key}"><dt><b>${esc(name)}</b>${note(details.join(' \u00b7 '))}</dt>` +
       `<dd>${visit}</dd></div>`);
   }
   const group = (title: string, list: string[]) => list.length ? section(title, `<dl class="stats-rows">${list.join('')}</dl>`) : '';
-  return group('Places to meet', places) + group('Learning', learning) + group(BUILDINGS[BT.CLINIC].label, clinics) +
-    group(SERVICE_SHELVES.find(s => s.id === 'transit')!.name, transit);
+  const shelf = (id: ServiceShelf) => SERVICE_SHELVES.find(s => s.id === id)!.name;
+  return group('Places to meet', places) + group('Learning', learning) + group(shelf('safety'), care) + group(shelf('transit'), transit);
 }
 
 function overlaps(town: Town, residents: Residents, go: MapButton) {

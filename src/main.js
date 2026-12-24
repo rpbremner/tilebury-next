@@ -87,7 +87,7 @@ class Game {
       // The dialog explains, so saves that fail for the same reason don't say it again.
       this.unsavedWarning = this.savingProblem();
       this.ui.openModal('kept');
-    }
+    } else if (this.openedVersion < 8) this.ui.openModal('returning');
 
     window.addEventListener('resize', () => this.renderer.resize());
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.saveGame(); });
@@ -251,6 +251,7 @@ class Game {
       // A saved visit discarded by the switch must stay gone, even on pause.
       if (d.squirrels && !this.town.squirrels) this.markUnsaved();
       camera = d.camera;
+      this.openedVersion = d.v;
     });
     if (opened !== 'loaded') {
       if (opened !== 'absent') console.warn('The saved city could not be opened. It is kept as it was, and this city is not saved.', this.slot.problem);

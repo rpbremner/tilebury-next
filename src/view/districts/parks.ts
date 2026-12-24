@@ -415,5 +415,5 @@ export const WOODLAND_PARK = defineDistrict({
   stages: ['Hikers and a dog walker on the trail', 'Picnickers and families out', 'No one about', 'Forest edge clipped into a topiary factory'],
   front: 'The trailhead opens onto +y.',
   lit: 'always',
-  build: woodlandPark,
+  build: (m, v, st) => woodlandPark(m, v, st),
 });

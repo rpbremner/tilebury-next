@@ -216,7 +216,7 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
       // The saved type and stage already record the result. Never revisit a grown herd
       // or make an existing Sheep Farm pass a new test, even if it is still growing.
       const reveal = stage === 2 && def.focus === 'livestock' && !farm.legacyHerd && rng.livestock(farmTile, width) < SHEEP_CHANCE
-        ? SHEEP_BY_SIZE[def.size] : undefined;
+        ? SHEEP_BY_SIZE[def.size as keyof typeof SHEEP_BY_SIZE] : undefined;
       const tradeIn = stage === 2 && (sheep || reveal) ? rng.sheepWait(farmTile, 0) : 0;
       changes.push({
         id,
@@ -262,11 +262,12 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
 
   return (town: Town) => {
     // Commit the whole batch before any listener can see a trip or take a save.
-    let changed = false;
+    let changed = false, redraw = false;
     for (const { id, farm, reveal, receipt, outcome } of changes) {
       const b: Building = town.world.buildings.get(id);
       if (b.farm!.stage !== farm.stage || outcome) changed = true;
       if (outcome) {
+        redraw = true; // A casino lights up the sky.
         // The same ID still owns every tile. Its staff stay, and the old bill is already paid.
         b.type = outcomeType(outcome, b.size);
         b.tradeHistory = farm.receipts;
@@ -287,7 +288,9 @@ export function planFarms(close: ClosingMonth, width: number, rng: TownRng) {
     }
     if (changed) {
       town.world.version++;
-      town.sim.refresh(); // The old bill is paid. Show the new harvest before the first notice.
+      // The old bill is paid. Show the new harvest before the first notice.
+      if (redraw) town.sim.recompute();
+      else town.sim.refresh();
     }
     for (const { id, receipt, outcome } of changes) {
       if (!receipt) continue;

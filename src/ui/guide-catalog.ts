@@ -1,9 +1,10 @@
 /* A read-only index of the catalogs and the records still in this city. Open it once
    per visit: looking something up never visits a site, reads News or claims a reward. */
 import {
-  BT, BUILDINGS, CATEGORIES, FARM_SIZES, buildingLock, lockText,
+  BT, BUILDINGS, CATEGORIES, FARM_SIZES, buildingLock, isPlot, lockText,
   type BuildingDef, type HouseLevel,
 } from '../core/catalog.ts';
+import { REAL_LIFE, type ExpansionKey } from '../core/catalog-copy.ts';
 import {
   BRIDGE_COST, BRIDGE_UPKEEP, GAME_TITLE, OVERLAYS, POP_MILESTONES, ROAD_COST, ROAD_UPKEEP,
   START_FUNDS, TAX_PER_RESIDENT, TAX_PER_WORKER, TOOLS, type Tool,
@@ -49,6 +50,7 @@ export interface Entry {
   how?: string;
   keep?: string;
   quote?: string;
+  real?: string; // One true thing about places like it.
   links?: GuideLink[];
 }
 
@@ -171,10 +173,10 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
     const sizes: Fact[] = [];
     for (const t of types) {
       const d = BUILDINGS[t];
-      if (d.kind !== 'farm' && d.kind !== 'outcome') continue;
+      if (!isPlot(d) && d.kind !== 'outcome') continue;
       const c = buildingCard(d);
       const scale = FARM_SIZES[d.size as keyof typeof FARM_SIZES];
-      const values = [counted(fmtInt(d.jobs), d.jobs, NOUNS.job)];
+      const values = [counted(fmtInt(d.jobs!), d.jobs!, NOUNS.job)];
       if (d.group && tools.has(t)) values.push(c.price);
       if (d.kind === 'farm') values.push(farmForecast(d));
       sizes.push([`${scale} ${c.size}`, values.join(' \u00b7 ')]);
@@ -194,9 +196,9 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
       });
       continue;
     }
-    const farm = def.kind === 'farm', ruins = def.kind === 'ruins';
+    const farm = isPlot(def), grower = def.kind === 'farm' && !farm, ruins = def.kind === 'ruins';
     const name = farm ? card.name.replace(`${FARM_SIZES[def.size as keyof typeof FARM_SIZES]} `, '') : card.name;
-    const group = farm ? facts.farmsMenu : card.category ?? groups.buildings.notBuilt;
+    const group = farm || grower ? facts.farmsMenu : card.category ?? groups.buildings.notBuilt;
     const lock = tool && buildingLock(type, town);
     const info: Fact[] = [];
     if (tool) info.push([label.menu, card.menu!]);
@@ -211,12 +213,14 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
     if (def.unlock) links.push({ stats: 'population' });
     if (type === BT.TOWNHALL && town.mode === 'budget') links.push({ topic: 'money' });
     else if (def.kind === 'ind') links.push({ topic: 'industry' }, { stats: 'jobs' });
-    else if (card.operations.length) links.push({ topic: 'services' }, { stats: 'residents' });
+    else if (def.kind === 'com') links.push({ topic: 'commerce' }, { stats: 'jobs' });
+    else if (def.kind === 'res') { if (type !== BT.HOUSE) links.push({ topic: 'homes' }); }
+    else if (card.operations.length && !grower) links.push({ topic: 'services' }, { stats: 'residents' });
     if (town.mode === 'budget' && (quotesIncome(type) || type === BT.STADIUM || type === BT.TOWNHALL)) links.push({ stats: 'finances' });
     if (def.kind === 'art') links.push({ topic: 'art' });
     if (type === BT.HOUSE) links.push({ topic: 'homes' }, { category: 'levels' });
-    if (farm) links.push({ topic: 'farms' }, { category: 'levels' });
-    if (farm && def.focus === 'sheep') links.push({ category: 'goods' }, { category: 'outcomes' });
+    if (farm || grower) links.push({ topic: 'farms' }, { category: 'levels' });
+    if (farm && def.kind === 'farm' && def.focus === 'sheep') links.push({ category: 'goods' }, { category: 'outcomes' });
     const effect = def.kind === 'service' ? def.cover : def.effects?.map;
     if (effect) links.push({ category: 'effects', entry: effect });
     if (ruins) links.push({ topic: 'safety' });
@@ -226,7 +230,8 @@ function buildingPages(town: Town, facts: GuideFacts, seen: Set<string>) {
       state: lock ? 'locked' : undefined, status: lock ? status.locked : tool ? status.unlocked : status.notBuilt,
       text: [farm ? def.does : card.does, card.build, card.pollution].filter(Boolean).join(' '), facts: info, links,
       how: lock || (tool ? fillGuide(HOW_TO_GET.building, { ...facts, menu: card.category })
-        : ruins ? HOW_TO_GET.ruins : farm && def.focus === 'sheep' ? facts.sheepSource : status.notBuilt),
+        : ruins ? HOW_TO_GET.ruins : farm && def.kind === 'farm' && def.focus === 'sheep' ? facts.sheepSource : status.notBuilt),
+      real: REAL_LIFE[def.key as ExpansionKey],
     });
   }
   const order: string[] = [...CATEGORIES.map(g => g.name), groups.buildings.notBuilt];
@@ -278,7 +283,7 @@ function requirements(rule: NonNullable<HouseProgress['keep']>, keep: boolean) {
     switch (c.key) {
       case 'happiness': return `happiness of ${fmtInt(c.minimum)} or more`;
       case 'jobs': return `jobs on its roads with at most ${percent(c.maximum)} unemployment`;
-      case 'shop': return `a working ${BUILDINGS[BT.SHOP].name} or ${BUILDINGS[BT.MALL].name} nearby`;
+      case 'shop': return 'a working shop nearby';
       case 'park': return `a ${BUILDINGS[BT.PARK].name} nearby`;
       case 'police': return 'police cover';
       case 'fire': return 'fire cover';

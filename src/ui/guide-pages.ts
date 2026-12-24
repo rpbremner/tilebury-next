@@ -190,6 +190,7 @@ export function guidePages(ui: UI, options: GuideOptions) {
       (e.how ? `<p class="guide-how"${locked ? ' data-tone="ok"' : ''}><b>${h(how)}.</b> ${h(e.how)}</p>` : '') +
       (e.keep ? `<p class="guide-how"><b>${h(label.toKeep)}.</b> ${h(e.keep)}</p>` : '') +
       (e.quote ? `<blockquote class="guide-quote">${h(e.quote)}</blockquote>` : '') +
+      (e.real ? `<p class="guide-how"><b>${h(label.realLife)}.</b> ${h(e.real)}</p>` : '') +
       `</div>${seeAlso(e.links)}`;
   }
 
@@ -213,7 +214,7 @@ export function guidePages(ui: UI, options: GuideOptions) {
     for (const e of c.entries) {
       const key = keyOf({ category: c.id, entry: e.id });
       for (const entry of e.aliases ?? []) aliases.set(keyOf({ category: c.id, entry }), key);
-      const lines = [e.text, e.how, e.keep, e.group, e.sub, e.quote, ...(e.facts ?? []).map(([k, v]) => `${k}: ${v}`)];
+      const lines = [e.text, e.how, e.keep, e.group, e.sub, e.quote, e.real, ...(e.facts ?? []).map(([k, v]) => `${k}: ${v}`)];
       pages.set(key, {
         key, index, tab: 'encyclopedia', title: e.name, group: c.title, art: e.art, status: e.status, state: e.state,
         lines: lines.filter((s): s is string => !!s), render: () => entryHtml(e),

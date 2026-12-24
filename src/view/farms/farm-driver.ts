@@ -13,6 +13,7 @@
 
    The shared appearance resolver uses restingLook for geometry and look for the moving picture.
    The farm-specific cues, trips, effects and gate placement stay here. */
+import { isPlot } from '../../core/catalog.ts';
 import { BUILDINGS, HEIGHT_STEP, LAND_Z } from '../../core/config.js';
 import { LIGHT_DARK, LIGHT_LIT, lookSize, viewKey } from '../../core/look.ts';
 import { groundZ } from '../../core/terrain.js';
@@ -84,7 +85,7 @@ export interface ViewRange { readonly a0: number; readonly a1: number; readonly 
 
 export function catalogArt(type: number): number {
   const def = BUILDINGS[type];
-  return def?.kind === 'farm' || def?.kind === 'outcome' ? def.art : 0;
+  return def && (isPlot(def) || def.kind === 'outcome') ? def.art : 0;
 }
 
 // The toolbar and inspector picture of a farm building type (as sprites.js buildingIcon), or null.

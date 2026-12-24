@@ -28,11 +28,14 @@ export const DECO_ROCK_MIN = 40, DECO_ROCK_MAX = 43;
 export function isTreeDeco(d) { return d >= DECO_TREE_MIN && d <= DECO_TREE_MAX; }
 export function isRockDeco(d) { return d >= DECO_ROCK_MIN && d <= DECO_ROCK_MAX; }
 
-// Within a menu, put staffed services after amenities, then sort by footprint and price.
+// Within a menu, what unlocks first comes first, then by footprint and price. Staffed services
+// follow the amenities on their shelf.
+const unlocksAt = def => def.requiredTitle?.residents ?? def.requiredCulture ?? 0;
+const staffed = def => Number(def.group === 'services' && def.needsStaff);
 const buildingTools = Object.values(BT).filter(type => BUILDINGS[type].group)
   .sort((a, b) => {
     const left = BUILDINGS[a], right = BUILDINGS[b];
-    return Number(left.needsStaff) - Number(right.needsStaff) || left.size - right.size || left.cost - right.cost;
+    return unlocksAt(left) - unlocksAt(right) || staffed(left) - staffed(right) || left.size - right.size || left.cost - right.cost;
   })
   .map(building => {
     const def = BUILDINGS[building];

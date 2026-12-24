@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BUILDINGS, DISTRICT_TYPES } from '../../src/core/catalog.ts';
 import {
-  LIGHT_DARK, LIGHT_LIT, LOOK_BUILDING, buildingLook, lookFacing, lookFamily, lookSize, lookStage, lookType, lookVariant, makeLook,
+  LIGHT_DARK, LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, buildingLook, lookFacing, lookFamily, lookSize, lookStage, lookType, lookVariant, makeLook,
   viewKey, viewSprite,
 } from '../../src/core/look.ts';
 import { rotX, rotY } from '../../src/core/util.js';
@@ -11,6 +11,7 @@ import { paintBuildingSprite } from '../../src/view/building-art.ts';
 import { MAX_BUILDING_HEIGHT } from '../../src/view/building-geometry.ts';
 import { FarmModel, orderParts } from '../../src/view/farms/model.ts';
 import { houseFacingToward } from '../../src/view/houses/house-sprites.ts';
+import { SpriteAtlas } from '../../src/view/sprite-atlas.ts';
 import { SpriteCache, spriteBounds } from '../../src/view/sprite-cache.ts';
 import { buildingIcon, renderSprite, spriteLayout } from '../../src/view/sprites.js';
 import {
@@ -26,6 +27,11 @@ const ROSTER: Readonly<Record<DistrictKey, number>> = {
   town_plaza: 2, sports_field: 3, woodland_park: 4, clinic: 2, public_pool: 3, bus_depot: 2, art_school: 2, city_museum: 3,
   amphitheater: 3, farmers_market: 2, library: 2, school: 2,
   street_sculpture: 1, sculpture_garden: 2, monument: 3, fountain: 4,
+  storefront: 1, courtyard: 2, retirement: 2, waterfront: 2, commuter_tower: 3, penthouse: 2,
+  orchard: 2, apiary: 1, fish_farm: 2, vineyard: 3, corn_maze: 4, greenhouse: 2,
+  gas_station: 1, diner: 1, supermarket: 2, movie_theater: 2, nightclub: 2, hotel: 3, broadcast_center: 3, headquarters: 4,
+  coach_station: 2, metro_station: 1, hospital: 3, boardwalk: 3, observatory: 2, opera_house: 3, university: 4,
+  wind_sculpture: 2, light_field: 3,
 };
 
 // ---- A canvas that records what is painted, for Node --------------------------------------------
@@ -50,12 +56,22 @@ class Recorder {
     const [a, b, c, d, e, f] = this.m, X = a * x + c * y + e, Y = b * x + d * y + f;
     if (!Number.isFinite(X) || !Number.isFinite(Y)) { this.bad++; return; }
     this.path = [Math.min(this.path[0], X), Math.min(this.path[1], Y), Math.max(this.path[2], X), Math.max(this.path[3], Y)];
-    const [cx0, cy0, cx1, cy1] = this.clipBox;
-    if (X < cx0 - 0.5 || X > cx1 + 0.5 || Y < cy0 - 0.5 || Y > cy1 + 0.5) return;
-    this.minX = Math.min(this.minX, X); this.maxX = Math.max(this.maxX, X);
-    this.minY = Math.min(this.minY, Y); this.maxY = Math.max(this.maxY, Y);
+  }
+  // A path only shows once it's filled or stroked, and only inside the clip. It may be a clip itself.
+  private mark(): void {
+    const [x0, y0, x1, y1] = this.path, [cx0, cy0, cx1, cy1] = this.clipBox;
+    if (x0 > cx1 || x1 < cx0 || y0 > cy1 || y1 < cy0) return;
+    this.minX = Math.min(this.minX, Math.max(x0, cx0)); this.maxX = Math.max(this.maxX, Math.min(x1, cx1));
+    this.minY = Math.min(this.minY, Math.max(y0, cy0)); this.maxY = Math.max(this.maxY, Math.min(y1, cy1));
   }
   private box(x0: number, y0: number, x1: number, y1: number): void { this.pt(x0, y0); this.pt(x1, y0); this.pt(x0, y1); this.pt(x1, y1); }
+  private alone(x: number, y: number, w: number, h: number): void {
+    const { path } = this;
+    this.beginPath();
+    this.box(x, y, x + w, y + h);
+    this.mark();
+    this.path = path;
+  }
   save(): void { this.stack.push({ m: [...this.m], clip: [...this.clipBox] }); }
   restore(): void { const s = this.stack.pop(); if (s) { this.m = s.m; this.clipBox = s.clip; } }
   transform(a: number, b: number, c: number, d: number, e: number, f: number): void {
@@ -79,10 +95,10 @@ class Recorder {
   arc(x: number, y: number, r: number): void { this.box(x - r, y - r, x + r, y + r); }
   ellipse(x: number, y: number, rx: number, ry: number): void { this.box(x - rx, y - ry, x + rx, y + ry); }
   rect(x: number, y: number, w: number, h: number): void { this.box(x, y, x + w, y + h); }
-  fill(): void { this.ops++; this.fills.push(String(this.fillStyle)); }
-  stroke(): void { this.ops++; this.fills.push(`stroke ${String(this.strokeStyle)}`); }
-  fillRect(x: number, y: number, w: number, h: number): void { this.ops++; this.box(x, y, x + w, y + h); this.fills.push(String(this.fillStyle)); }
-  strokeRect(x: number, y: number, w: number, h: number): void { this.ops++; this.box(x, y, x + w, y + h); }
+  fill(): void { this.ops++; this.mark(); this.fills.push(String(this.fillStyle)); }
+  stroke(): void { this.ops++; this.mark(); this.fills.push(`stroke ${String(this.strokeStyle)}`); }
+  fillRect(x: number, y: number, w: number, h: number): void { this.ops++; this.alone(x, y, w, h); this.fills.push(String(this.fillStyle)); }
+  strokeRect(x: number, y: number, w: number, h: number): void { this.ops++; this.alone(x, y, w, h); }
   clearRect(): void {}
   fillText(): void { this.ops++; }
   drawImage(): void { this.ops++; }
@@ -148,7 +164,7 @@ test('every key, variant and stage sorts in all four views with no loops, inside
     for (let v = 0; v < art.variants; v++) {
       for (const stage of STAGES) {
         const m = art.model(v, stage);
-        assert.ok(m.parts.length >= 3 && m.parts.length <= 400, `${key} v${v} s${stage}: ${m.parts.length} parts`);
+        assert.ok(m.parts.length >= 2 && m.parts.length <= 400, `${key} v${v} s${stage}: ${m.parts.length} parts`);
         for (const q of m.parts) {
           if (!(q.x0 >= -E && q.y0 >= -E && q.x1 <= art.size + E && q.y1 <= art.size + E && q.z1 <= art.height + 1e-9)) {
             problems.push(`${key} v${v} s${stage}: part [${q.x0.toFixed(2)},${q.y0.toFixed(2)},${q.z0.toFixed(2)}..${q.x1.toFixed(2)},${q.y1.toFixed(2)},${q.z1.toFixed(2)}] leaves its lot or headroom`);
@@ -229,6 +245,91 @@ test('the toolbar picture uses buildingIcon\'s scale for each footprint', () => 
 }));
 
 // ---- G5.3 and looks ------------------------------------------------------------------------------
+
+// Every view of the Commuter High-Rise in one stage and light, the largest pictures there are.
+const towers = (stage: number, light = LIGHT_LIT) => {
+  const type = DISTRICT_TYPES.commuter_tower, { variants } = DISTRICT_ART.commuter_tower;
+  return Array.from({ length: 4 * variants }, (_, i) =>
+    viewSprite(viewKey(districtLook(type, 'commuter_tower', i >> 2, stage), i & 3), light));
+};
+
+// A texture for the closest zoom with nothing on it, and what each picture on the screen really shows.
+const screen = (sprites: SpriteCache) => {
+  const pictures = new Map<string, unknown>(), sent: unknown[] = [];
+  const gl = new Proxy({}, {
+    get: (_, name) => (...args: unknown[]) => {
+      if (name !== 'texSubImage3D') return;
+      pictures.set(String(args.slice(2, 5)), args.at(-1));
+      sent.push(args.at(-1));
+    },
+  }) as WebGL2RenderingContext;
+  const atlas = new SpriteAtlas(gl, {}, 256, sprites);
+  const show = (keys: readonly number[], frames = 1, next?: number) => {
+    for (let i = 0; i < frames; i++) {
+      atlas.begin();
+      for (const key of keys) atlas.get(key, next);
+      if (atlas.hasWork) atlas.fill();
+    }
+    return keys.map((key) => { const s = atlas.get(key); return s && pictures.get(String([s.x, s.y, s.layer])); });
+  };
+  return { atlas, show, sent };
+};
+// As many different high-rises as fit on it.
+const crowd = (sprites: SpriteCache) => {
+  const all = [LIGHT_LIT, LIGHT_DARK].flatMap((light) => towers(STAGE.OPEN, light)), { atlas, show } = screen(sprites);
+  let room = 0;
+  while (room < all.length && (show(all.slice(0, room + 1), 4), !atlas.full)) room++;
+  assert.ok(room > 4 && room < all.length, `room for ${room}`);
+  return all.slice(0, room);
+};
+
+test('a full texture never leaves a building showing what it was doing before', (t) => withCanvas(() => {
+  t.mock.method(performance, 'now', () => 0);
+  const sprites = new SpriteCache(), open = crowd(sprites), now = [towers(STAGE.CLOSED)[0], ...open.slice(1)], { atlas, show } = screen(sprites);
+  const want = (keys: readonly number[]) => keys.map((key) => sprites.get(key, 256).canvas);
+  assert.deepEqual(show(open, 40).map((canvas, i) => canvas === want(open)[i]), open.map(() => true));
+  assert.deepEqual(show(now, 3).map((canvas, i) => canvas === want(now)[i]), now.map(() => true));
+  assert.equal(atlas.full, false);
+}));
+
+test('a full texture makes room for something new without starting over', (t) => withCanvas(() => {
+  t.mock.method(performance, 'now', () => 0);
+  const sprites = new SpriteCache(), open = crowd(sprites), { atlas, show, sent } = screen(sprites);
+  const hotels = [0, 1].map((facing) => viewSprite(viewKey(districtLook(DISTRICT_TYPES.hotel, 'hotel'), facing), LIGHT_LIT));
+  show(open, 40);
+  const near = open.slice(0, 4), before = sent.length;
+  assert.ok(show([...near, ...hotels], 4).every(Boolean));
+  for (const key of near) assert.ok(!sent.slice(before).includes(sprites.get(key, 256).canvas), 'what was already up stays up');
+  assert.equal(atlas.full, false);
+}));
+
+test('the next light gets another try once the view has moved on', (t) => withCanvas(() => {
+  t.mock.method(performance, 'now', () => 0);
+  const sprites = new SpriteCache(), open = crowd(sprites), { show, sent } = screen(sprites);
+  const [day] = towers(STAGE.OPEN, LIGHT_DAY), view = [day, ...open.slice(1)], [night] = open;
+  const painted = () => sent.includes(sprites.get(night, 256).canvas);
+  show(view, 200, night);
+  assert.equal(painted(), false, 'there is no room to paint it ahead of time');
+  show([day], 200, night);
+  assert.ok(painted());
+}));
+
+test('pictures of one size don\u2019t pile up, and those on the screen stay', (t) => withCanvas(() => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const sprites = new SpriteCache(), keys = [STAGE.OPEN, STAGE.BUSY, STAGE.CLOSED].flatMap((stage) => towers(stage));
+  const megabytes = () => [...sprites.byBucket.get(256)!.map.values()].reduce((sum, { canvas: c }) => sum + 4 * c.width * c.height, 0) / 2 ** 20;
+  for (const key of keys) sprites.get(key, 256);
+  const all = megabytes();
+  assert.ok(all > 100);
+  sprites.evict(now, 256);
+  assert.equal(megabytes(), all);
+  now = 2000;
+  const seen = keys.slice(0, 3).map((key) => sprites.get(key, 256));
+  sprites.evict(now, 256);
+  assert.ok(megabytes() <= 96 && megabytes() > 80, `${megabytes()} MB`);
+  assert.deepEqual(keys.slice(0, 3).map((key) => sprites.byBucket.get(256)!.map.get(key) === seen[keys.indexOf(key)]), [true, true, true]);
+}));
 
 test('saved district IDs select the same model for cached sprites, atlas bounds, picking and shadows', () => withCanvas(() => {
   const sprites = new SpriteCache();

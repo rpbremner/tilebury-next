@@ -4,11 +4,12 @@ import type { WebGLScene } from '../src/view/webgl-sprites.ts';
 
 type Parts = Record<string, number>;
 type Frame = { now: number; js: number; parts: Parts; batches: number };
-type SpriteQueue = 'required' | 'next-light' | 'turn' | 'unknown';
+type SpriteQueue = 'required' | 'late' | 'next-light' | 'turn' | 'unknown';
 interface Atlas {
   bucket: number;
   bytes: number;
   imageBytes: number;
+  late?: object[];
   ahead: object[];
   turns: object[];
   missing: object[];
@@ -140,6 +141,7 @@ export function installProfiler(detailed: boolean) {
     const queued = new Map<object, SpriteQueue>();
     proto.fill = function () {
       if (!on) return fill.call(this);
+      for (const s of this.late ?? []) queued.set(s, 'late');
       for (const s of this.ahead) queued.set(s, 'next-light');
       for (const s of this.turns) queued.set(s, 'turn');
       try { return fill.call(this); } finally { queued.clear(); }

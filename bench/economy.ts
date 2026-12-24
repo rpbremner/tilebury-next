@@ -36,7 +36,8 @@ if (values.help) {
   node bench/economy.ts             Seven simulated mayors play whole Budget games (about half a minute)
   node bench/economy.ts --trials    What each building does when it's the only thing added to a town
   node bench/economy.ts --taxes     Three years at each tax rate in the same towns
-  --against 883f762                 Also play that version of the game, with the same mayors and maps
+  --against COMMIT                  Also play that version of the game, with the same mayors and maps
+                                    (from December 23, 2026 on: earlier ones have their own copy)
   --tuning FILE.json                Also try other numbers without editing the game, for example
                                     { "name": "Cheaper offices", "cost": { "office": 3000 } }
                                     bench/economy/tuning.ts lists what a file can change.

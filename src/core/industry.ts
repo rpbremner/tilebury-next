@@ -16,6 +16,8 @@ export const INDUSTRY_INCOME: Readonly<Record<number, { readonly base: number; r
   [BT.OPTICS_PLANT]: { base: 150 },
 };
 
+// A Cannery takes produce, meat or fish. Bees, grapes and a maze's corn have other plans.
+const CANNED = new Set<string>(['crop', 'livestock', 'orchard', 'fish_farm', 'greenhouse']);
 type Lot = MarketBuilding & Pick<Building, 'id' | 'x' | 'y' | 'size'>;
 const FARM_RANGE = 10;
 
@@ -27,7 +29,7 @@ function partners(town: Town, fill: Float64Array, candidate?: Lot): Map<number, 
     if ((!b.farm && b.type !== BT.CANNERY) || !hasStaff(b, fill[b.comp])) continue;
     const def = BUILDINGS[b.type];
     if (b.type === BT.CANNERY) plants.push(b);
-    else if (def.kind === 'farm' && (def.focus === 'crop' || def.focus === 'livestock')) farms.push(b);
+    else if (def.kind === 'farm' && CANNED.has(def.focus)) farms.push(b);
   }
   if (candidate && hasStaff(candidate, fill[candidate.comp])) plants.push(candidate);
   const pairs: { plant: Lot; farm: Lot; distance: number }[] = [];

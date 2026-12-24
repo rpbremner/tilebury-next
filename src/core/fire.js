@@ -15,6 +15,9 @@ const TREE_BURN = 9;           // seconds a clump of trees burns
 export const FIRE_TICK = 0.5;
 export const ENGINES_PER_STATION = BUILDINGS[BT.FIRE].vehicles;
 
+// Whether a fire here closes a workplace, or the store on the ground floor.
+const changesTrade = b => BUILDINGS[b.type].jobs || b.type === BT.STOREFRONT;
+
 export class Fires {
   constructor(town) {
     this.town = town;
@@ -138,7 +141,7 @@ export class Fires {
     b.fire = 0.25;
     b.burn = 0;
     // Losing jobs can change a nearby store's staffing target even between ticks.
-    if (BUILDINGS[b.type].jobs || town.matches.size) town.sim.refresh();
+    if (changesTrade(b) || town.matches.size) town.sim.refresh();
     this.call(b);
     const text = town.recordNews({ kind: 'fire', buildingType: b.type }, b);
     if (town.clock - this.lastAlarm > 5) {
@@ -170,7 +173,7 @@ export class Fires {
     const town = this.town;
     b.fire = 0;
     b.burn = 0;
-    if (BUILDINGS[b.type].jobs || town.matches.size) town.sim.refresh();
+    if (changesTrade(b) || town.matches.size) town.sim.refresh();
     town.cars.recallFor(b.id);
     const text = town.recordNews({ kind: 'extinguished', buildingType: b.type }, b);
     if (town.clock - this.lastNews > 4) {

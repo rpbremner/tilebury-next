@@ -1,5 +1,5 @@
 import { BT, BUILDINGS, buildingLock } from './catalog.ts';
-import { networkOf, residentCapacity } from './economy.ts';
+import { networkOf, residentCapacity, seekersShare } from './economy.ts';
 import { POINTS } from './effects.ts';
 import { neighborhoodId } from './neighborhoods.ts';
 import type { Building, Town } from './town.ts';
@@ -47,7 +47,7 @@ export function serviceLocks(town: Town) {
   };
   return {
     smoke: allLocked(Object.values(BT).filter(t => BUILDINGS[t].effects?.map === 'poll')),
-    parks: allLocked([BT.PARK]), shops: allLocked([BT.SHOP, BT.MALL]), fire: allLocked([BT.FIRE]),
+    parks: allLocked([BT.PARK]), shops: allLocked([BT.SHOP, BT.MALL, BT.SUPERMARKET, BT.STOREFRONT]), fire: allLocked([BT.FIRE]),
   };
 }
 
@@ -62,12 +62,12 @@ export function readResidents(town: Town, history?: ReadonlyMap<number, StreetHi
   for (const b of world.buildings.values() as Iterable<Building>) {
     if (BUILDINGS[b.type].kind !== 'res') continue;
     const net = networkOf(sim.figures, b), near = coverage(b), f = sim.factorsFor(b);
-    const past = history?.get(b.id), jamShare = b.road ? past?.jamShare ?? null : null;
+    const past = history?.get(b.id), jamShare = b.road ? past?.jamShare ?? null : null, seeks = seekersShare(b.type) > 0;
     residents += b.occ;
     homes.push({
       id: b.id, x: b.x, y: b.y, area: neighborhoodId(world, b.x, b.y), type: b.type,
       level: b.house?.level ?? 0, residents: b.occ, capacity: residentCapacity(b), network: b.comp,
-      shortOfJobs: net?.labor ? net.jobless >= JOB_ALERT : null,
+      shortOfJobs: net?.labor && seeks ? net.jobless >= JOB_ALERT : null,
       smoke: f.poll, smokeMonths: f.poll > 0 ? past?.smokeMonths ?? 0 : 0,
       park: near.park, view: Math.round(f.nature * POINTS.nature) > 0, shop: near.shop,
       highCrime: b.crime >= HIGH_CRIME, noFireCover: fires ? !near.fire : null,
@@ -79,14 +79,14 @@ export function readResidents(town: Town, history?: ReadonlyMap<number, StreetHi
     // for empty homes. These are contributions before limits, not another score.
     const w = Math.max(1, b.occ);
     weight += w;
-    effects.jobs += w * (net ? POINTS.jobless * net.jobless : 0);
+    effects.jobs += w * (net && seeks ? POINTS.jobless * net.jobless : 0);
     effects.smoke += w * POINTS.poll * f.poll;
     effects.parks += w * (POINTS.park * f.park + POINTS.nature * f.nature);
     effects.shops += w * POINTS.shop * f.shop;
     effects.civic += w * POINTS.civic * f.civic;
     effects.safety += w * (POINTS.police * f.police + POINTS.fire * f.fire + POINTS.crime * f.crime
       + (b.fire > 0 ? POINTS.onFire : 0));
-    effects.roads += w * (POINTS.traffic * f.traffic + (net ? 0 : POINTS.noRoad + POINTS.jobless));
+    effects.roads += w * (POINTS.traffic * f.traffic + (net ? 0 : POINTS.noRoad + (seeks ? POINTS.jobless : 0)));
   }
   if (weight) for (const key of Object.keys(effects) as (keyof typeof effects)[]) effects[key] /= weight;
   return { homes, residents, effects: weight ? effects : null, locks: serviceLocks(town) };

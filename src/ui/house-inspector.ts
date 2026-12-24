@@ -195,7 +195,7 @@ function rulesAt(level: HouseLevel) {
 }
 
 const NEEDS: Partial<Record<HouseCheck['key'], string>> = {
-  shop: 'a working Shop or Shopping Mall nearby', jobs: 'jobs on its roads',
+  shop: 'a working shop nearby', jobs: 'jobs on its roads',
   park: 'a Park nearby', police: 'police cover', fire: 'fire cover',
 };
 

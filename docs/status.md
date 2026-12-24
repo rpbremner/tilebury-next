@@ -4,12 +4,50 @@ Updated at the end of every round, so that a new session can pick up the work.
 
 ## Now
 
-- **Published December 21, 2026:** `883f762`, deployed at 5:51 PM Pacific over that
-  morning's `210d87a`. It has everything described below except the economy round.
+- **City catalog and economy, December 23, 2026: approved for publication.** Rob, 11:31 AM: "If you look at the
+  number of buildings in each category, it's terribly lopsided. Far more industrial than in other
+  categories. Add additional content that is research-backed and exceeds the level of quality of
+  existing assets and content to all other categories, keeping in mind the importance of progression,
+  unlocks, and balance. Once we've done that, let's publish everything to the live game." That covers
+  this round and the economy round below. It replaces `883f762`.
+  - **29 buildings.** Homes 3 to 9, Agriculture 2 kinds to 8, Commerce 3 to 11, Services 21 to 30, with
+    Industry still at 9. Each has one rule about its surroundings that can be read off the map
+    (`src/core/visits.ts`, `homes.ts`), art of its own with sight gags that react to what's nearby
+    (`src/view/districts/`) and a checked fact in the Encyclopedia. Metropolis had nothing new to
+    offer, and now has the three grandest buildings.
+  - **Existing rules changed:** Art Schools earn Culture every third month if half full. A Cannery can also pair with
+    an Orchard, Fish Farm or Greenhouse. Customers and dollars can now be fractions at a site, and
+    only the city's monthly bill is rounded, so rivals split a crowd exactly.
+  - **Saves** are version 8. Building IDs 65 to 93 are new and must never be renumbered. A city from an
+    earlier version opens with a notice of what it now makes or loses a month, before time runs.
+    Gas Stations keep their usual traffic in `pumps`. `emptied` stops a town that's reopened every
+    month from holding it forever.
+  - **Balance.** The same seven mayors on maps they weren't tuned on (808, 909, 1201), before the new
+    buildings and after: City in month 105 and 117 for Steady, 70 and 78 for Dense center, 76 and 95 for
+    Skyline, 93 and 108 for Mill town, 167 and 163 for Farm country (two of three got there) and 126 and
+    131 for Collector. No losing months. The new buildings give a mayor more to choose from, not more
+    money: in a reviewer's 42 paired games they left year-15 income about 2 to 3% lower and
+    population 10 to 13% lower than for the same mayor without them. The most profitable late plan
+    anyone found, dug canals for Waterfront Homes and raised hills behind Vineyards, earns 3.5 times
+    a mixed city's income but takes more than twice as long to get there.
+  - **Drawing.** Buildings used to be painted on the graphics chip and copied back, up to 12 ms each.
+    They're now painted where the copy is free, within a time budget, and a building keeps its last
+    picture until the next is ready. The texture they go to grows with the screen, from 96 to 256 MiB,
+    because at dusk every building needs its day and night pictures at once. When it's full it
+    empties one layer instead of starting over, and what the view needs next tries again every 120
+    frames. Measured in Edge on a quiet machine, in a city of 11,000 with 140 of the new buildings
+    against the old game without them: at 1600 × 900 and normal zoom, a second of play takes 207 ms
+    of work instead of 554. At 1280 × 800 on a 2x screen, evening falls at 57 frames a second instead
+    of 35. A view too big for the texture still falls back to Canvas.
+  - **Download.** The game script grew from 386 to 660 KB compressed, nearly all of it art.
+  - **Not done:** nobody has played it but simulated mayors, on any speed. The new Services have effects
+    of their own, but the Clinic, Library, School and Bus Depot matter only to the homes that ask for them.
+- **December 21, 2026:** `883f762`, deployed at 5:51 PM Pacific over that
+  morning's `210d87a`. It had everything described below except the two December 23 rounds.
   `1acca87` reached GitHub but did not deploy. Do not merge the old music history again.
-- **Economy round, December 23, not published:** branch `scout/economy-numbers`. Numbers
+- **Economy round, December 23, published with the city catalog:** Numbers
   only, no new rules. Rob found that cash piled up far too quickly. In the Economy Lab
-  (`bench/economy.ts`) the live build left a typical mayor with $610,000 after ten years,
+  (`bench/economy.ts`) the build then live left a typical mayor with $610,000 after ten years,
   and almost never short of money. An Office paid for itself in 5 to 8 months, now 15 to 19.
   - Taxes: $1, $1.50 and $2 per resident by House level and $0.75 per worker. Low and High
     now move happiness by 10 points instead of 5, since High cost almost no residents.

@@ -273,7 +273,7 @@ test('an edit made while paused updates the figures at once, and moves nothing e
   assert.equal(f.networks.length, 1);
   assert.equal(networkOf(f, shop), joined);
   assert.deepEqual(joined, {
-    residents: homes.residents + shops.residents, labor, jobs: shops.jobs, workers: shops.workers,
+    residents: homes.residents + shops.residents, labor, jobs: shops.jobs, outside: 0, workers: shops.workers,
     fill: Math.min(1, labor / shops.jobs), jobless: Math.max(0, labor - shops.jobs) / labor,
   });
   assert.equal(f.unemp, joined!.jobless);

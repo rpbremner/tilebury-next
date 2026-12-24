@@ -2,7 +2,7 @@
 // for screenshots and complete fallback frames.
 import { LIGHT_DAY, viewSprite } from '../core/look.ts';
 import { FLAME, GLOW as STREET_LIGHT, SLICE, SPRITE, WASH, type CanvasBackend, type FrameList } from './frame.ts';
-import { SpriteAtlas } from './sprite-atlas.ts';
+import { SpriteAtlas, atlasBytes } from './sprite-atlas.ts';
 import type { SpriteCache } from './sprite-cache.ts';
 import { FIRE, GLFailure, GLOW, LAYERS, PUFF, STRIDE, WebGLLayers, check, required, type Art } from './webgl-layers.ts';
 
@@ -199,16 +199,21 @@ class Batch {
     this.sprites.evict(now, this.active?.bucket, this.spare?.bucket);
   }
 
+  // A window that has grown a lot needs a bigger one of the same size too.
   private target(bucket: number): SpriteAtlas {
-    if (this.active?.bucket === bucket) return this.active;
+    const room = atlasBytes(this.width * this.height);
+    const fits = (atlas: SpriteAtlas | null) => atlas?.bucket === bucket && atlas.room > 0.7 * room ? atlas : null;
+    const active = fits(this.active);
+    if (active) return active;
     const gl = this.gl;
     this.spareUsed = performance.now();
-    if (this.spare?.bucket !== bucket) {
+    let spare = fits(this.spare);
+    if (!spare) {
       if (this.spare) gl.deleteTexture(this.spare.texture);
-      this.spare = new SpriteAtlas(gl, required(gl.createTexture()), bucket, this.sprites);
+      spare = this.spare = new SpriteAtlas(gl, required(gl.createTexture()), bucket, this.sprites, room);
       check(gl);
     }
-    return this.spare;
+    return spare;
   }
 
   draw(list: FrameList, frame: CanvasBackend, ctx: CanvasRenderingContext2D, compose: Compose): boolean {
@@ -229,7 +234,7 @@ class Batch {
 
     let end = this.instances(list, frame, atlas);
     if (atlas.hasWork) {
-      const missing = atlas.needsImages;
+      const behind = atlas.behind;
       const ready = atlas.fill();
       if (!ready) {
         if (atlas.full || !this.active || atlas === this.active) return false;
@@ -245,7 +250,7 @@ class Batch {
         return this.submit(ctx, d, end, prev, compose);
       }
       // The last uploads (or a repack) supplied addresses we didn't have.
-      if (missing) end = this.instances(list, frame, atlas);
+      if (behind) end = this.instances(list, frame, atlas);
     }
     if (atlas !== this.active) {
       this.spare = this.active;

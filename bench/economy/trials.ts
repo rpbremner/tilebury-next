@@ -2,8 +2,9 @@
    compare the next three years with the same town left alone. Homes are tried where there are
    jobs to fill, workplaces where people need work and everything else in a balanced town, since a
    building is only worth judging where a player would want it. */
-import { BT, BUILDINGS, TOWN_TITLES, buildingLock } from '../../src/core/catalog.ts';
-import type { TaxRate } from '../../src/core/economy.ts';
+import { BT, BUILDINGS, TOWN_TITLES, buildingLock, type BuildingDef } from '../../src/core/catalog.ts';
+import { POP_MILESTONES } from '../../src/core/config.js';
+import { LABOR_SHARE, type TaxRate } from '../../src/core/economy.ts';
 import type { SavedTown } from '../../src/core/saves.ts';
 import { Town, type Building } from '../../src/core/town.ts';
 import { advance, DEFAULTS, newTown } from './game.ts';
@@ -39,8 +40,18 @@ export interface Outcome {
 interface Host { saved: SavedTown; ground: Ground; homes: number[]; setting: Setting; base: Reading }
 interface Reading { net: number; people: number; workers: number; mood: number }
 
+// What a home's people look for goes up beside it. The trial then compares the same town with and
+// without the home. A Metro Station needs the other end of its line first.
+const NEARBY: Readonly<Record<number, readonly number[]>> = {
+  [BT.COURTYARD]: [BT.SCHOOL, BT.LIBRARY], [BT.RETIREMENT]: [BT.CLINIC], [BT.COMMUTER_TOWER]: [BT.BUS_DEPOT],
+  [BT.PENTHOUSE]: [BT.SHOP, BT.PARK, BT.PARK, BT.PARK, BT.POLICE, BT.FIRE, BT.TOWNHALL],
+};
+const FIRST: Readonly<Record<number, readonly number[]>> = { [BT.METRO_STATION]: [BT.METRO_STATION] };
+
 const settingFor = (type: number): Setting => {
   const { kind } = BUILDINGS[type];
+  if (type === BT.RETIREMENT) return 'balanced'; // It neither takes jobs nor needs any.
+  if (type === BT.COACH_STATION || type === BT.HOSPITAL) return 'needsWork';
   return kind === 'res' ? 'needsHomes' : (kind === 'com' && type !== BT.SHOP) || kind === 'ind' ? 'needsWork' : 'balanced';
 };
 
@@ -104,34 +115,50 @@ export function trials(options: TrialOptions): Outcome[] {
     const copy = copyOf(saved);
     return { copy, mayor: new Mayor(copy, STYLES[style], seed, 0, ground) };
   };
-  const host = (setting: Setting): Host | null => {
+  // Enough unfilled jobs for a big building's people, or idle workers for a big employer.
+  const host = (setting: Setting, first: readonly number[], people: number): Host | null => {
     const { copy, mayor: m } = reopen(town.toSave(), mayor.ground), f = copy.sim.figures;
+    copy.milestone = POP_MILESTONES.length;
     // About a sixth more homes, or jobs, than the town can use.
-    if (setting === 'needsWork' && !m.tryOut(BT.APARTMENT, Math.max(2, Math.round(f.pop / 260)))) return null;
-    if (setting === 'needsHomes' && !m.tryOut(BT.OFFICE, Math.max(1, Math.round(f.jobs / 650)))) return null;
+    const homes = Math.max(2, Math.round(f.pop / 260), Math.ceil(people / LABOR_SHARE / BUILDINGS[BT.APARTMENT].residents));
+    const offices = Math.max(1, Math.round(f.jobs / 650), Math.ceil(people * LABOR_SHARE / BUILDINGS[BT.OFFICE].jobs));
+    if (setting === 'needsWork' && !m.tryOut(BT.APARTMENT, homes)) return null;
+    if (setting === 'needsHomes' && !m.tryOut(BT.OFFICE, offices)) return null;
+    for (const type of first) if (!m.tryOut(type, 1)) return null;
     advance(copy, SETTLE);
-    const homes = homesOf(copy);
-    const saved = copy.toSave(), alone = reopen(saved, m.ground).copy;
-    return { saved, ground: m.ground, homes, setting, base: watch(alone, homes) };
+    const saved = copy.toSave(), alone = reopen(saved, m.ground).copy, here = homesOf(copy);
+    return { saved, ground: m.ground, homes: here, setting, base: watch(alone, here) };
   };
 
-  const hosts = new Map<Setting, Host | null>(), out: Outcome[] = [];
-  for (const def of Object.values(BUILDINGS)) {
+  const hosts = new Map<string, Host | null>(), out: Outcome[] = [];
+  for (const def of Object.values<BuildingDef>(BUILDINGS)) {
     if (!def.group || def.kind === 'art' || (options.only && !options.only.includes(def.key))) continue;
-    const type = Object.values(BT).find(t => BUILDINGS[t] === def)!, setting = settingFor(type);
-    if (!hosts.has(setting)) hosts.set(setting, host(setting));
-    const h = hosts.get(setting);
+    // Judge a building in towns of the size that can have it, or that soon will.
+    const type = Object.values(BT).find(t => BUILDINGS[t] === def)!, setting = settingFor(type), first = FIRST[type] ?? [];
+    if ((def.requiredTitle?.residents ?? 0) > options.residents * 2) continue;
+    const people = Math.max(def.residents ?? 0, def.jobs ?? 0), big = people > 400 ? people : 0, key = [setting, big, ...first].join();
+    if (!hosts.has(key)) hosts.set(key, host(setting, first, big));
+    const h = hosts.get(key);
     if (!h) continue;
     const { copy, mayor: m } = reopen(h.saved, h.ground);
+    copy.milestone = POP_MILESTONES.length;
     if (buildingLock(type, copy)) continue;
     // Several small ones at once, so that their effect stands out from the town's daily noise.
     const count = def.cost < 200 ? 6 : def.cost < 700 ? 3 : 1, made = m.tryOut(type, count);
     if (!made) continue;
+    let { base } = h;
+    if (NEARBY[type]) {
+      const home = [...copy.world.buildings.values() as Iterable<Building>].findLast(b => b.type === type)!;
+      if (!NEARBY[type].every(p => m.tryNear(p, home))) continue;
+      const without = copyOf(copy.toSave());
+      without.demolish(home.id);
+      base = watch(without, h.homes);
+    }
     const r = watch(copy, h.homes);
     out.push({
-      key: def.key, setting, residents: Math.round(h.base.people), title: TOWN_TITLES.findLastIndex(t => t.residents <= copy.reached),
-      count, cost: made.cost, streets: made.streets, net: (r.net - h.base.net) / count, people: (r.people - h.base.people) / count,
-      workers: (r.workers - h.base.workers) / count, mood: r.mood - h.base.mood,
+      key: def.key, setting, residents: Math.round(base.people), title: TOWN_TITLES.findLastIndex(t => t.residents <= base.people),
+      count, cost: made.cost, streets: made.streets, net: (r.net - base.net) / count, people: (r.people - base.people) / count,
+      workers: (r.workers - base.workers) / count, mood: r.mood - base.mood,
     });
   }
   return out;

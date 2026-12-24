@@ -19,7 +19,7 @@ function archived(): SavedTown {
 test('v5 Meadowbank keeps the April receipt and settles its pending June trade exactly once', () => {
   const save = archived();
   assert.equal(save.v, 5);
-  assert.equal(SAVE_VERSION, 7);
+  assert.equal(SAVE_VERSION, 8);
   const april = save.world.buildings[0].farm!.receipts[0];
   const aprilNews = save.news.items[0];
   assert.deepEqual([april.month, april.year, april.itemId], [3, 2026, 'secondhand-fiddle']);
@@ -267,13 +267,13 @@ test('v6 legacyHerd, due trades, House styles and v7 map widths follow version c
   const convertedTown = new Town({ settings: { fires: false, dayNight: true } });
   convertedTown.fromSave(v6Outcome);
   const upgradedOutcome = convertedTown.toSave();
-  assert.equal(upgradedOutcome.v, 7);
+  assert.equal(upgradedOutcome.v, SAVE_VERSION);
   assert.equal(convertedTown.world.buildings.get(farm.id).type, BT.WOOL_MILL_3);
   assert.equal(convertedTown.world.buildings.get(farm.id).tradeHistory?.length, 3);
   convertedTown.fromSave(upgradedOutcome);
   assert.deepEqual(convertedTown.toSave(), upgradedOutcome);
 
-  // Damaged v6/v7 farm bounds and future v8 saves are rejected without replacing the current town.
+  // Damaged v6/v7 farm bounds and future saves are rejected without replacing the current town.
   const live = new Town({ settings: { fires: false, dayNight: true } });
   live.fromSave(base);
   for (let i = 0; i < 4; i++) live.update(SIM_STEP / 4, 1);

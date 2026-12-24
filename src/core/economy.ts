@@ -16,6 +16,7 @@ import type { FarmState } from './farms.ts';
 import { baseIndustryIncome, quoteIndustry } from './industry.ts';
 import { quoteMatches } from './matches.ts';
 import { quoteServices } from './services.ts';
+import { pollinated, quoteVisits } from './visits.ts';
 import type { Operations } from './operations.ts';
 import type { Town } from './town.ts';
 
@@ -41,7 +42,15 @@ export function residentCapacity(b: Home): number {
 }
 
 export function residentTaxRate(b: Home): number {
-  return b.type === BT.HOUSE && b.house ? HOUSE_LEVELS[b.house.level].taxPerResident : TAX_PER_RESIDENT;
+  if (b.type === BT.HOUSE && b.house) return HOUSE_LEVELS[b.house.level].taxPerResident;
+  const def: BuildingDef = BUILDINGS[b.type];
+  return def.kind === 'res' ? def.tax ?? TAX_PER_RESIDENT : TAX_PER_RESIDENT;
+}
+
+// Residents of this home who look for work. Retired people don't.
+export function seekersShare(type: number): number {
+  const def: BuildingDef = BUILDINGS[type];
+  return def.kind === 'res' ? def.seekers ?? LABOR_SHARE : 0;
 }
 
 // Happiness points on the target, not an instant change to measured happiness.
@@ -63,16 +72,16 @@ export interface FoodBalance {
   readonly surplus: number;
 }
 
-const FOOD_PER_TILE = 20;
-
 export function farmCapacity(def: BuildingDef): number {
-  return def.kind === 'farm' ? def.size * def.size * FOOD_PER_TILE : 0;
+  return def.kind === 'farm' ? def.size * def.size * def.food : 0;
 }
 
 // Same working test as growth and trading. Use the fill of the farm's own roads.
-export function farmFood(b: MarketBuilding, fill: number): number {
+// Bees from a working Bee Yard add a quarter to a field's harvest.
+export const BEE_HARVEST = 1.25;
+export function farmFood(b: MarketBuilding, fill: number, bees = false): number {
   if (!b.farm || !hasStaff(b, fill)) return 0;
-  return farmCapacity(BUILDINGS[b.type]) * b.farm.stage / 2;
+  return Math.round(farmCapacity(BUILDINGS[b.type]) * b.farm.stage / 2 * (bees ? BEE_HARVEST : 1));
 }
 
 export function foodBalance(pop: number, local: number): FoodBalance {
@@ -80,7 +89,7 @@ export function foodBalance(pop: number, local: number): FoodBalance {
 }
 
 // Demand for homes (r), agriculture (a), commerce (c) and industry (i), each from -1 to 1.
-//   r = (jobs - labor + 24) / (20 + 0.3 labor)
+//   r = (jobs + jobs out of town - labor + 24) / (20 + 0.3 labor)
 //   a = (pop - local food) / max(pop, one small harvest), neutral in an empty town
 //   c = (0.25 pop - commerce jobs + 8) / (12 + 0.1 pop), raised by unmet shopping access
 //   i = (0.3 pop - industry jobs + 8) / (12 + 0.1 pop)
@@ -96,9 +105,10 @@ export interface NetworkFigures {
   readonly residents: number;  // people living in its homes
   readonly labor: number;      // of them, those who look for work
   readonly jobs: number;       // job slots at its workplaces that aren't burning
+  readonly outside: number;    // jobs in other towns that its Coach Stations can reach
   readonly workers: number;    // people working at its workplaces
   readonly fill: number;       // how full its labor can make its jobs: labor / jobs, at most 1; 0 without jobs
-  readonly jobless: number;    // share of its labor that its jobs can't take: (labor - jobs) / labor, at least 0; 0 without labor
+  readonly jobless: number;    // share of its labor that neither its jobs nor other towns' can take, at least 0; 0 without labor
 }
 
 // The town's figures. The totals cover the whole town, and networks[b.comp] is the job market of
@@ -113,6 +123,7 @@ export interface TownFigures extends Bill {
   readonly cap: number;        // room in all homes
   readonly labor: number;      // residents who look for work, on every road network
   readonly jobs: number;       // job slots at workplaces with a road that aren't burning, of every kind
+  readonly outside: number;    // jobs in other towns within reach by coach, taken only when none are left here
   readonly comJobs: number;    // of those, in commerce: shops, office towers and malls
   readonly retailGap: Readonly<{ homes: number; residents: number }> | null; // null for location-free samples
   readonly indJobs: number;    // of those, in industry
@@ -129,6 +140,7 @@ export interface Market {
   readonly residentTax: number;     // before anyone moves; round only the combined bill
   readonly cap: number;
   readonly jobs: number;
+  readonly outside: number;
   readonly comJobs: number;
   readonly indJobs: number;
   readonly labor: number;
@@ -138,6 +150,7 @@ export interface Market {
   readonly residents: Float64Array; // by road network, as the other arrays
   readonly netLabor: Float64Array;
   readonly netJobs: Float64Array;
+  readonly netOutside: Float64Array;
   readonly fill: Float64Array;
   readonly jobless: Float64Array;
 }
@@ -159,12 +172,17 @@ export function jobGap(bar: 'c' | 'i', pop: number, jobs: number): number {
   return (bar === 'c' ? 0.25 : 0.3) * pop - jobs + 8;
 }
 
-// Samples the market among buildings on a town with this many road networks.
-export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: number): Market {
+// Jobs in other towns that one fully staffed Coach Station can reach.
+export const COACH_SEATS = 120;
+
+// Samples the market among buildings on a town with this many road networks. A Coach Station
+// needs one of the networks in `edges`, whose roads reach the edge of the map.
+export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: number, edges?: ReadonlySet<number>): Market {
   const residents = new Float64Array(networks), labor = new Float64Array(networks), jobs = new Float64Array(networks);
+  const outside = new Float64Array(networks), coaches: MarketBuilding[] = [];
   let pop = 0, cap = 0, residentTax = 0, jobsTotal = 0, comJobs = 0, indJobs = 0, upkeep = 0;
   for (const b of buildings) {
-    const def = BUILDINGS[b.type];
+    const def: BuildingDef = BUILDINGS[b.type];
     upkeep += def.upkeep || 0;
     if (def.kind === 'res') {
       pop += b.occ;
@@ -172,38 +190,42 @@ export function sampleMarket(buildings: Iterable<MarketBuilding>, networks: numb
       residentTax += b.occ * residentTaxRate(b);
       if (b.comp >= 0) {
         residents[b.comp] += b.occ;
-        labor[b.comp] += b.occ * LABOR_SHARE;
+        labor[b.comp] += b.occ * seekersShare(b.type);
       }
     } else if (def.jobs && b.road && b.fire <= 0) {
       jobsTotal += def.jobs;
       jobs[b.comp] += def.jobs;
       if (def.kind === 'com') comJobs += def.jobs;
       else if (def.kind === 'ind') indJobs += def.jobs;
+      if (b.type === BT.COACH_STATION && edges?.has(b.comp)) coaches.push(b);
     }
   }
   const fill = new Float64Array(networks), jobless = new Float64Array(networks);
-  let laborTotal = 0, out = 0;
+  for (let c = 0; c < networks; c++) fill[c] = jobs[c] > 0 ? Math.min(1, labor[c] / jobs[c]) : 0;
+  // Drivers on their way home after a road was cut take nobody to work.
+  for (const b of coaches) outside[b.comp] += Math.round(COACH_SEATS * Math.min(b.occ, staffTarget(b, fill[b.comp])) / BUILDINGS[b.type].jobs!);
+  let laborTotal = 0, out = 0, outsideTotal = 0;
   for (let c = 0; c < networks; c++) {
-    fill[c] = jobs[c] > 0 ? Math.min(1, labor[c] / jobs[c]) : 0;
-    const idle = Math.max(0, labor[c] - jobs[c]);
+    const idle = Math.max(0, labor[c] - jobs[c] - outside[c]);
     jobless[c] = labor[c] > 0 ? idle / labor[c] : 0;
     laborTotal += labor[c];
+    outsideTotal += outside[c];
     out += idle;
   }
   const demand = {
-    r: clamp((jobsTotal - laborTotal + 24) / (20 + 0.3 * laborTotal), -1, 1),
+    r: clamp((jobsTotal + outsideTotal - laborTotal + 24) / (20 + 0.3 * laborTotal), -1, 1),
     c: clamp(jobGap('c', pop, comJobs) / (12 + 0.1 * pop), -1, 1),
     i: clamp(jobGap('i', pop, indJobs) / (12 + 0.1 * pop), -1, 1),
   };
   return {
-    pop, cap, residentTax, jobs: jobsTotal, comJobs, indJobs, labor: laborTotal, unemp: laborTotal > 0 ? out / laborTotal : 0,
-    demand, upkeep, residents, netLabor: labor, netJobs: jobs, fill, jobless,
+    pop, cap, residentTax, jobs: jobsTotal, outside: outsideTotal, comJobs, indJobs, labor: laborTotal, unemp: laborTotal > 0 ? out / laborTotal : 0,
+    demand, upkeep, residents, netLabor: labor, netJobs: jobs, netOutside: outside, fill, jobless,
   };
 }
 
 function bill(base: number, workers: number, operatingIncome: number, upkeep: number, rate?: TaxRate): Bill {
   const residentTaxes = scaleTax(base, rate ?? 'normal'), workerTaxes = scaleTax(workers * TAX_PER_WORKER, rate ?? 'normal');
-  const income = Math.round(residentTaxes + workerTaxes) + operatingIncome;
+  const income = Math.round(residentTaxes + workerTaxes + operatingIncome);
   const totals = { residentTaxes, workerTaxes, operatingIncome, income, upkeep };
   return rate ? { ...totals, tax: Object.freeze({ rate, base }) } : totals;
 }
@@ -235,7 +257,7 @@ export function townFigures(market: Market, workers: number, staffed: Float64Arr
   const networks: NetworkFigures[] = [];
   for (let c = 0; c < market.fill.length; c++) {
     networks.push(Object.freeze({
-      residents: market.residents[c], labor: market.netLabor[c], jobs: market.netJobs[c],
+      residents: market.residents[c], labor: market.netLabor[c], jobs: market.netJobs[c], outside: market.netOutside[c],
       workers: staffed[c], fill: market.fill[c], jobless: market.jobless[c],
     }));
   }
@@ -245,7 +267,7 @@ export function townFigures(market: Market, workers: number, staffed: Float64Arr
   const c = retailGap?.residents && pop ? Math.max(market.demand.c, retailGap.residents / pop) : market.demand.c;
   const a = pop ? clamp((pop - local) / Math.max(pop, farmCapacity(BUILDINGS[BT.CROP_FARM_2])), -1, 1) : 0;
   return Object.freeze({
-    pop: market.pop, cap: market.cap, labor: market.labor, jobs: market.jobs, comJobs: market.comJobs,
+    pop: market.pop, cap: market.cap, labor: market.labor, jobs: market.jobs, outside: market.outside, comJobs: market.comJobs,
     indJobs: market.indJobs, workers, unemp: market.unemp, food: foodBalance(pop, local), retailGap,
     demand: Object.freeze({ r, a, c, i }),
     ...bill, networks: Object.freeze(networks),
@@ -259,8 +281,9 @@ export function figuresNow(
   buildings: ReadonlyMap<number, MarketBuilding>, networks: number | Market, roads: number, bridges: number,
   town?: Town, sites: Operations = new Map(),
 ): TownFigures {
-  const market = typeof networks === 'number' ? sampleMarket(buildings.values(), networks) : networks;
+  const market = typeof networks === 'number' ? sampleMarket(buildings.values(), networks, town?.sim.edgeNetworks) : networks;
   const staffed = new Float64Array(market.fill.length);
+  const bees = town?.sim.comp ? pollinated(town, market.fill) : undefined;
   let workers = 0, operatingIncome = 0, local = 0, homes = 0, residents = 0;
   let rate: TaxRate | undefined;
   sites.clear();
@@ -281,13 +304,14 @@ export function figuresNow(
       sites.set(b.id, { state: open ? 'open' : 'closed', income: 0, potential: 0 });
       if (open && town.mode === 'budget') rate = town.taxPreference;
     }
-    if (b.farm) local += farmFood(b, market.fill[b.comp]);
+    if (b.farm) local += farmFood(b, market.fill[b.comp], bees?.has(b.id!));
     if (def.kind === 'outcome' && def.income && hasStaff(b, market.fill[b.comp])) operatingIncome += def.income;
     if (!town && def.kind === 'ind') operatingIncome += baseIndustryIncome(b, market.fill[b.comp]);
   }
   if (town) {
     operatingIncome += quoteIndustry(town, market.fill, sites);
     operatingIncome += quoteServices(town, market.fill, sites);
+    operatingIncome += quoteVisits(town, market.fill, sites, market, local);
     operatingIncome += quoteMatches(town, market.fill, sites);
   }
   return townFigures(market, workers, staffed, quoteBill(market, workers, roads, bridges, operatingIncome, rate),

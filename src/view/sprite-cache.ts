@@ -7,14 +7,17 @@ import { stockArt } from './appearance.ts';
 import { paintBuildingSprite } from './building-art.ts';
 import { BRIDGE_SPRITE_HEIGHT, ownsBridgeLook, paintBridgeSprite } from './bridges.ts';
 import type { Sprite, SpriteSource } from './frame.ts';
-import { drawClusterTree, drawRocks, drawTreeCluster, drawVehicle, renderSprite, spriteLayout } from './sprites.js';
+import { drawClusterTree, drawRocks, drawTreeCluster, drawVehicle, paintForTexture, renderSprite, spriteLayout } from './sprites.js';
 import { farmHeight, paintFarmSprite } from './farms/farm-sprites.ts';
 import { paintStreetSprite, streetSpriteHeight } from './street/street-sprites.ts';
 import { drawFleetVehicle, isFleetKind } from './vehicles.ts';
 
 const SPRITE_BUCKETS = [16, 24, 32, 48, 64, 96, 128, 192, 256];
+// The most to keep of one size, beyond what was drawn in the last second. A texture has copies of its own.
+const MAX_BYTES = 96 * 1024 * 1024;
 type PaintedSprite = ReturnType<typeof renderSprite>;
-interface Bucket { used: number; map: Map<number, PaintedSprite> }
+type Kept = PaintedSprite & { used: number };
+interface Bucket { used: number; map: Map<number, Kept> }
 
 export function pickBucket(devicePx: number): number {
   for (const b of SPRITE_BUCKETS) if (b >= devicePx) return b;
@@ -25,6 +28,7 @@ export function pickBucket(devicePx: number): number {
 export class SpriteCache implements SpriteSource {
   readonly byBucket = new Map<number, Bucket>();
   readonly artFor: typeof stockArt;
+  forTexture = false;  // whether a texture takes copies of them (paintForTexture)
 
   constructor(artFor = stockArt) { this.artFor = artFor; }
 
@@ -34,17 +38,36 @@ export class SpriteCache implements SpriteSource {
     entry.used = performance.now();
     let s = entry.map.get(key);
     if (!s) {
-      s = paintSprite(key, bucket, this.artFor);
+      paintForTexture(this.forTexture);
+      s = { ...paintSprite(key, bucket, this.artFor), used: 0 };
+      paintForTexture(false);
       entry.map.set(key, s);
     }
+    s.used = entry.used;
     return s;
   }
 
   evict(now: number, active = 0, spare = 0): void {
-    for (const [b, e] of this.byBucket) if (b !== active && b !== spare && now - e.used > 5000) this.byBucket.delete(b);
+    for (const [b, e] of this.byBucket) {
+      if (b !== active && b !== spare && now - e.used > 5000) this.byBucket.delete(b);
+      else trim(e.map, now);
+    }
   }
 
   clear(): void { this.byBucket.clear(); }
+}
+
+const bytes = ({ canvas }: PaintedSprite) => 4 * canvas.width * canvas.height;
+
+function trim(map: Map<number, Kept>, now: number): void {
+  let left = -MAX_BYTES;
+  for (const s of map.values()) left += bytes(s);
+  if (left <= 0) return;
+  for (const [key, s] of [...map].sort((a, b) => a[1].used - b[1].used)) {
+    if (left <= 0 || now - s.used < 1000) return;
+    map.delete(key);
+    left -= bytes(s);
+  }
 }
 
 function spriteHeight(look: number, artFor: typeof stockArt): number {

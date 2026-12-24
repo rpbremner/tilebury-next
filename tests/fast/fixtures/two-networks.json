@@ -14,6 +14,7 @@
     "cap": 198,
     "labor": 43.45,
     "jobs": 32,
+    "outside": 0,
     "comJobs": 32,
     "indJobs": 0,
     "workers": 4,
@@ -43,6 +44,7 @@
         "residents": 74,
         "labor": 40.7,
         "jobs": 0,
+        "outside": 0,
         "workers": 0,
         "fill": 0,
         "jobless": 1
@@ -51,6 +53,7 @@
         "residents": 5,
         "labor": 2.75,
         "jobs": 32,
+        "outside": 0,
         "workers": 4,
         "fill": 0.0859375,
         "jobless": 0

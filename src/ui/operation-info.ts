@@ -11,9 +11,11 @@ import { TRAFFIC_HEAVY } from '../core/sim.js';
 import type { SquirrelVisit } from '../core/squirrels.ts';
 import type { Building, Mode, Town } from '../core/town.ts';
 import { fmtInt, fmtMoney } from '../core/util.js';
+import { isQuoted, paysCity, visitUse, type VisitUse } from '../core/visits.ts';
 import { CITY_STATISTICS as copy, counted, fillGuide, NOUNS } from './guide-copy.ts';
 import { OPERATION_LABELS as label, OPERATION_STATES as states, OPERATION_TEXT as text } from './operations-copy.ts';
 import { date } from './statistics-markup.ts';
+import { homeLimits, homeReading, mostLabel, visitAdvice, visitFacts, visitLimits } from './visit-info.ts';
 
 export type SiteFact = [label: string, value: string];
 type Lot = Pick<Building, 'type' | 'x' | 'y'> & { id?: number };
@@ -40,6 +42,8 @@ const reach = (type: number) => `${fmtInt(programs[type].reach)} ${BUILDINGS[typ
 
 // Catalog limits, before any particular site has been picked.
 export function operationLimits(type: number, mode: Mode): SiteFact[] {
+  if (isQuoted(type)) return visitLimits(type, mode);
+  if (BUILDINGS[type].kind === 'res') return homeLimits(type, mode);
   if (type === BT.TOWNHALL && mode === 'budget') return [[copy.finances.rates, 'Select once staffed']];
   if (type === BT.STADIUM) {
     const facts: SiteFact[] = [['Match days', 'Needs a road and staff']];
@@ -73,7 +77,7 @@ export function siteTaxes(town: Town, b: Building) {
 interface Pay { income: number; potential?: number }
 
 export function quotesIncome(type: number) {
-  return BUILDINGS[type].kind === 'ind' || !!fees[type];
+  return BUILDINGS[type].kind === 'ind' || !!fees[type] || paysCity(type);
 }
 
 // Casino income is already in figures.operatingIncome, outside the operations
@@ -88,9 +92,9 @@ export function operatingPay(town: Town, b: Building): Pay | undefined {
   if (quotesIncome(b.type)) return town.sim.operations.get(b.id);
 }
 
-export function payFacts(pay: Pay): SiteFact[] {
-  const facts: SiteFact[] = [[label.income, monthly(pay.income)]];
-  if (pay.potential !== undefined && pay.potential !== pay.income) facts.push([label.potential, monthly(pay.potential)]);
+export function payFacts(pay: Pay, most: string = label.potential): SiteFact[] {
+  const now = monthly(pay.income), facts: SiteFact[] = [[label.income, now]];
+  if (pay.potential !== undefined && monthly(pay.potential) !== now) facts.push([most, monthly(pay.potential)]);
   return facts;
 }
 
@@ -143,7 +147,10 @@ export function useFacts(town: Town, lot: Lot, use: ServiceUse, access?: Access)
   }
   if (bus) facts.push(['Seats/run', fmtInt(use.capacity)]);
   else facts.push([`${label.served} / ${label.capacity.toLowerCase()}`, `${countOf(use.served, use.capacity)}/mo`]);
-  facts.push([`Within ${reach(type)}`, counted(fmtInt(use.reachable), use.reachable, NOUNS.resident)]);
+  // Riders by Metro live around another station, not down the street.
+  const riders = [...access?.rides ?? []].filter(b => b.occ && !b.fire && BUILDINGS[b.type].kind === 'res').reduce((n, b) => n + b.occ, 0);
+  facts.push([riders ? 'Residents in reach' : `Within ${reach(type)}`,
+    counted(fmtInt(use.reachable), use.reachable, NOUNS.resident) + (riders ? ` (${fmtInt(riders)} by Metro)` : '')]);
   if (use.trees !== undefined) facts.push(['Trees kept', fmtInt(use.trees)]);
   facts.push(...connections(town, lot, use, access));
   return facts;
@@ -191,6 +198,19 @@ function stadiumFacts(town: Town, b: Building): SiteFact[] {
 }
 
 export function inspectorOperation(town: Town, b: Building) {
+  if (BUILDINGS[b.type].kind === 'res') {
+    const home = homeReading(town, b);
+    return home && { ...home, forecast: false, skipHiring: false };
+  }
+  if (isQuoted(b.type)) {
+    const op = visitUse(town, b.id);
+    if (!op) return;
+    const pay = operatingPay(town, b), use = op as VisitUse;
+    // Empty tables and off-season months aren't a shortage of workers.
+    const quiet = use.capacity !== undefined && use.served < use.capacity;
+    return { facts: [...visitFacts(town, b, op), ...(pay ? payFacts(pay, mostLabel(b)) : [])], forecast: !!pay, skipHiring: b.road && quiet,
+      advice: visitAdvice(b, op) };
+  }
   const use = serviceUse(town, b.id), op = use ?? town.sim.operations.get(b.id);
   // A gate is a single match's quote, not monthly output at full staffing.
   const pay = b.type === BT.STADIUM ? undefined : operatingPay(town, b);
@@ -212,5 +232,5 @@ export function inspectorOperation(town: Town, b: Building) {
   const noSupply = b.type === BT.SHIPYARD && !op?.bonus || b.type === BT.FARMERS_MARKET && !op?.partnerId;
   const spareRoom = use && (!use.reachable || use.served < use.capacity || b.type === BT.BUS_DEPOT && crew > 0);
   const skipHiring = b.road && (noSupply || !!spareRoom);
-  return { facts, forecast: !!pay, skipHiring };
+  return { facts, forecast: !!pay, skipHiring, advice: '' };
 }

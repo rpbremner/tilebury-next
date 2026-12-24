@@ -31,6 +31,8 @@ const JUMP_RUN = 0.8;           // tiles a vehicle that changes route takes to b
 const HALF_LENGTH = { car: 0.17, police: 0.17, fire: 0.23, ...FLEET_HALF_LENGTH };
 const FLEET_GAP = 2 * Math.max(...Object.values(FLEET_HALF_LENGTH)) + 0.02;
 const PARK_ONLY = { work: [], shops: [], fun: [] };
+const TRANSIT = new Set([BT.BUS_DEPOT, BT.COACH_STATION, BT.METRO_STATION]); // on the way somewhere, never the point of a trip
+const METRO_RIDE = 20;          // game seconds a trip underground keeps its place among the town's trips
 
 function serviceTrip(kind) { return kind === 'bus' || kind === 'freight' || kind === 'ambulance'; }
 
@@ -207,6 +209,7 @@ export class Cars {
     this.probe2 = { x: 0, y: 0, ox: 0, oy: 0, dir: 0 };
     this.cellN = -1;
     this.version = -1;
+    this.trains = null;         // the Metro Stations with trains when the routes were last checked
     this.nextId = 1;
     this.civilians = 0;
     this.fanTick = -1;
@@ -217,7 +220,8 @@ export class Cars {
     this.serviceTimer = 0;
     this.nextService = 0;
     this.buses = new Map(); // depot id -> its bus on the road
-    this.riders = 0;
+    this.riders = 0;            // people on buses and underground instead of in cars
+    this.underground = [];      // seconds left of each trip by Metro
     this.gaveUp = 0;
     this.mood = { level: 1, work: 0.5, back: 0.5 };
   }
@@ -237,6 +241,7 @@ export class Cars {
     this.nextService = 0;
     this.buses.clear();
     this.riders = 0;
+    this.underground.length = 0;
     this.version = -1;
     this.cellN = world ? world.n : -1;
     this.cells = new Array(len * 8).fill(null);
@@ -673,14 +678,39 @@ export class Cars {
     if (dest === home || world.buildings.get(dest.id) !== dest) return;
     if (pool === grp.fun) {
       const site = this.services?.sites.get(dest.id);
-      if (site && (dest.type === BT.BUS_DEPOT || !site.stops.has(home) || !this.town.sim.operations.get(dest.id)?.served)) return;
+      if (site && (TRANSIT.has(dest.type) || !site.stops.has(home) || !this.town.sim.operations.get(dest.id)?.served)) return;
     }
     const back = random() < mood.back;
+    if (this.rideMetro(home, dest)) return;
     if (pool === grp.work && this.services?.depots.size && this.rideBus(home, dest, back)) return;
     if (this.launch('car', back ? dest : home, back ? home : dest, false)) this.civilians++;
   }
 
   // ---- Transit, calls and deliveries -------------------------------------------
+
+  // Under the streets between two working stations, one near each end. No draw, no route and
+  // nothing to see but a car that isn't there. The trip still counts until it would have arrived.
+  rideMetro(home, dest) {
+    const stations = this.services?.metros;
+    if (!stations || stations.length < 2) return false;
+    const near = b => stations.filter(s => s.stops.has(b) && this.town.sim.operations.get(s.building.id)?.served);
+    const from = near(home), to = from.length ? near(dest) : [];
+    if (!to.length || from.length === 1 && to.length === 1 && from[0] === to[0]) return false;
+    this.riders++;
+    this.underground.push(METRO_RIDE);
+    return true;
+  }
+
+  updateMetro(dt) {
+    const rides = this.underground;
+    let n = 0;
+    for (let i = 0; i < rides.length; i++) {
+      rides[i] -= dt;
+      if (rides[i] > 0) rides[n++] = rides[i];
+    }
+    this.riders -= rides.length - n;
+    rides.length = n;
+  }
 
   working(b) {
     return b && hasStaff(b, networkOf(this.town.sim.figures, b)?.fill ?? 0);
@@ -768,7 +798,7 @@ export class Cars {
       if (b.type === BT.FREIGHT_YARD) this.sendFreight(b);
       else if (op?.served && op.partnerId) {
         const target = world.buildings.get(op.partnerId);
-        if (b.type === BT.CLINIC) this.sendAmbulance(b, target);
+        if (b.type === BT.CLINIC || b.type === BT.HOSPITAL) this.sendAmbulance(b, target);
         else this.sendDelivery(b, target);
       }
     }
@@ -1139,8 +1169,10 @@ export class Cars {
   update(dt) {
     const world = this.town.world;
     if (this.cellN !== world.n) this.clear();
-    if (this.version !== world.version) {
+    // Trains start and stop with the stations' staff, not only when the map changes.
+    if (this.version !== world.version || this.trains !== this.town.sim.trains) {
       this.version = world.version;
+      this.trains = this.town.sim.trains;
       this.validate();
     }
     if (dt <= 0) return;
@@ -1149,6 +1181,7 @@ export class Cars {
       if (!this.step(this.list[i], dt, traffic)) this.removeAt(i);
     }
     this.spawnFans();
+    if (this.underground.length) this.updateMetro(dt);
     this.spawnCivilians(dt);
     this.spawnPatrols(dt);
     this.spawnServices(dt);

@@ -22,6 +22,9 @@ export interface StreetState {
   blocks: District[];
 }
 
+// Artists take over plain old buildings. They can't afford the shore or a doorman.
+const LOFTS = new Set<number>([BT.HOUSE, BT.APARTMENT, BT.TOWER]);
+
 export function newStreet(): StreetState { return { riot: false, blocks: [] }; }
 
 // An edit can temporarily remove a site. Undo restores its ID, but a saved city has
@@ -191,7 +194,7 @@ export function planStreet(town: Town, close: ClosingMonth) {
     if (now >= quietUntil) {
       for (let i = 0; i < homes.length; i++) {
         const home = homes[i], resident = block.homes[i];
-        if (adopted.has(home.id) || now - resident.since < wait.lofts) continue;
+        if (adopted.has(home.id) || !LOFTS.has(home.type) || now - resident.since < wait.lofts) continue;
         adopted.add(home.id);
         block.homes[i] = { ...resident, moved: now };
         if (!block.firstLoft) {

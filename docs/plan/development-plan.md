@@ -144,7 +144,7 @@ The foundation is in place. Preserve these guarantees as the game grows.
 - **Separate gameplay decision:** make nearby retail consistent. Happiness currently includes offices and idle retail; House growth requires a working Shop or Mall. The proposed resolution counts working Shops and Malls for both, offices for jobs only. Applying the road, staffing and no-fire test to Town Hall, Stadium and factory smoke as well, excepting parks, trees and water, still needs agreement. Do not adopt it as part of a display change.
 
 ### 3.10 Industry (shortlist approved for in-game play)
-The nine local roles are Factory, Machine Shop, Wrecking Yard, Cannery, Fireworks Plant, Cement Works, Freight Yard, Shipyard and Optics Plant. Operating income follows the crew and site. The optional Cannery pairs with one nearby working Crop or Livestock Farm on the same roads. Cement benefits from a rise, freight from an exit, and shipbuilding requires open water. No mandatory chains, rival town or replacement of earlier choices with strictly better ones. Variants, returns, prices, unlocks and timing need play.
+The nine local roles are Factory, Machine Shop, Wrecking Yard, Cannery, Fireworks Plant, Cement Works, Freight Yard, Shipyard and Optics Plant. Operating income follows the crew and site. The optional Cannery pairs with one nearby working Crop or Livestock Farm, Orchard, Fish Farm or Greenhouse on the same roads. Cement benefits from a rise, freight from an exit, and shipbuilding requires open water. No mandatory chains, rival town or replacement of earlier choices with strictly better ones. Variants, returns, prices, unlocks and timing need play.
 
 ### 3.11 Services (direction approved)
 Use recognizable institutions whose placement matters. No buildable Supper Hall, generic bonus for every service or separate comparison demo. One Services button has Safety & Care, Transit, Parks & Recreation, Culture & Shows, Civic & Learning and Public Art. Local choices include:
@@ -153,7 +153,7 @@ Use recognizable institutions whose placement matters. No buildable Supper Hall,
 2. Neighborhood Clinic, Public Pool and Bus Depot.
 3. Art School, City Museum, Amphitheater, Farmers Market, Public Library and Elementary School.
 
-These are playable candidates, not final rates or a locked roster. Market occupancy effects, changes to House requirements and education tax effects are not approved by this list. The Clinic, Library, School, Art School and Bus Depot still need an effect of their own that residents would notice.
+These are playable candidates, not final rates or a locked roster. Market occupancy effects, changes to House requirements and education tax effects are not approved by this list. The Clinic, Library, School, Art School and Bus Depot still need an effect of their own that residents would notice. Since December 23, 2026 the Art School earns Culture, and some of the homes in 3.15 wait for the other four.
 
 ### 3.12 How the town reacts (visual selections, not live)
 Factory Row is playable locally. Rob asked for smaller billows and independent delays, not an automatic pair of instant reactions. Get his reaction at ordinary zoom before extending the other four families. Riots and odd events are separate.
@@ -176,6 +176,24 @@ Channel 3 is hard right, Channel 6 hard left. Each headline makes a clear, plaus
 
 ### 3.14 Town score (separate design question)
 Explore population, happiness, Culture and cash as board-game-style inputs. No formula is approved. Happiness already affects population, occupied lofts can keep earning Culture, and Sandbox has unlimited funds. Keep titles and descriptive well-being separate. The earlier leaderboard request is deferred, not canceled.
+
+### 3.15 City catalog (requested and approved for publication December 23, 2026)
+Rob asked for more content in every category but Industry, "research-backed" and better than what was there, with progression, unlocks and balance in mind. The 29 buildings follow a few rules worth keeping for the next ones:
+
+- **One rule each, about what's around it, that can be read off the map** and that the preview states before you build. Rivals share customers, so a second one belongs somewhere else.
+- **A reason to unlock it.** The late titles have the grandest buildings: a Commuter High-Rise and a University at City, and a Penthouse Tower, Corporate Headquarters and Opera House at Metropolis.
+- **Real, recognizable places with fictional names,** at most 4x4. No chores, no hidden odds and no second version of something the game already has.
+- **Sight gags react to what the player built nearby** and are never explained. No words, letters or numbers on signs.
+- **A checked fact in the Encyclopedia** about why the place works as it does.
+
+| Menu | New |
+|---|---|
+| Homes | Storefront Apartments, Courtyard Apartments, Retirement Village, Waterfront Homes, Commuter High-Rise, Penthouse Tower |
+| Agriculture | Orchard, Bee Yard, Fish Farm, Vineyard, Corn Maze, Greenhouse. They earn a little money and need nothing from the player |
+| Commerce | Gas Station, Diner, Supermarket, Movie Theater, Nightclub, Hotel, Broadcast Center, Corporate Headquarters |
+| Services | General Hospital, Coach Station, Metro Station, Boardwalk, Observatory, Opera House, University, Wind Sculpture, Field of Light |
+
+Considered and left out: buildings that need a movement or placement system of their own (Regional Airfield, Fireboat Station, Footbridge) and near-doubles (Aquarium, Symphony Hall, Department Store). Laundromat, Day Care, Bookstore and Motel are good small ideas for a later round.
 
 ## Order and checkpoints
 

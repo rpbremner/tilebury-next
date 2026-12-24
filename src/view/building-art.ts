@@ -13,6 +13,7 @@ export interface BuildingArt {
   seed(look: number): number;
   paint(p: Painter, look: number): void;
   geometry: ReturnType<typeof buildingGeometry>;
+  next?(look: number): number;  // the look after this one in its loop, or 0 if it holds still
 }
 
 export function buildingSeed(look: number): number {

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Town, type Building, type TownEvent } from '../../src/core/town.ts';
 import { BUILDINGS } from '../../src/core/catalog.ts';
-import type { SavedTown } from '../../src/core/saves.ts';
+import { checkSave, SAVE_VERSION, type SavedTown } from '../../src/core/saves.ts';
 import { headline, NEWS_LIMIT } from '../../src/core/news.ts';
 import { b64ToBytes, bytesToB64 } from '../../src/core/util.js';
 import { assertRules, budgetTown, buildTown, findSite, Ledger, run, use } from './lib/towns.ts';
@@ -42,10 +42,15 @@ const plain = (save: SavedTown): SavedTown => JSON.parse(JSON.stringify(save));
 test('a city saved before prices and taxes changed still opens whole, and stays in the black', () => {
   const save: SavedTown = JSON.parse(readFileSync(new URL('./fixtures/alder-bend-v7.json', import.meta.url), 'utf8'));
   assert.ok(save.news.items.some(i => i.kind === 'match' && i.receipts > 0));
+  // No home held more than 360 people in those days. Bigger ones since don't excuse a damaged file.
+  const damaged = structuredClone(save), month = damaged.cityHistory!.months.at(-1)! as { cap: number; homes: number };
+  month.cap = month.homes * 361;
+  assert.throws(() => checkSave(damaged), { kind: 'damaged' });
+  assert.throws(() => checkSave({ ...save, pumps: [] }), { kind: 'damaged' });
   const town = new Town({ settings: { fires: false, dayNight: true } }), ledger = new Ledger(town);
   ledger.expected = save.funds;
   town.fromSave(save);
-  assert.deepEqual(plain(town.toSave()), save);
+  assert.deepEqual(plain(town.toSave()), { ...save, v: SAVE_VERSION });
   run(town, ledger, 0.5, 1, () => ledger.months.length === 12);
   assert.ok(ledger.months.every(m => m.net > 0));
 });

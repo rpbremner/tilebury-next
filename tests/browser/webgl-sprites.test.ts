@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { setTimeout } from 'node:timers/promises';
 import { installProfiler } from '../../bench/profile-page.ts';
 import { BT, HEIGHT_STEP, LAND_Z, SIM_STEP, TICKS_PER_MONTH } from '../../src/core/config.js';
 import { LIGHT_DARK, LIGHT_LIT, buildingLook, vehicleLook, viewKey } from '../../src/core/look.ts';
@@ -8,6 +9,7 @@ import type { BuildingAppearance } from '../../src/view/appearance.ts';
 import type { BuildingTreatment } from '../../src/view/building-art.ts';
 import type { FrameList } from '../../src/view/frame.ts';
 import type { Renderer } from '../../src/view/render.js';
+import { IMAGES_PER_FRAME } from '../../src/view/sprite-atlas.ts';
 import { marketStreet } from '../fast/lib/towns.ts';
 import { launch, openGame, SAVE_KEY } from './lib/browser.ts';
 import { PICTURE_TOLERANCE } from './lib/characterize.ts';
@@ -50,10 +52,15 @@ test('Canvas skips context creation when requested and draws if WebGL2 is unavai
   }
 });
 
-// Count actual GPU submissions so two Canvas frames can't pass the comparison.
+// Count actual GPU submissions so two Canvas frames can't pass the comparison. The page's clock is
+// paused, but a frame's budget for painting pictures is mostly time (sprite-atlas.ts). A test that
+// depends on it gives each picture some milliseconds.
 function monitorGL(): void {
-  const stats = { calls: 0, instances: 0, uploads: 0, tiles: 0, software: false, checkDraw: true };
+  const stats = { calls: 0, instances: 0, uploads: 0, tiles: 0, software: false, checkDraw: true, ms: 0 };
   (window as any).__gl = stats;
+  const now = performance.now.bind(performance);
+  let painting = 0;
+  performance.now = () => now() + painting;
   const proto = WebGL2RenderingContext.prototype, draw = proto.drawArraysInstanced;
   let identified = false;
   proto.drawArraysInstanced = function (mode, first, count, n) {
@@ -69,7 +76,7 @@ function monitorGL(): void {
     if (error) throw new Error(`WebGL error ${error}`);
   };
   proto.texSubImage3D = new Proxy(proto.texSubImage3D, {
-    apply(send, gl, args) { stats.uploads++; return Reflect.apply(send, gl, args); },
+    apply(send, gl, args) { stats.uploads++; painting += stats.ms; return Reflect.apply(send, gl, args); },
   });
   proto.texSubImage2D = new Proxy(proto.texSubImage2D, {
     apply(send, gl, args) { stats.tiles++; return Reflect.apply(send, gl, args); },
@@ -287,7 +294,7 @@ test('the default WebGL2 draw matches Canvas on the same frames, including dusk 
     for (const v of views) {
       assert.equal(v.calls, 1, v.name);
       assert.ok(v.instances > 1, v.name);
-      assert.ok(v.peakUploads <= 8, `${v.name}: exceeded the per-frame upload budget`);
+      assert.ok(v.peakUploads <= IMAGES_PER_FRAME, `${v.name}: exceeded the per-frame upload budget`);
       assert.equal(v.uploads, 0, `${v.name}: static sprites uploaded twice`);
       assert.equal(v.tiles, 0, `${v.name}: unchanged ground re-uploaded`);
       assert.ok(matches(v), JSON.stringify(v));
@@ -342,6 +349,15 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
         r.centerOn(x + 17, y + 13);
         const turn = frame();
         settle();
+        // Pictures that take 5 ms each get their usual few milliseconds between them, no more.
+        stats.ms = 5;
+        r.rot = 3;
+        r.centerOn(x + 3, y + 3);
+        const slow = frame();
+        stats.ms = 0;
+        r.rot = 1;
+        r.centerOn(x + 17, y + 13);
+        settle();
         r.setZoomNow(39);
         const zoom = frame();
         r.setZoomNow(27.75);
@@ -367,7 +383,7 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
           frame();
         }
         frame();
-        return { retained, turn, zoom, back, swappedBack, wheel, destination,
+        return { retained, turn, slow, zoom, back, swappedBack, wheel, destination,
           pinch: [...sizes], final: r.zoom };
       };
     });
@@ -377,8 +393,9 @@ test('an idle view keeps its paint cache and batches a turn and a zoom reversal'
     assert.ok(result.retained, 'active cache survived the idle interval');
     for (const f of [result.turn, result.zoom, result.back, result.swappedBack]) {
       assert.equal(f.draws, 1, JSON.stringify(result));
-      assert.ok(f.paints <= 8, JSON.stringify(result));
+      assert.ok(f.paints <= IMAGES_PER_FRAME, JSON.stringify(result));
     }
+    assert.ok(result.slow.uploads > 0 && result.slow.uploads <= 4, `a slow picture holds up one frame, not a hundred: ${JSON.stringify(result.slow)}`);
     assert.ok(result.zoom.uploads > 0, 'warming a different size');
     assert.equal(result.back.uploads, 0, 'zoom reversal reused the ready array');
     assert.equal(result.swappedBack.uploads, 0, 'returning after the swap reused the spare array');
@@ -591,7 +608,8 @@ test('frame diagnostics distinguish upload queues, first use and GPU completion 
         assert.ok('textures' in after && after.textures.active && after.textures.spare);
         assert.equal(after.textures.active.bucket, uploads[0].sprite?.bucket);
         assert.equal(allocations[0].reservedBytes, after.textures.active.reservedBytes);
-        assert.equal(after.textures.active.reservedBytes + after.textures.spare.reservedBytes, after.atlasReservedMiB * 1048576);
+        const reserved = after.textures.active.reservedBytes + after.textures.spare.reservedBytes;
+        assert.equal(+(reserved / 1048576).toFixed(1), after.atlasReservedMiB);
 
         await page.evaluate(() => { (window as GameWindow).tilebury.nightFactor = () => 0.5; });
         await profiler.evaluate(p => p.startHitch('rotate-default'));
@@ -642,6 +660,7 @@ test('dusk and placement reuse checked ground storage without synchronizing afte
       r.setZoomNow(29);
       r.centerOn(x + 8, y + 5);
       g.nightFactor = () => 0;
+      stats.ms = 0.4; // Paint as many pictures ahead as a frame has time for, not all of them at once.
       for (let i = 0; i < 48; i++) r.render(0);
       // Don't let the monitor drain the GPU queue between frames. Check
       // for outstanding errors once, after the last edit, instead.
@@ -675,6 +694,7 @@ test('dusk and placement reuse checked ground storage without synchronizing afte
     assert.ok(day.tiles > 0 && day.draws === 1 && !day.lateChecks, JSON.stringify(day));
     let uploads = 0;
     for (let i = 0; i < 20; i++) {
+      await setTimeout(16); // A real frame's wait. Without it, the page outruns the GPU.
       const frame = await run.evaluate(render => render('dusk'));
       assert.equal(frame.draws, 1, 'dusk must not fall back to Canvas');
       assert.equal(frame.lateChecks, 0, JSON.stringify(frame));

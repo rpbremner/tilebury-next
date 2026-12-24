@@ -3,6 +3,7 @@ import { TERRAIN } from './config.js';
 import { POINTS } from './effects.ts';
 import { stampCover, stampInfluence, type Sim } from './sim.js';
 import type { Building, Plan, Town } from './town.ts';
+import { allure } from './visits.ts';
 import type { World } from './world.js';
 
 // All tiles of a large home show the same exposure as its inspector. Leave water
@@ -63,7 +64,7 @@ export function placementImpact(town: Town, plan: Plan): PlacementImpact | null 
   };
   if (!effect || !sim.maps) return impact;
   const { side, margin, values } = sourceStamp(plan.type);
-  const x0 = x - margin, y0 = y - margin, points = Math.abs(POINTS[effect]);
+  const x0 = x - margin, y0 = y - margin, points = Math.abs(POINTS[effect]), share = station ? 1 : allure(world, plan.type, x, y);
   const current = sim.maps[effect];
   for (let ty = Math.max(0, y0); ty < Math.min(world.n, y0 + side); ty++) {
     for (let tx = Math.max(0, x0); tx < Math.min(world.n, x0 + side); tx++) {
@@ -73,7 +74,7 @@ export function placementImpact(town: Town, plan: Plan): PlacementImpact | null 
       if (sim.centre(b) !== tile) continue;
       const target = BUILDINGS[b.type];
       if (!station && target.kind !== 'res' || effect === 'fire' && !target.fireRisk) continue;
-      const add = values[(ty - y0) * side + tx - x0], before = Math.min(1, current[tile]);
+      const add = share * values[(ty - y0) * side + tx - x0], before = Math.min(1, current[tile]);
       const after = station ? Math.max(before, add) : Math.min(1, before + add);
       if (after <= before) continue;
       if (station) impact.buildings++;

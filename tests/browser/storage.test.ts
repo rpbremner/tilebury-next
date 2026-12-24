@@ -4,6 +4,7 @@
 // before version 2 is set aside, and the original game's keys are left alone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { type Page } from 'playwright';
 import { serveGame } from './lib/server.ts';
 import { launch, openGame, SAVE_KEY } from './lib/browser.ts';
@@ -104,6 +105,27 @@ test('a save the game cannot open is kept until the player starts a new city', a
       assert.notEqual(saved.before, 'Saved while paused');
       await page.clock.runFor(1_000);
       assert.equal(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).name, SAVE_KEY), 'Saved while paused');
+      assert.deepEqual(errors, []);
+      await context.close();
+    });
+    await t.test('a city from before the new buildings is told once how its bill has changed', async () => {
+      const context = await browser.newContext();
+      const old = await readFile(new URL('../fast/fixtures/alder-bend-v7.json', import.meta.url), 'utf8');
+      await context.addInitScript(([key, save]) => { if (!localStorage.getItem(key)) localStorage.setItem(key, save); }, [SAVE_KEY, old]);
+      const { page, errors } = await openGame(context, site.url, 3003);
+      const dialog = await page.evaluate(() => {
+        const g = (window as any).tilebury, el = document.getElementById('dialog') as HTMLElement;
+        return { kind: el.dataset.kind, open: g.modalOpen, text: el.innerText, net: g.town.sim.figures.income - g.town.sim.figures.upkeep };
+      });
+      assert.deepEqual([dialog.kind, dialog.open], ['returning', true]);
+      assert.match(dialog.text, /There are 29 new buildings/);
+      assert.ok(dialog.net > 0 && dialog.text.includes(`now makes $${dialog.net.toLocaleString('en-US')} a month`), dialog.text);
+      await click(page, '#dialog [data-act="close"]');
+      await click(page, '#menu .menu-item', 'Save now');
+      assert.equal(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!).v, SAVE_KEY), SAVE_VERSION);
+      await page.reload();
+      await page.waitForFunction(() => (window as any).tilebury?.ui);
+      assert.equal(await page.evaluate(() => (window as any).tilebury.modalOpen ?? false), false);
       assert.deepEqual(errors, []);
       await context.close();
     });

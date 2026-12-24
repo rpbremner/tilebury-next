@@ -1,6 +1,7 @@
 import { BT, BUILDINGS } from './catalog.ts';
 import { TICKS_PER_MONTH } from './config.js';
 import { hasStaff } from './economy.ts';
+import { carFree } from './homes.ts';
 import type { QuoteSites } from './operations.ts';
 import type { ClosingMonth } from './scheduler.ts';
 import { serviceLayout, type Access } from './service-access.ts';
@@ -113,7 +114,7 @@ function book(site: Access, kickoff: number, reserved: Map<number, number>): Fix
   for (let round = 0; tickets.length < MAX_FANS; round++) {
     const before = tickets.length;
     for (const [home, steps] of site.stops) {
-      if (!steps || home.fire || BUILDINGS[home.type].kind !== 'res' || home.occ <= round * 6) continue;
+      if (!steps || home.fire || BUILDINGS[home.type].kind !== 'res' || carFree(home.type) || home.occ <= round * 6) continue;
       const taken = reserved.get(home.id) ?? 0;
       if (taken >= home.occ) continue;
       tickets.push(home.id);

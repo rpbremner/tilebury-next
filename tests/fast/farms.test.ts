@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BT, BUILDINGS, SIM_STEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TICKS_PER_MONTH } from '../../src/core/config.js';
+import { BT, BUILDINGS, isPlot } from '../../src/core/catalog.ts';
+import { SIM_STEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TICKS_PER_MONTH } from '../../src/core/config.js';
 import { farmCapacity, farmFood, networkOf } from '../../src/core/economy.ts';
 import { farmGrowth, farmProgress, farmTradeStatus, planFarms } from '../../src/core/farms.ts';
 import { buildingLook, lookStage } from '../../src/core/look.ts';
@@ -70,7 +71,7 @@ test('livestock grow into sheep after 4 and 8 working closes and trade for one S
 
 test('late-month placement never sprouts on the immediate close; only working months count across all sizes', () => {
   for (const def of Object.values(BUILDINGS)) {
-    if (def.kind !== 'farm' || !def.group) continue;
+    if (def.kind !== 'farm' || !def.group || !isPlot(def)) continue;
     const town = new Town({ settings: { fires: false, dayNight: false } });
     town.newCity({ ...city, mode: 'sandbox' });
     const ledger = new Ledger(town), x = 21, y = 21; // Herd stays mixed on this plot.
@@ -82,7 +83,7 @@ test('late-month placement never sprouts on the immediate close; only working mo
     assert.ok(use(town, def.key, x, y));
     const b = town.world.buildingAt(x, y);
     assert.equal(b.size, def.size);
-    const full = { 2: 80, 3: 180, 4: 320 }[def.size];
+    const full = 20 * def.size * def.size;
     assert.equal(farmCapacity(def), full);
     const check = (stage: number, grown: number, food: number) => {
       const f = town.sim.figures;

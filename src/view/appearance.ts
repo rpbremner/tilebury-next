@@ -9,7 +9,8 @@ import { ordinaryArt, treatedArt, withArt, type BuildingArt, type BuildingTreatm
 import { StadiumDriver, type StadiumHost } from './arena/stadium.ts';
 import { DistrictDriver } from './districts/driver.ts';
 import { FLOOR, FLOOR_LOOK, groveFor, ownsWoodsLook, woodsArt } from './districts/groves.ts';
-import { districtBuildingArt, frontFacing, STAGE, type DistrictKey } from './districts/index.ts';
+import { DISTRICT_ART, districtBuildingArt, frontFacing, STAGE, type DistrictKey } from './districts/index.ts';
+import { sceneOf } from './districts/scenes.ts';
 import { catalogArt, type FarmDriver, type ViewRange } from './farms/farm-driver.ts';
 import { farmBuildingArt, ownsLook } from './farms/farm-sprites.ts';
 import { growth, type FrameList } from './frame.ts';
@@ -36,9 +37,10 @@ interface Host {
   readonly farms: FarmDriver;
   // The town's simulation: each district site's operation (src/core/operations.ts) and the job
   // markets that staff it. Previews without one show every district site open.
-  readonly sim?: { readonly operations?: ReadonlyMap<number, SiteOperation>; readonly figures?: TownFigures };
-  // The town, for a Stadium's fixtures (arena/stadium.ts). Without one a Stadium stands idle.
-  readonly town?: StadiumHost['town'];
+  readonly sim?: { readonly operations?: ReadonlyMap<number, SiteOperation>; readonly figures?: TownFigures;
+    readonly maps?: { readonly poll: Float32Array; readonly traffic: Float32Array } | null };
+  // The town, for a Stadium's fixtures (arena/stadium.ts) and the time of day. Without one a Stadium stands idle.
+  readonly town?: StadiumHost['town'] & { readonly timeOfDay: number; readonly settings: { readonly dayNight: boolean } };
   nightFactor?(): number;
 }
 
@@ -64,7 +66,7 @@ export class BuildingAppearance {
     this.operated = new DistrictDriver(game, {
       keyOf: type => DISTRICT_KEY.get(type),
       look: (b, key) => {
-        const look = this.districtLook(key, b.x, b.y, b.variant);
+        const look = this.districtLook(key, b, b);
         return key === 'woodland_park' && this.woodedLot(b) ? look + FLOOR_LOOK : look;
       },
       grove: (b, base, prior) => {
@@ -136,9 +138,20 @@ export class BuildingAppearance {
     for (const b of world.buildings.values()) this.operated.site(b);
   }
 
-  private districtLook(key: DistrictKey, x: number, y: number, variant: number): number {
-    const side = this.game.world.districtFront(DISTRICT_TYPES[key], x, y);
-    return districtArt.look(key, variant, STAGE.OPEN, side < 0 ? 0 : frontFacing(side));
+  private districtLook(key: DistrictKey, b: Pick<Building, 'x' | 'y' | 'variant'>, site?: Building): number {
+    const side = this.game.world.districtFront(DISTRICT_TYPES[key], b.x, b.y), facing = side < 0 ? 0 : frontFacing(side);
+    return districtArt.look(key, b.variant, STAGE.OPEN, facing, site ? this.scene(key, site, facing) : 0);
+  }
+
+  // What the town built around a building. Previews without a simulation show it on its own.
+  private scene(key: DistrictKey, b: Building, facing: number): number {
+    const { sim, world } = this.game, maps = sim?.maps;
+    if (!maps || DISTRICT_ART[key].scenes === 1) return 0;
+    const middle = (b.y + (b.size >> 1)) * world.n + b.x + (b.size >> 1);
+    return sceneOf(key, {
+      world, pop: sim.figures?.pop ?? 0, smoke: () => maps.poll[middle] ?? 0,
+      traffic: () => ((b as { roads?: number[] }).roads ?? []).reduce((most, r) => Math.max(most, maps.traffic[r] ?? 0), 0),
+    }, b, facing);
   }
 
   // A Park keeps the wild trees on its lot (world.js addBuilding). Its lawn and paths go round
@@ -198,7 +211,7 @@ export class BuildingAppearance {
     if (p.look && type === p.type && x === p.x && y === p.y && variant === p.variant) return p.look;
     p.type = type; p.x = x; p.y = y; p.variant = variant;
     const base = buildingLook(p), key = DISTRICT_KEY.get(type);
-    p.look = key ? this.districtLook(key, x, y, variant) : type === BT.PARK && this.wooded(x, y) ? base + WOODED : base;
+    p.look = key ? this.districtLook(key, p) : type === BT.PARK && this.wooded(x, y) ? base + WOODED : base;
     return p.look;
   }
 

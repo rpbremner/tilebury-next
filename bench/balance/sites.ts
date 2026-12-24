@@ -1,5 +1,6 @@
 import { BT, BUILDINGS, type BuildingDef } from '../../src/core/catalog.ts';
 import type { Drag } from '../../src/core/town.ts';
+import { ON_SHORE } from '../../src/core/world.js';
 
 // Old catalog recordings include Sheep purchases. Keep their names, not their tools.
 export const PROJECT_TYPES = Object.values(BT).map((id): BuildingDef => BUILDINGS[id])
@@ -56,7 +57,8 @@ export function projectsAt(x: number, y: number, site: Site): Project[] {
   if (site === 'catalog') {
     for (const def of BUILDABLE) {
       const offset = Math.floor((4 - def.size) / 2);
-      add(def.key, drag(def.key, offset, 0));
+      // The parcel's water is along its far side.
+      add(def.key, drag(def.key, offset, ON_SHORE.has(BT[def.key.toUpperCase() as keyof typeof BT]) ? 4 - def.size : 0));
     }
     return projects;
   }

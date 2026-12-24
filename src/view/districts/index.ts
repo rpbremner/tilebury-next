@@ -35,7 +35,7 @@
    and district buildings beside an ordinary town through the real Scene, SpriteCache and
    CanvasBackend (buildDistrictTown, drawDistrictTown). Its DistrictAppearance shows the one
    change stockArt needs: district looks go to districtBuildingArt. */
-import { LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, lookFamily, lookStage, lookType, lookVariant, makeLook } from '../../core/look.ts';
+import { LIGHT_DAY, LIGHT_LIT, LOOK_BUILDING, lookFamily, lookLevel, lookStage, lookType, lookVariant, makeLook } from '../../core/look.ts';
 import { rotX, rotY } from '../../core/util.js';
 import type { BuildingArt } from '../building-art.ts';
 import { buildingGeometry } from '../building-geometry.ts';
@@ -50,6 +50,18 @@ import { FOUNTAIN, MONUMENT, SCULPTURE_GARDEN, STREET_SCULPTURE } from './public
 import { BUS_DEPOT, CLINIC, LIBRARY, SCHOOL } from './services-civic.ts';
 import { AMPHITHEATER, ART_SCHOOL, CITY_MUSEUM, FARMERS_MARKET } from './services-culture.ts';
 import { SHIPYARD } from './shipyard.ts';
+import { DINER } from './diner.ts';
+import { GAS_STATION, MOVIE_THEATER, NIGHTCLUB, SUPERMARKET } from './commerce.ts';
+import { BROADCAST_CENTER, HEADQUARTERS, HOTEL } from './commerce-large.ts';
+import { APIARY, FISH_FARM, GREENHOUSE, ORCHARD } from './farmland.ts';
+import { CORN_MAZE, VINEYARD } from './farmland-large.ts';
+import { COURTYARD, RETIREMENT, STOREFRONT, WATERFRONT } from './homes.ts';
+import { COMMUTER_TOWER } from './homes-commuter.ts';
+import { PENTHOUSE } from './homes-penthouse.ts';
+import { LIGHT_FIELD, WIND_SCULPTURE } from './public-art-new.ts';
+import { UNIVERSITY } from './services-campus.ts';
+import { BOARDWALK, OBSERVATORY, OPERA_HOUSE } from './services-leisure.ts';
+import { COACH_STATION, HOSPITAL, METRO_STATION } from './services-travel.ts';
 
 export { STAGE, defineDistrict, type DistrictArt, type DistrictFamily, type DistrictKey, type DistrictPaintOptions,
   type DistrictPlume, type ModelLike, type Stage } from './art.ts';
@@ -60,6 +72,10 @@ const ARTS: readonly DistrictArt[] = [
   TOWN_PLAZA, SPORTS_FIELD, WOODLAND_PARK, CLINIC, PUBLIC_POOL, BUS_DEPOT, ART_SCHOOL, CITY_MUSEUM,
   AMPHITHEATER, FARMERS_MARKET, LIBRARY, SCHOOL,
   STREET_SCULPTURE, SCULPTURE_GARDEN, MONUMENT, FOUNTAIN,
+  STOREFRONT, COURTYARD, RETIREMENT, WATERFRONT, COMMUTER_TOWER, PENTHOUSE,
+  ORCHARD, APIARY, FISH_FARM, VINEYARD, CORN_MAZE, GREENHOUSE,
+  GAS_STATION, DINER, SUPERMARKET, MOVIE_THEATER, NIGHTCLUB, HOTEL, BROADCAST_CENTER, HEADQUARTERS,
+  COACH_STATION, METRO_STATION, HOSPITAL, BOARDWALK, OBSERVATORY, OPERA_HOUSE, UNIVERSITY, WIND_SCULPTURE, LIGHT_FIELD,
 ];
 
 export const DISTRICT_ART = Object.freeze(Object.fromEntries(ARTS.map((a) => [a.key, a]))) as Readonly<Record<DistrictKey, DistrictArt>>;
@@ -75,10 +91,10 @@ function artOf(key: DistrictKey): DistrictArt {
 // 2 south, 3 west (houseFacingToward in houses/house-sprites.ts).
 export function frontFacing(side: number): number { return (side + 2) & 3; }
 
-// A building look for district art under the catalog's type id `type`.
-export function districtLook(type: number, key: DistrictKey, variant = 0, stage: number = STAGE.OPEN, facing = 0): number {
+// A building look for district art under the catalog's type id `type`, in one of its scenes.
+export function districtLook(type: number, key: DistrictKey, variant = 0, stage: number = STAGE.OPEN, facing = 0, scene = 0): number {
   const art = artOf(key), v = ((Math.trunc(variant) % art.variants) + art.variants) % art.variants;
-  return makeLook(LOOK_BUILDING, type, v, art.size, 1, stage & 3, facing & 3);
+  return makeLook(LOOK_BUILDING, type, v + art.variants * (scene < art.scenes ? scene : 0), art.size, 1, stage & 3, facing & 3);
 }
 
 // The plumes of a placed building, as offsets from its origin tile corner (b.x, b.y) for its
@@ -91,7 +107,7 @@ export function districtPlumes(key: DistrictKey, facing = 0): { x: number; y: nu
 export interface DistrictBuildingArt extends BuildingArt {
   owns(look: number): boolean;
   keyOf(look: number): DistrictKey | undefined;
-  look(key: DistrictKey, variant?: number, stage?: number, facing?: number): number;
+  look(key: DistrictKey, variant?: number, stage?: number, facing?: number, scene?: number): number;
 }
 
 // G5.3 BuildingArt for district looks, given the catalog's type id for each key it should own.
@@ -113,25 +129,31 @@ export function districtBuildingArt(types: Readonly<Partial<Record<DistrictKey, 
   };
   return {
     height: (look) => of(look).height,
-    seed: (look) => lookType(look) * 97 + lookVariant(look),
-    paint: (p, look) => of(look).paint(p, lookVariant(look), { stage: lookStage(look) }),
+    // The same windows stay lit through a loop, and whatever is nearby.
+    seed: (look) => lookType(look) * 97 + lookVariant(look) % of(look).variants,
+    paint: (p, look) => of(look).paint(p, lookVariant(look), { stage: lookStage(look), frame: lookLevel(look) - 1 }),
     geometry: buildingGeometry((look) => of(look).massing(lookVariant(look), lookStage(look))),
     owns: (look) => lookFamily(look) === LOOK_BUILDING && byType.has(lookType(look)),
     keyOf: (look) => (lookFamily(look) === LOOK_BUILDING ? byType.get(lookType(look))?.key : undefined),
-    look(key, variant = 0, stage = 0, facing = 0) {
+    next: (look) => {
+      const { frames } = of(look), frame = lookLevel(look) - 1;
+      return frames === 1 || lookStage(look) === STAGE.CLOSED ? 0 : (look & ~(3 << 4)) | ((frame + 1) % frames) << 4;
+    },
+    look(key, variant = 0, stage = 0, facing = 0, scene = 0) {
       const type = typeOf.get(key);
       if (type === undefined) throw new RangeError(`no type id for ${key}`);
-      return districtLook(type, key, variant, stage, facing);
+      return districtLook(type, key, variant, stage, facing, scene);
     },
   };
 }
 
-export interface DistrictPictureOptions { view?: number; variant?: number; stage?: number; light?: number }
+export interface DistrictPictureOptions { view?: number; variant?: number; stage?: number; light?: number; frame?: number; scene?: number }
 
 // A painted sprite of the art at bucket B (as sprite-cache.ts paints), without a type id.
 export function districtSprite(key: DistrictKey, B: number, o: DistrictPictureOptions = {}): ReturnType<typeof renderSprite> {
   const art = artOf(key), light = o.light ?? LIGHT_DAY, variant = o.variant ?? 0;
-  return renderSprite(B, art.size, art.height, (p) => art.paint(p, variant, { stage: o.stage ?? STAGE.OPEN }),
+  return renderSprite(B, art.size, art.height,
+    (p) => art.paint(p, variant + art.variants * (o.scene ?? 0), { stage: o.stage ?? STAGE.OPEN, frame: o.frame ?? 0 }),
     light !== LIGHT_DAY, light === LIGHT_LIT, DISTRICT_KEYS.indexOf(key) * 97 + variant, (o.view ?? 0) & 3);
 }
 

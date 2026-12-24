@@ -26,6 +26,7 @@ import { planHouses, type HouseState } from './houses.ts';
 import { newStreet, planStreet, saveStreet, updateRiot, type StreetState } from './street.ts';
 import { observeCity } from './city-history.ts';
 import { applyEdit, recordEdit, type Edit } from './undo.ts';
+import { planCulture } from './visits.ts';
 
 // A building record, as world.js keeps it. The simulation adds its road access and road network.
 export interface Building {
@@ -195,6 +196,7 @@ export class Town {
       };
     });
     this.schedule.every(1, close => planStreet(this, close));
+    this.schedule.every(1, close => planCulture(this, close));
     this.schedule.every(1, close => planMatches(this, close));
     this.schedule.every(6, close => {
       if (this.sim.hasSpaceCenter) return planLaunches(close);
@@ -294,6 +296,12 @@ export class Town {
       if (days.length) saved.matches = days;
     }
     if (this.squirrels && this.settings.oddEvents !== false) saved.squirrels = structuredClone(this.squirrels);
+    // One that has just been knocked down or burned is still in the list until the next tick.
+    const pumps = [...this.sim.pumps].filter(([id]) => this.world.buildings.get(id)?.type === BT.GAS_STATION);
+    if (pumps.length) {
+      saved.pumps = pumps;
+      if (this.sim.emptiedLately) saved.emptied = this.sim.emptied;
+    }
     if (this.history.hasRecords) saved.cityHistory = this.history.snapshot();
     return saved;
   }
@@ -326,6 +334,7 @@ export class Town {
     this.fires.restore(saved.fires);
     // Fires go out before the maps are built, so that a station that was burning covers its area.
     if (!this.settings.fires) this.fires.extinguishAll();
+    if (saved.pumps) this.sim.restorePumps(saved.pumps, saved.emptied);
     this.sim.recompute();
     // The crime map from the buildings' own crime, which a tick rebuilds every four ticks.
     this.sim.computeCrimeMap();
@@ -384,6 +393,7 @@ export class Town {
     if (this.mode === 'budget') this.funds += net;
     this.publishAfter(() => {
       for (const apply of actions) apply(this);
+      if (this.sim.hasSeasons) this.sim.refresh(); // Last month's tickets aren't this month's forecast.
       updateRiot(this, date); // House changes can refresh the HUD at the close.
       this.emit({ type: 'month', month: this.month, year: this.year, net });
     });

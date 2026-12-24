@@ -1,10 +1,11 @@
-import { BT, BUILDINGS } from './catalog.ts';
+import { BT, BUILDINGS, isShop } from './catalog.ts';
 import { isTreeDeco } from './config.js';
-import { hasStaff, LABOR_SHARE, networkOf, staffTarget } from './economy.ts';
+import { hasStaff, networkOf, seekersShare, staffTarget } from './economy.ts';
 import type { QuoteSites, SiteOperation } from './operations.ts';
 import { previewAccess, programs, serviceLayout, type Access } from './service-access.ts';
 import { TRAFFIC_HEAVY } from './sim.js';
 import type { Building, Plan, Town } from './town.ts';
+import { isVisited } from './visits.ts';
 import { decodeTreeDeco } from './world.js';
 
 export interface ServiceUse extends SiteOperation {
@@ -51,12 +52,13 @@ function reading(town: Town, site: Access, fill?: Float64Array, placed?: Buildin
     capacity = workers ? Math.max(1, Math.round(places * workers / def.jobs)) : 0;
   }
 
-  let reachable = 0, sides = 0, jobs = 0, need = 0, priority = 0;
+  let reachable = 0, seekers = 0, sides = 0, jobs = 0, need = 0, priority = 0;
   let partnerId: number | undefined, bonus: boolean | undefined, trees: number | undefined;
   for (const [b, steps] of stops) {
     if (!b.occ || b.fire) continue;
     if (BUILDINGS[b.type].kind === 'res') {
       reachable += b.occ;
+      seekers += b.occ * seekersShare(b.type);
       if (type === BT.SPORTS_FIELD) sides |= side(site, b);
       if (type === BT.CLINIC) {
         // More calls from busy or smoky blocks. Count the actual approach,
@@ -68,8 +70,7 @@ function reading(town: Town, site: Access, fill?: Float64Array, placed?: Buildin
       }
     } else if (type === BT.BUS_DEPOT && b.type !== BT.BUS_DEPOT && hasStaff(b, labor(b))) {
       jobs += b.occ;
-    } else if ((type === BT.TOWN_PLAZA || type === BT.AMPHITHEATER) && steps <= 2 &&
-               (b.type === BT.SHOP || b.type === BT.MALL) && hasStaff(b, labor(b))) {
+    } else if ((type === BT.TOWN_PLAZA || type === BT.AMPHITHEATER) && steps <= 2 && isShop(b.type) && hasStaff(b, labor(b))) {
       partnerId ??= b.id;
     }
   }
@@ -93,7 +94,7 @@ function reading(town: Town, site: Access, fill?: Float64Array, placed?: Buildin
       visitors = Math.min(reachable, need / group);
       break;
     case BT.BUS_DEPOT:
-      capacity = Math.min(capacity, jobs, Math.round(reachable * LABOR_SHARE));
+      capacity = Math.min(capacity, jobs, Math.round(seekers));
       visitors = placed ? town.cars.buses.get(placed.id)?.task.riders ?? 0 : capacity;
       break;
     case BT.FARMERS_MARKET: {
@@ -128,6 +129,7 @@ export const quoteServices: QuoteSites = (town, fill, sites) => {
   if (!town.sim?.comp) return 0; // before roads are rebuilt on load
   let income = 0;
   for (const site of serviceLayout(town).sites.values()) {
+    if (isVisited(site.type)) continue; // quoteVisits
     const use = reading(town, site, fill, site.building);
     sites.set(site.building.id, use);
     income += use.income;
@@ -139,12 +141,12 @@ export const quoteServices: QuoteSites = (town, fill, sites) => {
 // own crew is assumed full; no simulated edit, staffing pass or dispatch.
 export function previewService(town: Town, plan: Pick<Plan, 'type' | 'x' | 'y' | 'bad'>): ServiceUse | null {
   const { type, x, y } = plan;
-  if (plan.bad || !type || x === undefined || y === undefined) return null;
+  if (plan.bad || !type || x === undefined || y === undefined || isVisited(type)) return null;
   const site = previewAccess(town, type, x, y);
   return site && reading(town, site);
 }
 
 export function serviceUse(town: Town, id: number): ServiceUse | undefined {
   const b = town.world.buildings.get(id);
-  return b && programs[b.type] ? town.sim.operations.get(id) as ServiceUse | undefined : undefined;
+  return b && programs[b.type] && !isVisited(b.type) ? town.sim.operations.get(id) as ServiceUse | undefined : undefined;
 }

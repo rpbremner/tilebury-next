@@ -213,18 +213,25 @@ export type SiteGroup = 'home' | 'business' | 'industry' | 'public' | 'farm';
 
 const SITE_GROUPS: Readonly<Record<string, SiteGroup>> = {
   house: 'home', apartment: 'home', tower: 'home',
+  storefront: 'home', courtyard: 'home', retirement: 'home', waterfront: 'home', commuter_tower: 'home', penthouse: 'home',
   shop: 'business', office: 'business', mall: 'business', farmers_market: 'public',
+  gas_station: 'business', diner: 'business', supermarket: 'business', movie_theater: 'business', nightclub: 'business',
+  hotel: 'business', broadcast_center: 'business', headquarters: 'business',
   casino: 'business', studio: 'business', petting_farm: 'business',
   factory: 'industry', wool_mill: 'industry', space_center: 'industry', lab: 'industry',
   machine_shop: 'industry', wrecking_yard: 'industry', cannery: 'industry',
   fireworks_plant: 'industry', cement_works: 'industry', freight_yard: 'industry',
   shipyard: 'industry', optics_plant: 'industry',
   crop_farm: 'farm', livestock_farm: 'farm', sheep_farm: 'farm',
+  orchard: 'farm', apiary: 'farm', fish_farm: 'farm', vineyard: 'farm', corn_maze: 'farm', greenhouse: 'business',
   park: 'public', police: 'public', fire: 'public', townhall: 'public', stadium: 'public',
   town_plaza: 'public', sports_field: 'public', woodland_park: 'public', clinic: 'public',
   public_pool: 'public', bus_depot: 'public', art_school: 'public', city_museum: 'public',
   amphitheater: 'public', library: 'public', school: 'public',
+  coach_station: 'public', metro_station: 'public', hospital: 'public', boardwalk: 'public', observatory: 'public',
+  opera_house: 'public', university: 'public',
   street_sculpture: 'public', sculpture_garden: 'public', monument: 'public', fountain: 'public',
+  wind_sculpture: 'public', light_field: 'public',
 };
 
 export function siteGroup(building: string): SiteGroup | null {

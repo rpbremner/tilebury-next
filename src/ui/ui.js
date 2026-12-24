@@ -2,8 +2,8 @@
    inspector, minimap, dialogs and toasts. */
 import { clamp, fmtInt, fmtMoney, hexRgb, rotX, rotY, unrotRectX, unrotRectY, unrotX, unrotY } from '../core/util.js';
 import { BRIDGE_COST, BT, BUILDINGS, GAME_TITLE, LANDSCAPES, MAP_SIZES, MONTH_NAMES, OVERLAYS, RELIEF, ROAD_COST, START_FUNDS, TERRAIN, TOOLS, TOOL_BY_ID, TOOL_GROUPS, isRockDeco, isTreeDeco } from '../core/config.js';
-import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES, nextArtwork, titleRequirement } from '../core/catalog.ts';
-import { farmCapacity, farmFood, networkOf, residentCapacity } from '../core/economy.ts';
+import { buildingLock, dispatchLimit, FARM_NAMES, FARM_SIZES, isPlot, nextArtwork, titleRequirement } from '../core/catalog.ts';
+import { BEE_HARVEST, farmCapacity, farmFood, networkOf, residentCapacity } from '../core/economy.ts';
 import { POINTS } from '../core/effects.ts';
 import { farmProgress } from '../core/farms.ts';
 import { observeCity } from '../core/city-history.ts';
@@ -11,6 +11,7 @@ import { HIGH_CRIME } from '../core/residents.ts';
 import { houseProgress } from '../core/houses.ts';
 import { tradeItem } from '../core/trade-items.ts';
 import { buildingIcon } from '../view/sprites.js';
+import { districtIcon, STAGE } from '../view/districts/index.ts';
 import { farmTypeIcon } from '../view/farms/farm-driver.ts';
 import { farmIcon } from '../view/farms/farm-sprites.ts';
 import { itemArtFor, itemIcon } from '../view/farms/items.ts';
@@ -209,7 +210,9 @@ export class UI {
 
   growthThumb(def, stage) {
     const key = `${def.key}:${stage}`;
-    return this.thumbs[key] ??= farmIcon(def.art, def.size, 112, stage).toDataURL();
+    // A grower's new plot is its bare look, and a grown one its harvest.
+    return this.thumbs[key] ??= (isPlot(def) ? farmIcon(def.art, def.size, 112, stage)
+      : districtIcon(def.key, 112, { stage: [STAGE.CLOSED, STAGE.OPEN, STAGE.BUSY][stage] })).toDataURL();
   }
 
   houseThumb(level, style) {
@@ -316,7 +319,7 @@ export class UI {
       const value = fmtInt(town.culture), next = nextArtwork(town.culture);
       const hint = next ? `Next: ${next.name} at ${fmtInt(next.requiredCulture)}` : 'All Public Art unlocked';
       const stat = this.$('stCulture'), compact = this.$('popCulture');
-      stat.title = compact.title = `Culture: ${value}. ${hint}. Earned by occupied artist lofts.`;
+      stat.title = compact.title = `Culture: ${value}. ${hint}. Artists in lofts, Art Schools and Opera Houses earn it.`;
       stat.querySelector('span').textContent = value;
       compact.querySelector('b').textContent = value;
       this.$('nextArt').textContent = next ? `\u2192${fmtInt(next.requiredCulture)}` : '';
@@ -649,18 +652,24 @@ export class UI {
     cards.replaceChildren();
     this.cardTool = menuChoice(tools, game.tool, game.town).id;
     this.tappedTool = null;
+    let growers;
     if (group.id === 'farms') {
+      // Crop and Livestock Farms by plot size, then the farms that come in one.
       panel.classList.add('farm-picker');
       choices.innerHTML = '<span aria-hidden="true"></span>' + Object.entries(FARM_SIZES).map(([size, name]) =>
         `<span class="farm-size" aria-hidden="true">${name} <b>${size}\u00d7${size}</b></span>`).join('');
-      tools = Object.keys(FARM_NAMES).flatMap(focus => group.tools.filter(t => BUILDINGS[t.building].focus === focus));
+      const plots = Object.keys(FARM_NAMES).flatMap(focus => group.tools.filter(t => BUILDINGS[t.building].focus === focus));
+      tools = [...plots, ...group.tools.filter(t => !plots.includes(t))];
+      growers = document.createElement('div');
+      growers.className = 'growers';
     }
     let row;
     for (const t of tools) {
       const btn = this.makeToolButton(t);
       btn.setAttribute('role', 'menuitemradio');
       btn.setAttribute('aria-describedby', `card-${t.id}`);
-      if (group.id === 'farms') {
+      const plot = group.id === 'farms' && isPlot(BUILDINGS[t.building]);
+      if (plot) {
         const def = BUILDINGS[t.building];
         if (row !== def.focus) {
           row = def.focus;
@@ -696,7 +705,8 @@ export class UI {
         else this.tappedTool = t.id;
         game.sfx.play('click');
       });
-      choices.appendChild(btn);
+      if (growers && !plot && !growers.isConnected) choices.appendChild(growers);
+      (growers && !plot ? growers : choices).appendChild(btn);
     }
     this.updateMenuLocks();
     this.showCard(this.cardTool);
@@ -752,7 +762,9 @@ export class UI {
     e.preventDefault();
     const items = [...row.querySelectorAll('button')];
     const vertical = e.key === 'ArrowUp' || e.key === 'ArrowDown';
-    const stride = vertical && row.closest('.farm-picker') ? Object.keys(FARM_SIZES).length : 1;
+    // Up and down move between rows of plot sizes, and step along everything else.
+    const sized = target.dataset.size && row.closest('.farm-picker');
+    const stride = vertical && sized ? Object.keys(FARM_SIZES).length : 1;
     const step = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -stride : stride;
     const next = e.key === 'Home' ? items[0] : e.key === 'End' ? items.at(-1)
       : items[(items.indexOf(target) + step + items.length) % items.length];
@@ -841,9 +853,10 @@ export class UI {
   }
 
   showGroupTooltip(g, btn) {
-    const names = g.id === 'farms'
-      ? Array.from(new Set(g.tools.map(t => FARM_NAMES[BUILDINGS[t.building].focus]))).join(', ') + ' \u00b7 ' + Object.values(FARM_SIZES).join(', ')
-      : g.shelves ? g.shelves.map(s => s.name).join(', ') : g.tools.map(toolName).join(', ');
+    const names = g.shelves ? g.shelves.map(s => s.name).join(', ') : [...new Set(g.tools.map(t => {
+      const def = BUILDINGS[t.building];
+      return def && isPlot(def) ? `${FARM_NAMES[def.focus]} Farm` : toolName(t);
+    }))].join(', ');
     const header = g.shelves ? `Culture: ${fmtInt(this.game.town.culture)}` : g.header;
     this.showTip(`<div class="tt-head"><b>${escapeHtml(g.name)}</b></div><div>${escapeHtml(names)}</div><div class="muted">${escapeHtml(header)}</div>`, btn);
   }
@@ -1173,7 +1186,8 @@ export class UI {
     const converted = def.kind === 'outcome', farm = def.kind === 'farm' || converted;
     const house = b.type === BT.HOUSE && !!b.house;
     const subtitle = ruins ? `Burned-down ${(BUILDINGS[b.variant] || def).name}`
-      : farm ? `${converted ? 'Formerly Sheep Farm' : GROUPS.farms.name} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
+      : converted || isPlot(def) ? `${converted ? 'Formerly Sheep Farm' : GROUPS.farms.name} \u00b7 ${FARM_SIZES[b.size]} ${card.size}`
+      : farm ? `${GROUPS.farms.name} \u00b7 ${card.size}`
       : `${card.menu} \u00b7 ${card.pollution}`;
     const description = converted && def.outcome === 'studio' && this.game.music.playlist.length === MUSIC_TRACKS.length
       ? 'All available songs are unlocked.' : card.does;
@@ -1241,8 +1255,9 @@ export class UI {
     }
     if (operation) for (const [name, reading] of operation.facts) rows.push([name, reading, '']);
     if (def.kind === 'farm') {
-      const current = farmFood(b, net?.fill ?? 0), capacity = farmCapacity(def);
-      rows.push(['Residents fed', `${current} / ${capacity}`, bar(current, capacity)]);
+      const bees = game.sim.pollinated.has(b.id), current = farmFood(b, net?.fill ?? 0, bees);
+      const capacity = Math.round(farmCapacity(def) * (bees ? BEE_HARVEST : 1));
+      rows.push(['Residents fed', `${current} / ${capacity}${bees ? ' (with bees)' : ''}`, bar(current, capacity)]);
       const progress = farmProgress(game.town, b);
       if (progress.monthsToMature) {
         const left = progress.monthsToNextStage;
@@ -1293,7 +1308,8 @@ export class UI {
       }
     } else if (def.needsRoad) factors.push(b.road ? ['good', 'Road access'] : ['bad', 'No road access']);
     // A House's growth advice already covers a missing road or jobs.
-    const advice = game.fires.status(b) || (house?.coversNote || operation?.skipHiring ? '' : localNote(b, net, split));
+    const advice = game.fires.status(b) || (house?.coversNote ? '' : operation?.advice ||
+      (operation?.skipHiring ? '' : localNote(b, net, split)));
     const note = [advice, operation?.forecast ? OPERATION_TEXT.forecast : ''].filter(Boolean).join(' ');
     const html = JSON.stringify([rows, factors, note]);
     if (this.shown.insp === html) return;
@@ -1414,6 +1430,7 @@ export class UI {
     this.openContentDialog(kind, dlg => {
       if (kind === 'welcome') dlg.innerHTML = this.welcomeHtml();
       else if (kind === 'kept') dlg.innerHTML = this.keptHtml();
+      else if (kind === 'returning') dlg.innerHTML = this.returningHtml();
       else if (kind === 'newcity') {
         dlg.innerHTML = this.newCityHtml();
         this.bindNewCity(dlg);
@@ -1513,6 +1530,21 @@ export class UI {
       <h2>${escapeHtml(title)}</h2>
       <p>${escapeHtml(text)}</p>
       <div class="actions"><button type="button" class="primary" data-act="close">Play anyway</button></div>`;
+  }
+
+  // The first time a city opens with the buildings of save version 8. Its bill isn't what it was,
+  // so say so while time stands still.
+  returningHtml() {
+    const { mode, sim: { figures: f } } = this.game, net = f.income - f.upkeep;
+    const added = Object.values(BUILDINGS).filter(def => def.group && def.art >= BT.STOREFRONT).length;
+    const balance = net < 0
+      ? `Your city now loses ${fmtMoney(-net)} a month. Add homes or workplaces, or take down services you can spare.`
+      : `Your city now makes ${fmtMoney(net)} a month, which may be less than before.`;
+    return `
+      <h2>Welcome back</h2>
+      <p>There are ${fmtInt(added)} new buildings to place: homes, farms, businesses, services and public art. Some are ready now, and the rest arrive as your city grows.</p>
+      ${mode === 'budget' ? `<p>Prices, taxes and running costs have changed too. ${balance}</p>` : ''}
+      <div class="actions"><button type="button" class="primary" data-act="close">Carry on</button></div>`;
   }
 
   newCityHtml() {

@@ -4,11 +4,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BT, BUILDINGS, DISTRICT_TYPES } from '../../src/core/catalog.ts';
+import { TERRAIN } from '../../src/core/config.js';
 import { LIGHT_DARK, LIGHT_LIT, lookFacing, lookStage, lookType, lookVariant, viewKey } from '../../src/core/look.ts';
 import type { SiteOperation } from '../../src/core/operations.ts';
 import { Town, type Building } from '../../src/core/town.ts';
 import { BuildingAppearance } from '../../src/view/appearance.ts';
-import { MOMENTS, OPERATION_STAGE, SETTLE, operationStage } from '../../src/view/districts/driver.ts';
+import { CROWDS, MOMENTS, OPERATION_STAGE, SETTLE, operationStage } from '../../src/view/districts/driver.ts';
 import { DISTRICT_ART, DISTRICT_KEYS, STAGE, districtPlumes, type DistrictKey } from '../../src/view/districts/index.ts';
 import { FarmDriver } from '../../src/view/farms/farm-driver.ts';
 import { DUST, FLAME, FrameList, GLOW, SLICE, SMOKE, SPRITE } from '../../src/view/frame.ts';
@@ -78,11 +79,12 @@ const quote = (town: Town, b: Building, state: SiteOperation['state']) => {
 
 test('each district site shows its operation: closed, open, busy and event are the art stages, lit unless closed', () => {
   const { town, sites } = districtTown(), { appearance, settle } = view(town);
+  for (const [key, b] of sites) if (BUILDINGS[b.type].kind === 'res') sites.delete(key); // They have no operation.
   assert.deepEqual(OPERATION_STAGE, { closed: STAGE.CLOSED, open: STAGE.OPEN, busy: STAGE.BUSY, event: STAGE.EVENT });
   // With nothing quoted, parks and Public Art are open; a site that needs staff has none yet.
   for (const [key, b] of sites) {
     const staffed = 'jobs' in BUILDINGS[b.type];
-    assert.equal(lookStage(appearance.frameLook(b)), staffed ? STAGE.CLOSED : STAGE.OPEN, key);
+    assert.equal(lookStage(appearance.restingLook(b)), staffed ? STAGE.CLOSED : STAGE.OPEN, key);
     assert.equal(appearance.frameLight(b), staffed ? LIGHT_DARK : LIGHT_LIT, key);
   }
   for (const state of STATES) {
@@ -94,12 +96,16 @@ test('each district site shows its operation: closed, open, busy and event are t
       assert.equal(appearance.frameLight(b), state === 'closed' ? LIGHT_DARK : LIGHT_LIT, `${key} ${state} light`);
       // An industry's own event shows for a moment now and then while it works on a stage that
       // suits it, its own look between; a quoted event bursts with the busy look between.
-      const moment = MOMENTS[key], stage: number = OPERATION_STAGE[state];
-      if (moment && (state === 'event' || moment.on.includes(stage))) {
-        assert.ok([STAGE.EVENT, state === 'event' ? STAGE.BUSY : stage].includes(lookStage(frame)), key);
-      } else assert.equal(frame, rest, key);
-      assert.deepEqual([lookType(rest), lookVariant(rest), lookFacing(rest)], [b.type, 0, lookFacing(appearance.ghostLook(b.type, b.x, b.y, 0))], key);
-      assert.deepEqual(appearance.viewBoxes(b, 1).length, DISTRICT_ART[key].massing(0, OPERATION_STAGE[state]).length, `${key} picks the shown stage`);
+      const moment = MOMENTS[key], stage: number = OPERATION_STAGE[state], shown = [stage];
+      if (moment && (state === 'event' || moment.on.includes(stage))) shown.push(STAGE.EVENT, state === 'event' ? STAGE.BUSY : stage);
+      // Works of art nobody runs have their busy hours while they're open.
+      if (CROWDS[key] && stage === STAGE.OPEN) shown.push(STAGE.BUSY);
+      assert.ok(shown.includes(lookStage(frame)), `${key} ${state} shows ${lookStage(frame)}`);
+      if (shown.length === 1 && DISTRICT_ART[key].frames === 1) assert.equal(frame, rest, key);
+      // The variant may also carry a scene from what's next door.
+      assert.deepEqual([lookType(rest), lookVariant(rest) % DISTRICT_ART[key].variants, lookFacing(rest)],
+        [b.type, 0, lookFacing(appearance.ghostLook(b.type, b.x, b.y, 0))], key);
+      assert.deepEqual(appearance.viewBoxes(b, 1).length, DISTRICT_ART[key].massing(lookVariant(rest), OPERATION_STAGE[state]).length, `${key} picks the shown stage`);
     }
   }
   // The shared example: a Cannery busy beside its farm (with two farm trucks in now and then), and
@@ -112,6 +118,26 @@ test('each district site shows its operation: closed, open, busy and event are t
   town.sim.operations.set(cannery.id, canning.isolated);
   settle();
   assert.deepEqual([lookStage(appearance.frameLook(cannery)), appearance.frameLight(cannery)], [STAGE.CLOSED, LIGHT_DARK]);
+});
+
+test('a home is dark while empty, open while filling and busy once nearly full, and its moment comes round', () => {
+  const { town, sites } = districtTown(), { appearance, settle } = view(town);
+  const homes = [...sites].filter(([, b]) => BUILDINGS[b.type].kind === 'res');
+  assert.ok(homes.length > 5);
+  const rest = (b: Building) => lookStage(appearance.restingLook(b));
+  for (const [share, stage] of [[0, STAGE.CLOSED], [0.4, STAGE.OPEN], [0.8, STAGE.OPEN], [0.9, STAGE.BUSY], [0.8, STAGE.BUSY], [0.7, STAGE.OPEN]] as const) {
+    for (const [, b] of homes) b.occ = Math.round(BUILDINGS[b.type].residents! * share);
+    settle();
+    for (const [key, b] of homes) assert.equal(rest(b), stage, `${key} at ${share}`);
+  }
+  for (const [, b] of homes) b.occ = BUILDINGS[b.type].residents!;
+  settle();
+  const seen = new Map(homes.map(([key]) => [key, new Set<number>()]));
+  for (let k = 0; k < 700; k++) {
+    appearance.update(0.1);
+    for (const [key, b] of homes) seen.get(key)!.add(lookStage(appearance.frameLook(b)));
+  }
+  for (const [key, stages] of seen) assert.deepEqual([...stages].sort(), [STAGE.BUSY, STAGE.EVENT], key);
 });
 
 test('without a quote, a staffed site opens with staff at work and never looks busy', () => {
@@ -215,7 +241,7 @@ test('test shells and quarry blasts burst now and then during an event; stacks a
 
 test('industry shows its own event now and then while it works on a stage that suits it, never while closed or paused', () => {
   const { town, sites } = districtTown(), { appearance, settle, effects, time } = view(town);
-  const industry = [...sites].filter(([key]) => MOMENTS[key]), fireworks = sites.get('fireworks_plant')!;
+  const industry = [...sites].filter(([key, b]) => MOMENTS[key] && BUILDINGS[b.type].kind === 'ind'), fireworks = sites.get('fireworks_plant')!;
   assert.deepEqual(industry.map(([key]) => key).sort(),
     ['cannery', 'cement_works', 'fireworks_plant', 'freight_yard', 'machine_shop', 'optics_plant', 'shipyard', 'wrecking_yard']);
   const { wtile, vh, bva, bvb } = Renderer.prototype, w = town.world;
@@ -285,4 +311,19 @@ test('the scene draws each site in its light, every rotation', () => {
     assert.deepEqual([...lights.get(sculpture.type)!], [LIGHT_LIT], 'art with no quote is open');
     assert.deepEqual([...lights.get(BT.SHIPYARD)!], [LIGHT_DARK], 'the unstaffed yard is dark');
   }
+});
+
+test('the bank round a waterfront building\u2019s own water is painted with no other shore in view', () => {
+  const { town } = districtTown(), w = town.world, { x, y, size } = [...w.buildings.values()].find(b => b.type === BT.FISH_FARM)!;
+  for (let i = 0; i < size; i++) w.terrain[w.idx(x + i, y + size)] = TERRAIN.WATER;
+  const filled: unknown[] = [], g = globalThis as { Path2D?: unknown };
+  g.Path2D = class { moveTo() {} lineTo() {} closePath() {} };
+  try {
+    const { wtile, vh, ownWater, drawShore } = Renderer.prototype;
+    drawShore.call({
+      game: { world: w, clock: 0 }, N: w.n, rot: 0, foam: [], shoreEnds: [], wtile, vh, ownWater, onScreen: () => true,
+      setIso() {}, tint: (hex: string) => hex, ctx: { fill: (path: unknown) => filled.push(path) },
+    }, { a0: x, b0: y, a1: x + size - 1, b1: y + size - 1 }, 'banks', null);
+  } finally { delete g.Path2D; }
+  assert.equal(filled.length, 1);
 });

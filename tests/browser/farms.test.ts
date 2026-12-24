@@ -17,7 +17,7 @@ type GameWindow = typeof window & {
   };
 };
 
-test('Agriculture offers only six Crop and Livestock tools and a touch dismissal never buys the plot', async () => {
+test('Agriculture offers Crop and Livestock plots by size, six other farms and no sheep, and a touch dismissal never buys one', async () => {
   const site = await serveGame(), browser = await launch();
   try {
     const context = await browser.newContext({ hasTouch: true, viewport: { width: 360, height: 740 } });
@@ -29,18 +29,18 @@ test('Agriculture offers only six Crop and Livestock tools and a touch dismissal
     await page.locator('.cat[data-group="build"]').tap();
     await page.getByRole('tab', { name: 'Agriculture' }).tap();
     const menu = page.locator('#flyout'), farmTools = menu.getByRole('menuitemradio');
-    assert.equal(await farmTools.count(), 6);
+    assert.equal(await farmTools.count(), 12);
     assert.equal(await menu.getByRole('menuitemradio', { name: /Sheep/ }).count(), 0);
     await menu.getByRole('menuitemradio', { name: 'Medium Livestock Farm' }).tap();
     assert.match(await menu.locator('.tool-card[aria-hidden="false"]').innerText(), /Medium Livestock Farm.*6 jobs.*\$900/s);
     assert.ok(await menu.evaluate(el => el.scrollWidth === el.clientWidth));
     const gap = await menu.evaluate(el => {
-      const top = document.getElementById('hud')!.getBoundingClientRect().bottom;
+      const top = document.querySelector('.news-bar')!.getBoundingClientRect().bottom;
       const bottom = el.getBoundingClientRect().top;
       return { y: (top + bottom) / 2, height: bottom - top, target: document.elementFromPoint(180, (top + bottom) / 2)?.id };
     });
     assert.equal(gap.target, 'view');
-    assert.ok(gap.height >= 44, 'leave a touch target between the HUD and the farm menu');
+    assert.ok(gap.height >= 44, 'leave a touch target between News and the farm menu');
     await page.touchscreen.tap(180, gap.y);
     assert.ok(await menu.isHidden());
     assert.deepEqual(await page.evaluate(() => {
@@ -49,7 +49,7 @@ test('Agriculture offers only six Crop and Livestock tools and a touch dismissal
     }), ['livestock_farm_3', town.funds, town.world.buildings.size]);
     await page.setViewportSize({ width: 568, height: 320 });
     await page.locator('.cat[data-group="build"]').tap();
-    assert.equal(await farmTools.count(), 6);
+    assert.equal(await farmTools.count(), 12);
     for (const font of ['', '"DejaVu Sans", Verdana, sans-serif']) {
       const layout = await menu.evaluate((el, family) => {
         el.style.fontFamily = family;
@@ -59,10 +59,11 @@ test('Agriculture offers only six Crop and Livestock tools and a touch dismissal
           const r = item.getBoundingClientRect();
           return r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right;
         }).map(item => item.id || item.getAttribute('data-tool'));
-        return { clipped, overflow: [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight] };
+        return { clipped, across: el.scrollWidth - el.clientWidth };
       }, font);
-      assert.deepEqual(layout, { clipped: [], overflow: [0, 0] },
-        `all farm sizes, the card and the tabs fit in landscape with ${font || 'the default font'}`);
+      // Only the longest cards, when picked, need a scroll.
+      assert.deepEqual(layout, { clipped: [], across: 0 },
+        `all farms, the card and the tabs fit in landscape with ${font || 'the default font'}`);
     }
     assert.deepEqual(errors, []);
   } finally {

@@ -318,6 +318,9 @@ kbd {
 #flyout.list { display: flex; flex-direction: column; gap: 2px; min-width: 190px; padding: 6px; }
 #flyout:not(.list) { width: 370px; font-size: 13px; box-shadow: inset 0 3px var(--stripe), 0 8px 28px rgba(8,14,24,0.28); }
 .choices { display: flex; flex-wrap: wrap; gap: 5px; padding: 12px 0; }
+/* More than five to choose from go six to a row where they fit, so that most menus take two rows. */
+.choices:has(> :nth-child(6)) { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--choice, 55px), 1fr)); }
+#flyout .choices:has(> :nth-child(6)) .tool { width: 100%; }
 .tool.safety { margin-left: 8px; }
 .tool.safety::before { content: ""; position: absolute; left: -8px; top: 6px; bottom: 6px; border-left: 1px solid rgba(255, 255, 255, 0.25); }
 .bar-head, .card-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 15px; }
@@ -332,7 +335,7 @@ kbd {
 .advice-link:hover { color: var(--accent); }
 /* Stack cards in the same cell. The longest one sets the height so hovering
    between choices never moves the buttons out from under the pointer. */
-.cards { display: grid; padding-top: 10px; border-top: 1px solid var(--line); }
+.cards { display: grid; align-items: start; padding-top: 10px; border-top: 1px solid var(--line); }
 .tool-card { grid-area: 1 / 1; line-height: 1.45; }
 .tool-card[aria-hidden="true"] { visibility: hidden; }
 .card-title strong { flex: none; }
@@ -348,9 +351,9 @@ kbd {
   align-items: center;
   gap: 6px 8px;
 }
-/* Room for the longest shelf's name, the jump and Culture on one row. */
+/* Room for the longest shelf's name, the jump and Culture on one row, or for six choices. */
 @media (max-width: 480px), (min-height: 541px) {
-  #flyout:not(.list):has(.service-picker) { width: 404px; }
+  #flyout:not(.list):has(.service-picker, .choices > :nth-child(6)) { width: 404px; }
 }
 #serviceShelf {
   flex: 1 0 auto;
@@ -446,6 +449,17 @@ kbd {
 .farm-picker .tool[data-size="2"] .thumb { width: 74%; }
 .farm-picker .tool[data-size="3"] .thumb { width: 87%; }
 .farm-picker .tool .label { font-size: 12px; font-variant-numeric: tabular-nums; }
+/* The farms with one size each, under the plots. */
+.farm-picker .growers {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 5px;
+  margin-top: 4px;
+  padding-top: 9px;
+  border-top: 1px solid var(--line);
+}
+.farm-picker .growers .tool .label { font-size: 10.5px; letter-spacing: -0.01em; }
 .farm-picker .cards { min-width: 0; }
 .farm-picker .card-title { flex-wrap: wrap; gap: 2px 8px; }
 .farm-picker .card-title strong { flex: 0 1 auto; }
@@ -827,6 +841,7 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #toolbar .tool:not(.cat) .icon, #btnData .icon { margin-bottom: 3px; }
   #inspector, #legend { bottom: calc(76px + var(--safe-bottom)); }
   #inspector, #flyout { max-height: calc(100% - var(--panel-top) - 76px - var(--safe-bottom)); }
+  .choices { --choice: 48px; }
   .dialog { padding: 16px; }
   table.keys td:first-child { white-space: normal; }
   table.keys td { padding: 5px 3px; font-size: 12px; }
@@ -848,7 +863,7 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
 
 @media (max-width: 740px) and (max-height: 780px), (max-height: 540px) {
   .farm-picker #menuHeader { display: none; }
-  #buildPanel[data-group="commerce"] .bar-meaning { display: none; }
+  #buildPanel:is([data-group="homes"], [data-group="commerce"]) .bar-meaning { display: none; }
   #flyout .farm-picker .choices { gap: 3px; padding: 4px 0; }
   #flyout .farm-picker .tool { height: 44px; padding-bottom: 2px; }
   #flyout .farm-picker .thumb { height: 26px; }
@@ -879,7 +894,7 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   #menuHeader { grid-area: header; line-height: 1.25; }
   .bar-head, .card-title { font-size: 14px; }
   .bar-numbers, .bar-split, .bar-advice, .bar-meaning { margin-top: 2px; }
-  .choices { grid-area: choices; gap: 3px; padding: 0 0 6px; }
+  .choices { --choice: 50px; grid-area: choices; gap: 3px; padding: 0 0 6px; }
   .choices .tool { width: 54px; height: 51px; padding-bottom: 3px; }
   .choices .tool .thumb { height: 30px; }
   .cards { grid-area: card; padding: 0 0 0 12px; border-top: none; border-left: 1px solid var(--line); }
@@ -893,6 +908,8 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   /* Services: the shelf picker across the top, its choices and card beside each other below; a
      shelf of few choices leaves its card the room. */
   #buildPanel.service-picker { grid-template-columns: fit-content(46%) minmax(0, 1fr); grid-template-areas: "header header" "choices card"; }
+  #buildPanel.service-picker .choices:has(> :nth-child(6)) { display: flex; }
+  #buildPanel.service-picker .choices:has(> :nth-child(6)) .tool { width: 50px; }
   #flyout:has(.service-picker) { padding-block: 6px; }
   .service-picker #menuHeader { margin-bottom: 4px; }
 }
@@ -909,14 +926,18 @@ table.keys tr.grp td { padding-top: 12px; color: var(--text); font-weight: 700; 
   .service-picker #menuHeader { margin-bottom: 4px; }
   #serviceShelf, #serviceJump { min-height: 30px; }
   #buildPanel.service-picker .choices { padding-bottom: 0; }
-  /* Stack the size labels and give the description room to wrap in wider system fonts. */
-  #buildPanel.farm-picker { grid-template-columns: max(220px, 43%) 1fr; column-gap: 6px; }
+  .choices { --choice: 44px; }
+  #flyout .choices:has(> :nth-child(6)) .tool .label { font-size: 9px; letter-spacing: -0.02em; }
+  /* The plots' sizes without their names, which are on the cards, leave the other farms room. */
+  #buildPanel.farm-picker { grid-template-columns: max(220px, 46%) 1fr; column-gap: 6px; }
   .farm-picker .cards { padding-left: 6px; }
   #flyout .farm-picker .choices { gap: 2px; padding: 0; }
-  #flyout .farm-picker .tool { height: 40px; }
-  #flyout .farm-picker .thumb { height: 22px; }
-  #flyout .farm-picker .farm-size { font-size: 10px; line-height: 1; }
-  #flyout .farm-picker .farm-size b { display: block; font-size: inherit; }
+  #flyout .farm-picker .tool { height: 36px; }
+  #flyout .farm-picker .thumb { height: 20px; }
+  #flyout .farm-picker .farm-size { font-size: 0; line-height: 1; }
+  #flyout .farm-picker .farm-size b { font-size: 10px; }
+  .farm-picker .growers { gap: 2px; margin-top: 1px; padding-top: 3px; }
+  #flyout .farm-picker .growers .tool .label { font-size: 8px; letter-spacing: -0.03em; }
   #hud { top: calc(6px + var(--safe-top)); max-width: calc(100% - 308px); gap: 4px; }
   #cityPanel, #stNet { display: none; }
   #statsPanel { display: grid; grid-template-columns: 40% 1fr; width: calc(100vw - 414px); padding: 4px; gap: 2px 4px; }

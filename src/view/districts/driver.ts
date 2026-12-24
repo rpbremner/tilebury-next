@@ -1,7 +1,7 @@
-/* The district art's driver for the game: each of the 24 district buildings shows what its site is
-   doing, from the operation the town quotes for it (src/core/operations.ts, Sim.operations by
-   building ID). Pictures only: nothing here changes the town, saves anything or draws from its
-   random streams.
+/* The district art's driver for the game: each district building shows what its site is doing, from
+   the operation the town quotes for it (src/core/operations.ts, Sim.operations by building ID), or
+   from how full it is if it's a home. Pictures only: nothing here changes the town, saves anything
+   or draws from its random streams.
 
    - A site's operation state is its look's stage: closed, open, busy and event are STAGE.CLOSED,
      OPEN, BUSY and EVENT. Without an operation, parks and Public Art are open, and a staffed site
@@ -17,7 +17,10 @@
      site works on a stage that suits it (busy, or open and busy), the event's look shows for a few
      seconds every so often and the site's own look the rest of the time; never while it is
      closed. Only the drawn look changes: picking, the selection and shadows keep the working
-     stage. A quoted event bursts the same way, with the busy look between.
+     stage. A quoted event bursts the same way, with the busy look between. Homes, businesses and
+     services have moments too, some only at a certain hour. A farm's event is a season, not a
+     moment: an orchard stays in bloom until spring is over.
+   - A look also carries a scene, from what's nearby (scenes.ts), and a picture of its loop.
    - Stacks and vents (DistrictArt.plumes) smoke or steam while the site isn't closed.
    - A Woodland Park on wooded land (groves.ts) has its pieces and trees drawn over its floor.
    Puffs, launches and bursts run on game time (update's gameDt), so they pause with the town. */
@@ -32,6 +35,7 @@ import { DUST, FLAME, GLOW, LEFT_EDGE, RIGHT_EDGE, SMOKE, growth, type FrameList
 import { STAGE, type DistrictKey } from './art.ts';
 import { PIECE, WILD, growLift, type Grove } from './groves.ts';
 import { DISTRICT_ART, districtPlumes } from './index.ts';
+import { liveScene } from './scenes.ts';
 
 type Effect = Parameters<FrameList['effect']>[0];
 
@@ -44,10 +48,14 @@ export const SETTLE = 0.6;   // seconds a stage must hold before it shows
 // What the driver reads of a building record.
 export type OperatedSite = Pick<Building, 'id' | 'type' | 'occ' | 'road' | 'fire' | 'comp'>;
 
-// The stage a district building shows for its site's operation, or without one.
-export function operationStage(b: OperatedSite, op: SiteOperation | undefined, figures: TownFigures | undefined): number {
+// The stage a district building shows for its site's operation, or without one. A home is shut while
+// nobody lives there and busy once it's nearly full, with some slack so that it doesn't flicker.
+const FULL = 0.85, SLACK = 0.1;
+export function operationStage(b: OperatedSite, op: SiteOperation | undefined, figures: TownFigures | undefined, was?: number): number {
+  const def = BUILDINGS[b.type];
+  if (def.kind === 'res') return !b.occ ? STAGE.CLOSED : b.occ >= def.residents * (was === STAGE.BUSY ? FULL - SLACK : FULL) ? STAGE.BUSY : STAGE.OPEN;
   if (op) return OPERATION_STAGE[op.state] ?? STAGE.OPEN;
-  if (!BUILDINGS[b.type].jobs) return STAGE.OPEN;
+  if (!def.jobs) return STAGE.OPEN;
   const fill = b.comp >= 0 ? figures?.networks[b.comp]?.fill ?? 0 : 0;
   return hasStaff(b, fill) ? STAGE.OPEN : STAGE.CLOSED;
 }
@@ -55,8 +63,13 @@ export function operationStage(b: OperatedSite, op: SiteOperation | undefined, f
 // An event over in a moment: its look shows for `length` seconds every `every` seconds of game time
 // (the last `launch` seconds before it are its launch), while the site works on one of the stages
 // `on`, or during a quoted event; the site's own look shows between (the busy look in an event).
-export interface Moment { readonly every: number; readonly length: number; readonly launch: number; readonly on: readonly number[] }
+// Some belong to an hour of the day. With the day and night cycle off, every hour will do.
+export interface Moment {
+  readonly every: number; readonly length: number; readonly launch: number; readonly on: readonly number[];
+  readonly at?: 'day' | 'night' | 'dawn';
+}
 const BUSY: readonly number[] = [STAGE.BUSY], WORKING: readonly number[] = [STAGE.OPEN, STAGE.BUSY];
+const now = (every: number, length: number, on = WORKING, at?: Moment['at']): Moment => ({ every, length, launch: 0, on, at });
 export const MOMENTS: Partial<Readonly<Record<DistrictKey, Moment>>> = {
   machine_shop: { every: 26, length: 6, launch: 0, on: WORKING },        // a steel delivery
   wrecking_yard: { every: 22, length: 6, launch: 0, on: BUSY },          // a flatbed of cubes leaves
@@ -66,7 +79,22 @@ export const MOMENTS: Partial<Readonly<Record<DistrictKey, Moment>>> = {
   freight_yard: { every: 20, length: 8, launch: 0, on: BUSY },           // every door busy, a line at the gate
   shipyard: { every: 48, length: 10, launch: 0, on: BUSY },              // a launch on the flooded dock
   optics_plant: { every: 18, length: 3, launch: 0, on: WORKING },        // a laser test from the dome
+
+  storefront: now(44, 10, BUSY), courtyard: now(40, 9), retirement: now(34, 8), waterfront: now(46, 10),
+  commuter_tower: now(48, 10, WORKING, 'night'), penthouse: now(52, 10, WORKING, 'night'),
+  gas_station: now(30, 6), diner: now(38, 8), supermarket: now(34, 7), movie_theater: now(36, 11, WORKING, 'night'), fish_farm: now(32, 7),
+  nightclub: now(40, 8, WORKING, 'night'), hotel: now(24, 14, WORKING, 'dawn'), broadcast_center: now(32, 8, WORKING, 'day'),
+  headquarters: now(38, 9, WORKING, 'day'),
+  coach_station: now(28, 7), metro_station: now(36, 7), hospital: now(42, 8), boardwalk: now(40, 9, BUSY),
+  observatory: now(34, 12, WORKING, 'night'), opera_house: now(34, 12), university: now(50, 11, WORKING, 'day'),
+  wind_sculpture: now(60, 12, WORKING, 'night'), light_field: now(48, 10, WORKING, 'night'),
 };
+// Works of art nobody runs still have their busy hours.
+export const CROWDS: Partial<Readonly<Record<DistrictKey, { readonly every: number; readonly length: number }>>> = {
+  wind_sculpture: { every: 74, length: 30 }, light_field: { every: 82, length: 34 },
+};
+// Those whose moment also throws sparks or dust into the air (emitMoment).
+const BURSTS = new Set<DistrictKey>(['fireworks_plant', 'cement_works']);
 // The stage a site working on `stage` shows t seconds into the cycle of its moment m.
 export function momentStage(m: Moment | undefined, stage: number, t: number): number {
   if (!m || stage === STAGE.CLOSED || (stage !== STAGE.EVENT && !m.on.includes(stage))) return stage;
@@ -95,6 +123,8 @@ export interface DistrictHost {
   readonly world: { readonly version: number; readonly buildings: ReadonlyMap<number, Building> };
   readonly clock: number;
   readonly sim?: { readonly operations?: ReadonlyMap<number, SiteOperation>; readonly figures?: TownFigures };
+  // The time of day, for moments that belong to an hour. Without one, any hour will do.
+  readonly town?: { readonly timeOfDay: number; readonly settings: { readonly dayNight: boolean } };
 }
 
 export interface DistrictLooks {
@@ -120,6 +150,8 @@ function sameMassing(a: readonly (readonly number[])[], b: readonly (readonly nu
 }
 
 export function withStage(look: number, stage: number): number { return (look & ~(3 << 2)) | ((stage & 3) << 2); }
+// A picture of a loop goes in the level field (districts/art.ts).
+export function withFrame(look: number, frame: number): number { return (look & ~(3 << 4)) | ((frame & 3) << 4); }
 
 export class DistrictDriver {
   private readonly host: DistrictHost;
@@ -127,6 +159,7 @@ export class DistrictDriver {
   private readonly reshape: (b: Building) => void;
   private readonly sites = new Map<Building, DistrictSite>();
   private time = 0;
+  private asked = 0;
   private readonly rows: Row[] = [];
   private N = 0;
   private rot = 0;
@@ -185,32 +218,52 @@ export class DistrictDriver {
   // Moves the puffs and bursts on by gameDt seconds of game time, and lets settled stages show.
   update(gameDt: number): void {
     this.time += gameDt;
-    const clock = this.host.clock;
+    const clock = this.host.clock, ask = clock - this.asked >= SETTLE * 2;
+    if (ask) this.asked = clock;
     for (const s of this.sites.values()) {
-      const target = this.target(s.record);
+      const target = this.target(s.record, s.stage);
       if (target !== s.target) { s.target = target; s.since = clock; }
+      const before = s.rest;
       if (s.target !== s.stage && clock - s.since >= SETTLE) {
-        const before = s.rest;
         s.stage = s.target;
         this.show(s);
-        if (!sameMassing(this.massingOf(s.key, before), this.massingOf(s.key, s.rest))) this.reshape(s.record);
       }
-      // Moments keep their rhythm while a new state settles.
-      const m = MOMENTS[s.key];
-      if (m) s.frame = withStage(s.base, momentStage(m, s.stage, this.cycle(s, m)));
+      // Smoke and traffic can change what's around a building without an edit.
+      if (ask && liveScene(s.key)) {
+        const base = this.looks.look(s.record, s.key);
+        if (base !== s.base) { s.base = base; this.show(s); }
+      }
+      if (s.rest !== before && !sameMassing(this.massingOf(s.key, before), this.massingOf(s.key, s.rest))) this.reshape(s.record);
+      // Moments and loops keep their rhythm while a new state settles.
+      if (MOMENTS[s.key] || DISTRICT_ART[s.key].frames > 1) s.frame = this.now(s);
     }
   }
 
+  // The look a site draws this instant: its own stage, or its moment's, on one picture of its loop.
+  // A closed building holds still.
+  private now(s: DistrictSite): number {
+    const m = MOMENTS[s.key], { frames, beat } = DISTRICT_ART[s.key], crowd = CROWDS[s.key];
+    const usual = crowd && s.stage === STAGE.OPEN && (this.time + s.phase) % crowd.every < crowd.length ? STAGE.BUSY : s.stage;
+    const stage = m && this.hour(m.at) ? momentStage(m, usual, this.cycle(s, m)) : usual, look = withStage(s.base, stage);
+    return frames === 1 || stage === STAGE.CLOSED ? look : withFrame(look, Math.floor((this.time + s.phase) / beat) % frames);
+  }
+
+  private hour(at: Moment['at']): boolean {
+    const town = this.host.town;
+    if (!at || !town?.settings.dayNight) return true;
+    const t = town.timeOfDay;
+    return at === 'dawn' ? t >= 0.2 && t < 0.31 : at === 'day' ? t >= 0.28 && t < 0.72 : t < 0.2 || t >= 0.78;
+  }
+
   // The stage the site's operation asks for this moment.
-  private target(b: Building): number {
+  private target(b: Building, was?: number): number {
     const sim = this.host.sim;
-    return operationStage(b, sim?.operations?.get(b.id), sim?.figures);
+    return operationStage(b, sim?.operations?.get(b.id), sim?.figures, was);
   }
 
   private show(s: DistrictSite): void {
-    const m = MOMENTS[s.key];
     s.rest = withStage(s.base, s.stage);
-    s.frame = m ? withStage(s.base, momentStage(m, s.stage, this.cycle(s, m))) : s.rest;
+    s.frame = this.now(s);
     s.light = s.stage === STAGE.CLOSED ? LIGHT_DARK : LIGHT_LIT;
   }
 
@@ -244,7 +297,7 @@ export class DistrictDriver {
     while (rows.length < 2 * N - 1) rows.push(new Row());
     for (const row of rows) row.n = row.g = 0;
     for (const s of this.sites.values()) {
-      if (!s.grove && !s.plumes.length && !MOMENTS[s.key]) continue;
+      if (!s.grove && !s.plumes.length && !BURSTS.has(s.key)) continue;
       const b = s.record, a = rotRectX(rot, N, b.x, b.y, b.size), bb = rotRectY(rot, N, b.x, b.y, b.size);
       if (a + b.size <= r.a0 || a > r.a1 || bb + b.size <= r.b0 || bb > r.b1) continue;
       const front = a + bb + 2 * (b.size - 1);
@@ -254,7 +307,7 @@ export class DistrictDriver {
           if (row) row.groves[row.g++] = s;
         }
       }
-      if (!s.plumes.length && !MOMENTS[s.key]) continue;
+      if (!s.plumes.length && !BURSTS.has(s.key)) continue;
       const row = rows[front];
       if (row) row.sites[row.n++] = s;
     }

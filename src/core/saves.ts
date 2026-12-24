@@ -28,7 +28,7 @@ import { inFootprint, newStreet, type District, type StreetState, type Tenant } 
 import { KEEP_MONTHS, type CityHistoryData } from './city-history.ts';
 import type { Mode } from './town.ts';
 
-export const SAVE_VERSION = 7; // v3: typed news. v4: farms. v5: Houses. v6: street history, Culture and City Statistics. v7: farm growth months and expanded map sizes.
+export const SAVE_VERSION = 8; // v3: typed news. v4: farms. v5: Houses. v6: street history, Culture and City Statistics. v7: farm growth months and expanded map sizes. v8: homes, farms, businesses and services for particular people.
 
 // A building as saved. fire and burn appear only while it burns.
 export interface SavedBuilding {
@@ -88,6 +88,8 @@ export interface SavedTown {
   taxRate?: Exclude<TaxRate, 'normal'>;
   matches?: MatchDay[];
   squirrels?: SquirrelVisit;
+  pumps?: [id: number, cars: number][]; // The usual traffic past each Gas Station (Sim.pumps), since v8.
+  emptied?: number;    // the tick its streets last started out empty, if that was lately (Sim.emptiedLately)
   cityHistory?: CityHistoryData; // Absent before observation began, including the first v6 towns.
   camera?: unknown;    // the shell's, not the town's
 }
@@ -112,6 +114,7 @@ export interface CheckedSave {
 
 const TOWN_KEYS = ['v', 'name', 'mode', 'funds', 'month', 'year', 'timeOfDay', 'milestone', 'tick', 'simAcc', 'variantSalt', 'rng', 'world', 'fires', 'news', 'camera'];
 const V6_KEYS = [...TOWN_KEYS, 'culture', 'street', 'cityHistory', 'taxRate', 'matches', 'squirrels'];
+const V8_KEYS = [...V6_KEYS, 'pumps', 'emptied'];
 const WORLD_KEYS = ['n', 'seed', 'style', 'relief', 'terrain', 'deco', 'road', 'h', 'nextId', 'buildings'];
 const BUILDING_KEYS = ['id', 'type', 'x', 'y', 'variant', 'occ', 'happy', 'crime', 'fire', 'burn'];
 const HOUSE_KEYS = [...BUILDING_KEYS, 'house'];
@@ -126,7 +129,7 @@ const V7_FARM_FIELDS = ['stage', 'grownMonths', 'tradeIn', 'receipts', 'legacyHe
 const V6_MAP_WIDTHS = [48, 64, 96];
 const V5_HOUSE = { earliest: { 1: 0, 2: 6, 3: 18 }, decline: 12, styles: 6 } as const;
 const V6_STREET = { complaints: 7, duration: 10, lofts: 13 } as const;
-const V6_MAX_HOME = 360; // Capacity of the largest home in this format, the High-Rise.
+const maxHome = (version: number) => version >= 8 ? 600 : 360; // The High-Rise was the largest home through v7. Room to spare since.
 const PROGRESS_KEYS = ['tick', 'occupants', 'burning', 'samples', 'jams', 'smokeMonths', 'jamShare'];
 const MONTH_KEYS = ['year', 'month', 'pop', 'cap', 'funds', 'income', 'upkeep', 'net', 'happy', 'homes', 'residents',
   'withoutWork', 'smoke', 'parks', 'shops', 'highCrime', 'noFireCover', 'noRoad', 'oftenJammed', 'closedYear'];
@@ -145,8 +148,8 @@ const isFields = (v: unknown): v is Fields => typeof v === 'object' && v !== nul
 const int = (v: unknown): v is number => Number.isInteger(v);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 function knownBuilding(type: unknown, version: number): type is number {
-  return int(type) && !!BUILDINGS[type] &&
-    (version >= 6 || type <= (version >= 4 ? BT.LAB_4 : BT.RUINS));
+  const last = version >= 8 ? Infinity : version >= 6 ? BT.FOUNTAIN : version >= 4 ? BT.LAB_4 : BT.RUINS;
+  return int(type) && !!BUILDINGS[type] && type <= last;
 }
 function only(o: Fields, keys: string[], what: string): void {
   for (const k of Object.keys(o)) need(keys.includes(k), `${what} has an unknown field, ${k}`);
@@ -166,7 +169,7 @@ export function checkSave(d: unknown): CheckedSave {
   need(int(d.v), 'no version');
   if (d.v > SAVE_VERSION) throw new SaveError('newer', `Saved by a newer version of the game (version ${d.v})`);
   if (d.v < 2) throw new SaveError('older', `Saved by an older version of the game (version ${d.v})`);
-  only(d, d.v >= 6 ? V6_KEYS : TOWN_KEYS, 'the town');
+  only(d, d.v >= 8 ? V8_KEYS : d.v >= 6 ? V6_KEYS : TOWN_KEYS, 'the town');
   need(typeof d.name === 'string', 'name');
   need(d.mode === 'sandbox' || d.mode === 'budget', 'mode');
   need(finite(d.funds) && (d.mode === 'budget' || d.funds === 0), 'funds');
@@ -192,12 +195,15 @@ export function checkSave(d: unknown): CheckedSave {
   const news = readNews(d.news, world, d.v, now, d.mode);
   if (Object.hasOwn(d, 'matches')) checkMatches(d.matches, world, d.tick, d.mode, news);
   if (Object.hasOwn(d, 'squirrels')) checkVisit(d.squirrels, world, d.tick, news, now);
+  if (Object.hasOwn(d, 'pumps')) checkPumps(d.pumps, world);
+  if (Object.hasOwn(d, 'emptied')) need(Object.hasOwn(d, 'pumps') && count(d.emptied, d.tick - 1), 'Gas Station traffic');
   // Older saves never earned Culture. Don't infer time in smoke from the city's age.
+  // Since v8 an Art School or an Opera House can earn it too, without waiting for a loft.
   const culture = d.v >= 6 ? d.culture : 0;
   need(int(culture) && Number.isSafeInteger(culture) && culture >= 0 &&
-    culture <= world.n * world.n * Math.max(0, now.closed - V6_STREET.lofts), 'Culture');
+    culture <= world.n * world.n * Math.max(0, now.closed - (d.v >= 8 ? 0 : V6_STREET.lofts)), 'Culture');
   const street = d.v >= 6 ? readStreet(d.street, world, now.closed, d.tick) : newStreet();
-  if (Object.hasOwn(d, 'cityHistory')) checkCityHistory(d.cityHistory, world, now, d.tick, d.mode);
+  if (Object.hasOwn(d, 'cityHistory')) checkCityHistory(d.cityHistory, world, now, d.tick, d.mode, d.v);
   // Include House, legacy-herd and farm-growth upgrades for older saves.
   const savedWorld = d.v < SAVE_VERSION ? world.serialize() : d.world;
   return { saved: { ...d, v: SAVE_VERSION, news, culture, street, world: savedWorld } as SavedTown, world, rng };
@@ -205,6 +211,17 @@ export function checkSave(d: unknown): CheckedSave {
 
 function count(v: unknown, max = Number.MAX_SAFE_INTEGER): v is number {
   return int(v) && v >= 0 && v <= max;
+}
+
+function checkPumps(o: unknown, w: World): void {
+  need(Array.isArray(o) && o.length > 0, 'Gas Station traffic');
+  const seen = new Set<number>();
+  for (const row of o as unknown[]) {
+    need(Array.isArray(row) && row.length === 2, 'Gas Station traffic');
+    const [id, cars] = row as unknown[];
+    need(int(id) && !seen.has(id) && w.buildings.get(id)?.type === BT.GAS_STATION && finite(cars) && cars >= 0 && cars < 1e6, 'Gas Station traffic');
+    seen.add(id);
+  }
 }
 
 function checkVisit(o: unknown, w: World, tick: number, news: NewsLog, now: Calendar): void {
@@ -297,14 +314,14 @@ function checkMatches(rows: unknown, world: World, tick: number, mode: Mode, new
 
 // First and last tick offsets from January. Years before the first observation
 // have no outcomes, even in an old town with an established street history.
-function checkOutcomes(o: unknown, world: World, year: number, first: number, last: number): void {
+function checkOutcomes(o: unknown, world: World, year: number, first: number, last: number, most: number): void {
   need(isFields(o), 'annual outcomes');
   only(o, YEAR_KEYS, 'annual outcomes');
   need(o.year === year && o.sinceMonth === (first ? Math.floor(first / TICKS_PER_MONTH) : null), 'outcome dates');
   const sites = world.n * world.n;
   const closes = Math.floor(last / TICKS_PER_MONTH) - Math.floor(first / TICKS_PER_MONTH);
   need(count(o.levelsGained) && count(o.levelsLost) && o.levelsGained + o.levelsLost <= closes * sites, 'House changes');
-  need(count(o.losses, (last - first) * sites * V6_MAX_HOME) && isFields(o.lossesByArea), 'occupancy losses');
+  need(count(o.losses, (last - first) * sites * most) && isFields(o.lossesByArea), 'occupancy losses');
   let losses = 0;
   for (const [area, n] of Object.entries(o.lossesByArea)) {
     need(/^[0-8]$/.test(area) && count(n, o.losses) && n > 0, 'neighborhood losses');
@@ -312,7 +329,7 @@ function checkOutcomes(o: unknown, world: World, year: number, first: number, la
   }
   need(losses === o.losses, 'occupancy loss total');
   need(typeof o.firesObserved === 'boolean' && count(o.burned, world.nextId - 1) &&
-    count(o.livedThere, o.burned * V6_MAX_HOME), 'fire losses');
+    count(o.livedThere, o.burned * most), 'fire losses');
   const at = o.lastFire;
   if (!o.burned) {
     need(at === null, 'unexpected fire site');
@@ -330,11 +347,11 @@ function checkOutcomes(o: unknown, world: World, year: number, first: number, la
 
 // Population and the bill come from the closing market. Topic counts use
 // occupants after movement and House settlement, not that earlier population.
-function checkMonth(o: unknown, world: World, mode: Mode, year: number, month: number, start: number): void {
+function checkMonth(o: unknown, world: World, mode: Mode, year: number, month: number, start: number, most: number): void {
   need(isFields(o), 'monthly reading');
   only(o, MONTH_KEYS, 'monthly reading');
   need(o.year === year && o.month === month, 'monthly reading date');
-  need(count(o.homes, world.n * world.n) && count(o.cap, o.homes * V6_MAX_HOME) && o.cap >= o.homes &&
+  need(count(o.homes, world.n * world.n) && count(o.cap, o.homes * most) && o.cap >= o.homes &&
     count(o.pop, o.cap) && count(o.residents, o.cap), 'monthly population');
   need(o.homes ? finite(o.happy) && o.happy >= 0 && o.happy <= 100 : o.happy === null, 'monthly happiness');
   need(o.withoutWork === null || (o.pop > 0 && count(o.withoutWork, o.pop)), 'monthly unemployment');
@@ -349,11 +366,12 @@ function checkMonth(o: unknown, world: World, mode: Mode, year: number, month: n
   } else {
     need(o.funds === null && o.income === null && o.upkeep === null && o.net === null, 'Sandbox bill');
   }
-  if (month === 11) checkOutcomes(o.closedYear, world, year, start, 12 * TICKS_PER_MONTH);
+  if (month === 11) checkOutcomes(o.closedYear, world, year, start, 12 * TICKS_PER_MONTH, most);
   else need(o.closedYear === null, 'unexpected annual outcomes');
 }
 
-function checkCityHistory(o: unknown, world: World, now: Calendar, tick: number, mode: Mode): asserts o is CityHistoryData {
+function checkCityHistory(o: unknown, world: World, now: Calendar, tick: number, mode: Mode, version: number): asserts o is CityHistoryData {
+  const most = maxHome(version);
   need(isFields(o), 'city history');
   only(o, ['seed', 'tick', 'sampledThrough', 'started', 'observations', 'homes', 'months', 'year'], 'city history');
   const { started, homes, months } = o;
@@ -365,10 +383,10 @@ function checkCityHistory(o: unknown, world: World, now: Calendar, tick: number,
   need(Array.isArray(months) && months.length === Math.min(closes, KEEP_MONTHS), 'city history length');
   const january = now.closed - now.month;
   const start = (jan: number) => Math.max(0, started - jan * TICKS_PER_MONTH);
-  checkOutcomes(o.year, world, now.year, start(january), tick - january * TICKS_PER_MONTH);
+  checkOutcomes(o.year, world, now.year, start(january), tick - january * TICKS_PER_MONTH, most);
   for (let i = 0; i < months.length; i++) {
     const index = now.closed - months.length + i, month = index % 12, jan = index - month;
-    checkMonth(months[i], world, mode, now.year - (january - jan) / 12, month, start(jan));
+    checkMonth(months[i], world, mode, now.year - (january - jan) / 12, month, start(jan), most);
   }
 
   const live = new Set<number>();

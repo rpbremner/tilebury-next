@@ -26,6 +26,7 @@ test('Help opens at the top; keyboard, search and touch can browse the v5 city w
     page.setDefaultTimeout(5000);
     await page.evaluate(() => (window as GameWindow).tilebury.setSpeed(0));
     await page.clock.resume();
+    await page.getByRole('button', { name: 'Carry on' }).click(); // The city is older than the new buildings.
     const snapshot = () => page.evaluate(key => {
       const game = (window as GameWindow).tilebury;
       return { saved: game.town.toSave(), tool: game.tool, settings: localStorage.getItem(key), loaded: game.music.loaded };

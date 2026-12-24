@@ -1,7 +1,7 @@
 import { BT, BUILDINGS, CATEGORIES, HOUSE_LEVELS, buildingLock, nextArtwork, titleRequirement } from '../core/catalog.ts';
 import type { CityReport } from '../core/city-history.ts';
 import { BRIDGE_UPKEEP, POP_MILESTONES, ROAD_UPKEEP, TAX_PER_RESIDENT, TAX_PER_WORKER, TOOL_GROUPS } from '../core/config.js';
-import { scaleTax, staffTarget, TAX_RATES } from '../core/economy.ts';
+import { residentTaxRate, scaleTax, staffTarget, TAX_RATES } from '../core/economy.ts';
 import type { Building, Town } from '../core/town.ts';
 import { fmtInt, fmtMoney } from '../core/util.js';
 import { CITY_STATISTICS as copy, ENCYCLOPEDIA_STATUS as status, NOUNS, counted, fillGuide } from './guide-copy.ts';
@@ -24,7 +24,7 @@ export function populationPage(town: Town, { residents, months }: CityReport) {
   const headline = `<div class="stats-kpis">` +
     kpi(pop.residents, fmtInt(f.pop), f.cap ? share(f.pop, f.cap) : '') +
     kpi('Town title', town.title.name, next ? `Next: ${titleRequirement(next)}` : '') +
-    kpi('Culture', fmtInt(town.culture), 'Occupied artist lofts') +
+    kpi('Culture', fmtInt(town.culture), 'From art and artists') +
     kpi(pop.room, fmtInt(f.cap)) +
     kpi(pop.full, homes.length ? `${fmtInt(homes.filter(h => h.residents === h.capacity).length)} / ${fmtInt(homes.length)}` : states.notApplicable) +
     '</div>';
@@ -47,7 +47,7 @@ export function populationPage(town: Town, { residents, months }: CityReport) {
   return headline + (!f.pop && !residents.residents ? note(pop.empty) : '') +
     section(pop.milestone, milestone ? rows([[fillGuide(pop.milestoneValue, { count: fmtInt(milestone) }),
       `${fmtInt(f.pop)} / ${fmtInt(milestone)}`, Math.min(1, f.pop / milestone)]]) : note(pop.allMilestones)) +
-    section(`${services.name} \u203a ${publicArt.name}`, note('Occupied artist lofts earn Culture each month while their Factory works. Placing art costs no Culture. ' +
+    section(`${services.name} \u203a ${publicArt.name}`, note('Occupied artist lofts earn Culture each month while their Factory works, and so does an Opera House that sells at least half its seats. An Art School at least half full earns it every three months. Placing art costs no Culture. ' +
       (artwork ? `${artwork.name} unlocks at ${fmtInt(artwork.requiredCulture)} Culture.` : 'All Public Art is unlocked.')) + art) +
     section(pop.homes, byType, counted(fmtInt(homes.length), homes.length, NOUNS.home)) +
     (residents.residents !== f.pop ? note('The town total is from the last count. Homes show who lives there now.') : '') +
@@ -100,6 +100,7 @@ export function jobsPage(town: Town) {
   return `<div class="stats-kpis">` + kpi(jobs.jobs, fmtInt(f.jobs)) + kpi(jobs.workers, fmtInt(f.workers)) +
     kpi(jobs.open, fmtInt(open)) + kpi(jobs.seekers, fmtInt(f.labor)) + kpi(jobs.withoutWork, withoutWork(f.labor, f.unemp)) + '</div>' +
     (!f.jobs ? note(jobs.empty) : '') +
+    (f.outside ? note(`Coach Stations can also take up to ${counted(fmtInt(f.outside), f.outside, NOUNS.resident)} to jobs in other towns.`) : '') +
     (open + f.workers !== f.jobs ? note('Open jobs count current vacancies. Workers can still be leaving a closed workplace.') : '') +
     section(jobs.byKind, rows(kinds)) + section(jobs.networks, networks.length ? table(jobs.networks,
       ['', pop.residents, jobs.seekers, jobs.jobs, jobs.workers, jobs.withoutWork], networks) : empty(states.none)) +
@@ -138,10 +139,11 @@ export function financesPage(town: Town, { months }: CityReport) {
   if (town.mode === 'sandbox') return `<div class="stats-kpis">${kpi(money.funds, '\u221e')}</div>` + note(money.sandbox);
   const { figures: f, stats } = town.sim;
   const net = f.income - f.upkeep, rate = TAX_RATES[town.taxRate];
-  let buildings = 0;
+  let buildings = 0, topTax = HOUSE_LEVELS[3].taxPerResident as number;
   for (const b of town.world.buildings.values() as Iterable<Building>) {
     const def = BUILDINGS[b.type];
     buildings += def.upkeep ?? 0;
+    if (def.kind === 'res') topTax = Math.max(topTax, residentTaxRate(b));
   }
   const history = months.length ? table(money.history, ['Month', money.income, money.upkeep, money.change, money.funds],
     months.slice().reverse().map(m => [date(m), fmtMoney(m.income!), fmtMoney(m.upkeep!), signedMoney(m.net!), fmtMoney(m.funds!)]))
@@ -158,7 +160,7 @@ export function financesPage(town: Town, { months }: CityReport) {
     ])) + '</div>' + note('The forecast uses the last population count.') + operatingSources(town) +
     section(money.rates, rows([
       [money.perResident, fillGuide(money.range, { low: taxText(scaleTax(TAX_PER_RESIDENT, town.taxRate)),
-        high: taxText(scaleTax(HOUSE_LEVELS[3].taxPerResident, town.taxRate)) })],
+        high: taxText(scaleTax(topTax, town.taxRate)) })],
       [money.perWorker, fillGuide(money.rate, { value: taxText(scaleTax(TAX_PER_WORKER, town.taxRate)) })],
     ]), `${rate.label} \u00b7 ${rate.percent}%`) + section(money.history, history);
 }

@@ -1,5 +1,5 @@
 import { BUILDINGS } from '../core/catalog.ts';
-import { staffTarget, TAX_RATES, type MarketBuilding, type NetworkFigures } from '../core/economy.ts';
+import { seekersShare, staffTarget, TAX_RATES, type MarketBuilding, type NetworkFigures } from '../core/economy.ts';
 import { BASE_HAPPINESS, POINTS } from '../core/effects.ts';
 import { matchMood } from '../core/matches.ts';
 import type { Building, Town } from '../core/town.ts';
@@ -14,12 +14,12 @@ function count(n: number, word: string) {
 }
 
 export function networkText(net: NetworkFigures) {
-  return `${count(net.labor, 'job seeker')} \u00b7 ${count(net.jobs, 'job')}`;
+  return `${count(net.labor, 'job seeker')} \u00b7 ${count(net.jobs, 'job')}` + (net.outside ? ` \u00b7 ${count(net.outside, 'coach seat')}` : '');
 }
 
-// Job seekers on these roads beyond the jobs there, once the roads have any jobs at all.
+// Job seekers on these roads beyond the jobs there and out of town, once there are any jobs at all.
 export function jobShortfall(net: NetworkFigures) {
-  const missing = Math.round(net.labor) - net.jobs;
+  const missing = Math.round(net.labor) - net.jobs - net.outside;
   return net.jobs && missing > 0 ? missing : 0;
 }
 
@@ -40,7 +40,7 @@ export function localNote(b: MarketBuilding, net: NetworkFigures | null, split: 
       return `${why}${cover} Add homes on these roads${connect}`;
     }
     if (b.occ < target) return 'Hiring.' + (def.kind === 'service' ? ' Cover grows as workers arrive.' : '');
-  } else if (def.kind === 'res' && net.jobless >= 0.1) {
+  } else if (def.kind === 'res' && net.jobless >= 0.1 && seekersShare(b.type)) {
     const missing = jobShortfall(net);
     const shortfall = missing ? `Short by ${count(missing, 'job')}. ` : '';
     return `${shortfall}Add workplaces on these roads${connect}`;
@@ -80,8 +80,10 @@ export function happinessChips(b: MarketBuilding, factors: Factors, net: Network
   const chips: { label: string; points: number }[] = [];
   for (const [key, label] of FACTORS) chips.push({ label, points: POINTS[key] * factors[key] });
   // No network also means maximum joblessness. Show both penalties as one problem to fix.
-  if (net) chips.push({ label: 'Unemployment', points: POINTS.jobless * net.jobless });
-  else chips.push({ label: 'No road', points: POINTS.noRoad + POINTS.jobless });
+  // Neither joblessness matters to retired people.
+  const jobless = seekersShare(b.type) ? POINTS.jobless : 0;
+  if (net) chips.push({ label: 'Unemployment', points: jobless * net.jobless });
+  else chips.push({ label: 'No road', points: POINTS.noRoad + jobless });
   if (b.fire > 0) chips.push({ label: 'On fire', points: POINTS.onFire });
   const result = [['base', `Starts at ${BASE_HAPPINESS}`]];
   chips.sort((a, b) => Number(a.points < 0) - Number(b.points < 0) || Math.abs(b.points) - Math.abs(a.points));
