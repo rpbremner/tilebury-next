@@ -59,6 +59,9 @@ function prepare(args: { seed: number; key: string }): void {
 }
 
 export const CLOCK_START = new Date('2026-06-01T09:00:00Z');
+// The fake clock runs from when it's installed until it's paused. On a busy machine that's long
+// enough to be past its start already, and it can't go back.
+const CLOCK_LEAD = 60_000;
 
 // Opens the game in a new page with a fake clock, paused from the start: no frame runs until the
 // test advances the clock with page.clock.runFor(), and each frame is exactly 16 ms. `scripts` run
@@ -67,7 +70,7 @@ export async function openGame(context: BrowserContext, url: string, seed: numbe
   const page = await context.newPage();
   const renderer = { swiftShader: false };
   const errors = watch(page, renderer);
-  await page.clock.install({ time: CLOCK_START });
+  await page.clock.install({ time: CLOCK_START.getTime() - CLOCK_LEAD });
   await page.clock.pauseAt(CLOCK_START);
   await page.addInitScript(prepare, { seed, key: SETTINGS_KEY });
   for (const s of scripts) await page.addInitScript(s);
